@@ -47,7 +47,7 @@ import {
   SystemParameter,
   UserProfile
 } from '../../types';
-import { TRANSLATIONS, formatDateDisplay } from '../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getDocRequirementLabel, getSiteDisplayName } from '../../i18n/translations';
 import { repositoryInstance } from '../../repositories/storageRepository';
 import { MetricsEngine } from '../../engine/metrics';
 
@@ -144,10 +144,12 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
         if (matchRes.doublonLocal) {
           setErrors((prev) => ({
             ...prev,
-            cin:
-              lang === 'ar'
-                ? `تنبيه : هذا المعرف مسجل بالفعل في هذا الموقع (${matchRes.recrueLocaleExistante?.nom} ${matchRes.recrueLocaleExistante?.prenom}).`
-                : `Doublon bloquant : Ce CIN est déjà enregistré sur ce site (${matchRes.recrueLocaleExistante?.nom} ${matchRes.recrueLocaleExistante?.prenom}).`
+            cin: L(
+              lang,
+              `Doublon bloquant : Ce CIN est déjà enregistré sur ce site (${matchRes.recrueLocaleExistante?.nom} ${matchRes.recrueLocaleExistante?.prenom}).`,
+              `Blocking duplicate: This National ID is already registered at this plant (${matchRes.recrueLocaleExistante?.nom} ${matchRes.recrueLocaleExistante?.prenom}).`,
+              `تنبيه : هذا المعرف مسجل بالفعل في هذا الموقع (${matchRes.recrueLocaleExistante?.nom} ${matchRes.recrueLocaleExistante?.prenom}).`
+            )
           }));
           setMatchingWarning(matchRes);
         } else if (matchRes.antécédentAutreSite) {
@@ -530,23 +532,24 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
     const cleanCin = cin.trim().toUpperCase().replace(/\s+/g, '');
 
     if (!cleanCin) {
-      errs.cin = 'Le CIN marocain est obligatoire (clé d’identification pivot).';
+      errs.cin = L(lang, 'Le CIN marocain est obligatoire (clé d’identification pivot).', 'National ID (CIN) is required (primary identification key).', 'رقم البطاقة الوطنية إلزامي.');
     } else if (!validateCINFormat(cleanCin)) {
-      errs.cin = 'Format CIN marocain invalide (ex: BK123456, A123456).';
+      errs.cin = L(lang, 'Format CIN marocain invalide (ex: BK123456, A123456).', 'Invalid Moroccan National ID format (e.g., BK123456).', 'صيغة البطاقة الوطنية غير صالحة.');
     }
 
-    if (!nom.trim()) errs.nom = 'Le nom de famille est obligatoire.';
-    if (!prenom.trim()) errs.prenom = 'Le prénom est obligatoire.';
+    if (!nom.trim()) errs.nom = L(lang, 'Le nom de famille est obligatoire.', 'Last name is required.', 'الاسم العائلي إلزامي.');
+    if (!prenom.trim()) errs.prenom = L(lang, 'Le prénom est obligatoire.', 'First name is required.', 'الاسم الشخصي إلزامي.');
 
-    if (!dateNaissance) {
-      errs.dateNaissance = 'La date de naissance est obligatoire.';
-    }
-    if (!dateEntree) {
-      errs.dateEntree = 'La date d’entrée en usine est obligatoire.';
-    }
+    if (!dateNaissance) errs.dateNaissance = L(lang, 'La date de naissance est obligatoire.', 'Date of birth is required.', 'تاريخ الازدياد إلزامي.');
+    if (!dateEntree) errs.dateEntree = L(lang, 'La date d’entrée en usine est obligatoire.', 'Plant entry date is required.', 'تاريخ الدخول للمصنع إلزامي.');
 
     if (dateNaissance && dateEntree && !validateAge(dateNaissance, dateEntree)) {
-      errs.dateNaissance = `L’opérateur doit être majeur (au moins ${minAgeYears} ans révolus à la date d’entrée).`;
+      errs.dateNaissance = L(
+        lang,
+        `L’opérateur doit être majeur (au moins ${minAgeYears} ans révolus à la date d’entrée).`,
+        `Operator must meet legal age (at least ${minAgeYears} years old on entry date).`,
+        `يجب أن يبلغ المشغل السن القانوني (${minAgeYears} سنة على الأقل).`
+      );
     }
 
     setErrors(errs);
@@ -692,14 +695,14 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-base sm:text-lg font-bold text-slate-900">
-                  Saisie Rapide Recrue (Tablette Atelier)
+                  {L(lang, 'Saisie Rapide Recrue (Tablette Atelier)', 'Quick Recruit Entry (Shop-Floor Tablet)', 'إدخال سريع للمجند (لوحة الورشة)')}
                 </h2>
                 <span className="text-[11px] font-bold text-blue-800 bg-blue-100 px-2 py-0.5 rounded-sm font-mono">
-                  &lt; 3 minutes
+                  {L(lang, '< 3 minutes', '< 3 mins', '< 3 دقائق')}
                 </span>
               </div>
               <p className="text-xs text-slate-500">
-                Site : <strong className="text-slate-700">{currentSite?.nom}</strong> • Formulaire en 3 étapes tactiles
+                {L(lang, 'Site :', 'Plant:', 'الموقع:')} <strong className="text-slate-700">{currentSite ? getSiteDisplayName(currentSite.nom, lang) : ''}</strong> • {L(lang, 'Formulaire en 3 étapes tactiles', '3-step touch-friendly workflow', 'نموذج لمسي في 3 مراحل')}
               </p>
             </div>
           </div>
@@ -723,14 +726,8 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                 : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
             }`}
           >
-            <span
-              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] shrink-0 font-extrabold ${
-                step === 1 ? 'bg-white text-blue-700' : 'bg-slate-100 text-slate-600 border border-slate-200'
-              }`}
-            >
-              1
-            </span>
-            <span className="truncate">1. Identité</span>
+            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] shrink-0 font-extrabold ${step === 1 ? 'bg-white text-blue-700' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>1</span>
+            <span className="truncate">{L(lang, '1. Identité', '1. Identity', '1. الهوية')}</span>
           </button>
           <button
             type="button"
@@ -741,14 +738,8 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                 : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
             }`}
           >
-            <span
-              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] shrink-0 font-extrabold ${
-                step === 2 ? 'bg-white text-blue-700' : 'bg-slate-100 text-slate-600 border border-slate-200'
-              }`}
-            >
-              2
-            </span>
-            <span className="truncate">2. Pièces ({obligatoiresFournies}/{totalObligatoires})</span>
+            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] shrink-0 font-extrabold ${step === 2 ? 'bg-white text-blue-700' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>2</span>
+            <span className="truncate">{L(lang, `2. Pièces (${obligatoiresFournies}/${totalObligatoires})`, `2. Docs (${obligatoiresFournies}/${totalObligatoires})`, `2. الوثائق (${obligatoiresFournies}/${totalObligatoires})`)}</span>
           </button>
           <button
             type="button"
@@ -759,14 +750,8 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                 : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200'
             }`}
           >
-            <span
-              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] shrink-0 font-extrabold ${
-                step === 3 ? 'bg-white text-blue-700' : 'bg-slate-100 text-slate-600 border border-slate-200'
-              }`}
-            >
-              3
-            </span>
-            <span className="truncate">3. Affectation & SAP</span>
+            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] shrink-0 font-extrabold ${step === 3 ? 'bg-white text-blue-700' : 'bg-slate-100 text-slate-600 border border-slate-200'}`}>3</span>
+            <span className="truncate">{L(lang, '3. Affectation & SAP', '3. Assignment & SAP', '3. التوجيه و SAP')}</span>
           </button>
         </div>
 
@@ -790,21 +775,22 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                 {matchingWarning.doublonLocal ? (
                   <div>
                     <strong className="font-bold text-rose-900 block text-sm">
-                      Doublon détecté sur ce site !
+                      {L(lang, 'Doublon détecté sur ce site !', 'Duplicate detected at this plant!', 'تم اكتشاف ملف مكرر!')}
                     </strong>
                     <p className="mt-0.5">
-                      Ce numéro de CIN est déjà attribué à{' '}
+                      {L(lang, 'Ce numéro de CIN est déjà attribué à', 'This National ID is already assigned to', 'هذا الرقم مسند بالفعل لـ')}{' '}
                       <strong>
                         {matchingWarning.recrueLocaleExistante?.nom} {matchingWarning.recrueLocaleExistante?.prenom}
                       </strong>{' '}
-                      (Matricule: {matchingWarning.recrueLocaleExistante?.matricule}). L’enregistrement d’un doublon strict est interdit.
+                      ({t.matricule}: {matchingWarning.recrueLocaleExistante?.matricule}).{' '}
+                      {L(lang, 'L’enregistrement d’un doublon strict est interdit.', 'Registering a duplicate is prohibited.', 'يُمنع تسجيل ملف مكرر.')}
                     </p>
                   </div>
                 ) : (
                   <div>
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <strong className="font-bold text-amber-900 text-sm">
-                        Antécédent multisite détecté ({matchingWarning.siteAutreNom})
+                        {L(lang, `Antécédent multisite détecté (${matchingWarning.siteAutreNom})`, `Multi-plant history detected (${matchingWarning.siteAutreNom})`, `سجل سابق في موقع آخر (${matchingWarning.siteAutreNom})`)}
                       </strong>
                       <button
                         type="button"
@@ -819,11 +805,16 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                         }
                         className="bg-amber-700 text-white px-3 py-1 rounded-lg font-bold text-xs hover:bg-amber-800 cursor-pointer"
                       >
-                        Consulter et Rapprocher
+                        {L(lang, 'Consulter et Rapprocher', 'Review & Merge', 'معاينة ومطابقة')}
                       </button>
                     </div>
                     <p className="mt-0.5">
-                      L’opérateur a déjà effectué un parcours sur le site de {matchingWarning.siteAutreNom}. Les données et antécédents peuvent être consolidés automatiquement.
+                      {L(
+                        lang,
+                        `L’opérateur a déjà effectué un parcours sur le site de ${matchingWarning.siteAutreNom}. Les données et antécédents peuvent être consolidés automatiquement.`,
+                        `This operator previously trained at ${matchingWarning.siteAutreNom}. Prior history can be consolidated automatically.`,
+                        `سبق للمشغل إجراء مسار في موقع ${matchingWarning.siteAutreNom}. يمكن دمج السجل تلقائياً.`
+                      )}
                     </p>
                   </div>
                 )}
@@ -834,13 +825,12 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
           {/* ÉTAPE 1 : Identité & Contrôle de cohérence */}
           {step === 1 && (
             <div className="space-y-4">
-              {/* Alerte Erreurs de validation de l'Étape 1 */}
               {Object.keys(errors).length > 0 && (
                 <div className="p-3.5 bg-rose-50 border border-rose-300 rounded-xl text-rose-900 text-xs flex items-start gap-2.5 animate-in fade-in">
                   <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
                   <div className="flex-1">
                     <strong className="font-bold text-rose-950 block text-xs">
-                      Veuillez renseigner les champs obligatoires avant de continuer :
+                      {L(lang, 'Veuillez renseigner les champs obligatoires avant de continuer :', 'Please fill in the required fields before continuing:', 'يرجى ملء الحقول الإلزامية قبل المتابعة:')}
                     </strong>
                     <ul className="mt-1 list-disc list-inside space-y-0.5 text-rose-800 font-medium">
                       {errors.cin && <li>{errors.cin}</li>}
@@ -854,7 +844,6 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                 </div>
               )}
 
-              {/* Carte Numérisation OCR.space Réelle avec boutons responsive en grille */}
               {isOcrActive && (
                 <div className="p-4 sm:p-5 bg-gradient-to-r from-blue-50/80 via-sky-50 to-indigo-50/60 border border-blue-200 rounded-2xl shadow-2xs space-y-3.5">
                   <input
@@ -873,34 +862,34 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <strong className="text-slate-900 text-sm font-bold">
-                          Numérisation CNI & Documents (API OCR.space Réelle)
+                          {L(lang, 'Numérisation CNI & Documents (API OCR.space Réelle)', 'ID Card & Document Scanning (Live OCR.space API)', 'مسح البطاقة الوطنية والوثائق (OCR.space)')}
                         </strong>
                         <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-300">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block"></span>
-                          API Active
+                          {L(lang, 'API Active', 'API Live', 'API نشط')}
                         </span>
                       </div>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        Extrait automatiquement le CIN marocain, nom, prénom et date de naissance avec remplissage direct des champs.
+                        {L(
+                          lang,
+                          'Extrait automatiquement le CIN marocain, nom, prénom et date de naissance avec remplissage direct des champs.',
+                          'Automatically extracts Moroccan National ID, last name, first name, and date of birth to auto-populate fields.',
+                          'يستخرج تلقائياً رقم البطاقة والاسم وتاريخ الازدياد مع ملء الحقول مباشرة.'
+                        )}
                       </p>
                     </div>
                   </div>
 
-                  {/* 3 boutons d'action en grille responsive sans débordement horizontal */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={isScanningOCR}
                       className="min-h-[44px] px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-colors disabled:opacity-50"
-                      title="Prendre en photo ou importer un fichier CNI"
+                      title={L(lang, 'Prendre en photo ou importer un fichier CNI', 'Take a photo or upload an ID card file', 'التقاط صورة أو استيراد البطاقة')}
                     >
-                      {isScanningOCR ? (
-                        <Loader2 className="w-4 h-4 animate-spin shrink-0" />
-                      ) : (
-                        <Camera className="w-4 h-4 shrink-0" />
-                      )}
-                      <span className="truncate">{isScanningOCR ? 'Numérisation...' : 'Photo / Importer CNI'}</span>
+                      {isScanningOCR ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Camera className="w-4 h-4 shrink-0" />}
+                      <span className="truncate">{isScanningOCR ? L(lang, 'Numérisation...', 'Scanning...', 'جاري المسح...') : L(lang, 'Photo / Importer CNI', 'Photo / Upload ID', 'صورة / استيراد')}</span>
                     </button>
 
                     <button
@@ -908,10 +897,10 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                       onClick={handleScanSampleCNI}
                       disabled={isScanningOCR}
                       className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs border border-slate-300 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
-                      title="Tester immédiatement l'API avec un échantillon CNI marocain"
+                      title={L(lang, "Tester immédiatement l'API avec un échantillon CNI marocain", 'Test immediately with a sample Moroccan ID card', 'تجربة فورية بنموذج بطاقة')}
                     >
                       <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
-                      <span className="truncate">Échantillon Test</span>
+                      <span className="truncate">{L(lang, 'Échantillon Test', 'Sample Test ID', 'نموذج تجريبي')}</span>
                     </button>
 
                     <button
@@ -922,44 +911,37 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                       }}
                       disabled={isScanningOCR || isAIPostProcessing}
                       className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-semibold text-xs border border-indigo-300 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
-                      title="Coller ou tester directement du texte brut extrait par OCR pour que l'IA peuple les champs"
+                      title={L(lang, "Coller du texte brut OCR pour que l'IA peuple les champs", 'Paste raw OCR text for AI field extraction', 'لصق نص OCR للتحليل بالذكاء الاصطناعي')}
                     >
                       <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
-                      <span className="truncate">Analyser Texte Brut (IA)</span>
+                      <span className="truncate">{L(lang, 'Analyser Texte Brut (IA)', 'Parse Raw Text (AI)', 'تحليل نص خام (AI)')}</span>
                     </button>
                   </div>
 
-                  {/* État de chargement / progression OCR + IA */}
                   {isScanningOCR && (
                     <div className="p-3 bg-gradient-to-r from-blue-100 to-indigo-100 border border-blue-300 rounded-xl flex items-center gap-3 text-xs text-blue-950 animate-pulse">
                       <Loader2 className="w-4 h-4 animate-spin text-blue-700 shrink-0" />
                       <div>
-                        <span className="font-bold">Numérisation & Phase IA en cours : </span>
-                        <span>Reconnaissance optique sur {activeScanFileName || 'le document'} suivie du nettoyage et validation automatique par IA Gemini...</span>
+                        <span className="font-bold">{L(lang, 'Numérisation & Phase IA en cours : ', 'OCR & AI Extraction in progress: ', 'جاري المسح والمعالجة: ')}</span>
+                        <span>{L(lang, `Reconnaissance optique sur ${activeScanFileName || 'le document'}...`, `Running optical recognition on ${activeScanFileName || 'document'}...`, `التعرف الضوئي على ${activeScanFileName || 'الوثيقة'}...`)}</span>
                       </div>
                     </div>
                   )}
 
-                  {/* Alerte erreur éventuelle */}
                   {ocrError && (
                     <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between gap-2 text-xs text-rose-800">
                       <div className="flex items-center gap-2">
                         <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                         <span>{ocrError}</span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => setOcrError(null)}
-                        className="text-xs font-bold text-rose-700 hover:underline cursor-pointer"
-                      >
-                        Fermer
+                      <button type="button" onClick={() => setOcrError(null)} className="text-xs font-bold text-rose-700 hover:underline cursor-pointer">
+                        {t.close}
                       </button>
                     </div>
                   )}
                 </div>
               )}
 
-              {/* Notification dynamique : Champs peuplés par l'IA Gemini */}
               {lastAiPopulatedFields && lastAiPopulatedFields.length > 0 && (
                 <div className="p-3 bg-gradient-to-r from-emerald-50 via-teal-50 to-indigo-50 border border-emerald-300 rounded-xl flex items-center justify-between text-xs text-slate-800 shadow-2xs animate-in fade-in slide-in-from-top-1">
                   <div className="flex items-center gap-2.5">
@@ -967,7 +949,7 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                       <Sparkles className="w-3.5 h-3.5" />
                     </div>
                     <div>
-                      <span className="font-extrabold text-emerald-950">Champs peuplés automatiquement par l'IA : </span>
+                      <span className="font-extrabold text-emerald-950">{L(lang, "Champs peuplés automatiquement par l'IA : ", 'Fields auto-populated by AI: ', 'حقول مملوءة بالذكاء الاصطناعي: ')}</span>
                       <span className="font-semibold text-emerald-900">{lastAiPopulatedFields.join(' • ')}</span>
                     </div>
                   </div>
@@ -976,15 +958,14 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                     onClick={() => setLastAiPopulatedFields(null)}
                     className="text-xs font-bold text-slate-500 hover:text-slate-800 px-2 py-1 rounded-md hover:bg-white/60 cursor-pointer"
                   >
-                    Fermer
+                    {t.close}
                   </button>
                 </div>
               )}
 
-              {/* Barre d'outils secondaire : Préremplir profil démo rapide */}
               <div className="flex items-center justify-between pt-1">
                 <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-                  Informations administratives de l'opérateur
+                  {L(lang, "Informations administratives de l'opérateur", 'Operator Administrative Information', 'المعلومات الإدارية للمشغل')}
                 </span>
                 <button
                   type="button"
@@ -992,14 +973,14 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                   className="text-xs text-blue-700 hover:text-blue-900 font-bold hover:underline flex items-center gap-1.5 cursor-pointer py-1 px-2 rounded-md hover:bg-blue-50 transition-colors"
                 >
                   <Sparkles className="w-3.5 h-3.5 text-blue-600" />
-                  <span>Préremplir profil démo</span>
+                  <span>{L(lang, 'Préremplir profil démo', 'Auto-fill demo profile', 'ملء نموذج تجريبي')}</span>
                 </button>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    {t.cin} (Clé Pivot LEONI) <span className="text-rose-600">*</span>
+                    {t.cin} ({L(lang, 'Clé Pivot LEONI', 'LEONI Primary Key', 'المفتاح الرئيسي')}) <span className="text-rose-600">*</span>
                   </label>
                   <input
                     type="text"
@@ -1008,7 +989,7 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                       setCin(e.target.value.toUpperCase());
                       handleCinCheck(e.target.value);
                     }}
-                    placeholder="Ex: BK789012"
+                    placeholder={L(lang, 'Ex: BK789012', 'e.g., BK789012', 'مثال: BK789012')}
                     className={`w-full min-h-[48px] px-3.5 rounded-xl border text-sm font-mono font-extrabold tracking-wider bg-white ${
                       errors.cin ? 'border-rose-500 bg-rose-50/50' : 'border-slate-300'
                     }`}
@@ -1018,7 +999,7 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    {t.phone} <span className="text-slate-400 font-normal">(Optionnel)</span>
+                    {t.phone} <span className="text-slate-400 font-normal">({L(lang, 'Optionnel', 'Optional', 'اختياري')})</span>
                   </label>
                   <input
                     type="text"
@@ -1030,13 +1011,13 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Nom de famille <span className="text-rose-600">*</span>
+                    {L(lang, 'Nom de famille', 'Last Name', 'الاسم العائلي')} <span className="text-rose-600">*</span>
                   </label>
                   <input
                     type="text"
                     value={nom}
                     onChange={(e) => setNom(e.target.value)}
-                    placeholder="Ex: El Amrani"
+                    placeholder={L(lang, 'Ex: El Amrani', 'e.g., El Amrani', 'مثال: العمراني')}
                     className={`w-full min-h-[48px] px-3.5 rounded-xl border text-sm font-semibold bg-white ${
                       errors.nom ? 'border-rose-500 bg-rose-50/50' : 'border-slate-300'
                     }`}
@@ -1046,13 +1027,13 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Prénom <span className="text-rose-600">*</span>
+                    {L(lang, 'Prénom', 'First Name', 'الاسم الشخصي')} <span className="text-rose-600">*</span>
                   </label>
                   <input
                     type="text"
                     value={prenom}
                     onChange={(e) => setPrenom(e.target.value)}
-                    placeholder="Ex: Youssef"
+                    placeholder={L(lang, 'Ex: Youssef', 'e.g., Youssef', 'مثال: يوسف')}
                     className={`w-full min-h-[48px] px-3.5 rounded-xl border text-sm font-semibold bg-white ${
                       errors.prenom ? 'border-rose-500 bg-rose-50/50' : 'border-slate-300'
                     }`}
@@ -1062,7 +1043,7 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    {t.birthDate} (Âge légal ≥ {minAgeYears} ans) <span className="text-rose-600">*</span>
+                    {t.birthDate} ({L(lang, `Âge légal ≥ ${minAgeYears} ans`, `Legal age ≥ ${minAgeYears} yrs`, `السن القانوني ≥ ${minAgeYears}`)}) <span className="text-rose-600">*</span>
                   </label>
                   <input
                     type="date"
@@ -1079,7 +1060,7 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    {t.entryDate} en usine <span className="text-rose-600">*</span>
+                    {L(lang, `${t.entryDate} en usine`, 'Plant Entry Date', 'تاريخ الدخول للمصنع')} <span className="text-rose-600">*</span>
                   </label>
                   <input
                     type="date"
@@ -1098,19 +1079,22 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
-                    Complétude administrative du dossier
+                    {L(lang, 'Complétude administrative du dossier', 'Administrative File Completeness', 'اكتمال الملف الإداري')}
                   </span>
                   <div className="text-sm font-extrabold text-slate-900 mt-0.5">
-                    {obligatoiresFournies} / {totalObligatoires} pièces obligatoires fournies ({completudePourcent}%)
+                    {L(
+                      lang,
+                      `${obligatoiresFournies} / ${totalObligatoires} pièces obligatoires fournies (${completudePourcent}%)`,
+                      `${obligatoiresFournies} / ${totalObligatoires} required documents provided (${completudePourcent}%)`,
+                      `${obligatoiresFournies} / ${totalObligatoires} وثائق إلزامية متوفرة (${completudePourcent}%)`
+                    )}
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3">
                   <div className="w-36 sm:w-44 bg-slate-200 rounded-full h-3 overflow-hidden">
                     <div
-                      className={`h-3 rounded-full transition-all ${
-                        obligatoiresFournies >= totalObligatoires ? 'bg-emerald-600' : 'bg-amber-500'
-                      }`}
+                      className={`h-3 rounded-full transition-all ${obligatoiresFournies >= totalObligatoires ? 'bg-emerald-600' : 'bg-amber-500'}`}
                       style={{ width: `${completudePourcent}%` }}
                     />
                   </div>
@@ -1118,18 +1102,18 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                     type="button"
                     onClick={handleCompleteAllDocsDemo}
                     className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
-                    title="Simule le dépôt de toutes les pièces requises pour tester la complétude à 100%"
+                    title={L(lang, 'Simule le dépôt de toutes les pièces requises', 'Simulate uploading all required documents', 'محاكاة إيداع جميع الوثائق')}
                   >
                     <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                    <span>Tout compléter (Démo)</span>
+                    <span>{L(lang, 'Tout compléter (Démo)', 'Complete All (Demo)', 'إكمال الكل (تجريبي)')}</span>
                   </button>
                 </div>
               </div>
 
-              {/* Grille des pièces de la checklist administrative */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {requirements.map((req) => {
                   const uploaded = uploadedDocs[req.code];
+                  const reqLabel = getDocRequirementLabel(req, lang);
 
                   return (
                     <div
@@ -1145,15 +1129,15 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                       <div className="flex items-start justify-between gap-2">
                         <div>
                           <div className="flex items-center gap-1.5">
-                            <span className="font-bold text-xs">{req.libelleFr}</span>
+                            <span className="font-bold text-xs">{reqLabel}</span>
                             {req.estObligatoire && (
                               <span className="text-[10px] font-extrabold text-rose-700 bg-rose-100 px-1.5 py-0.2 rounded-xs">
-                                Requis
+                                {L(lang, 'Requis', 'Required', 'إلزامي')}
                               </span>
                             )}
                           </div>
                           <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">
-                            {req.descriptionFr || req.libelleAr}
+                            {lang === 'ar' ? req.libelleAr : lang === 'en' ? reqLabel : req.descriptionFr || req.libelleAr}
                           </p>
                         </div>
 
@@ -1167,7 +1151,7 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                               type="button"
                               onClick={() => handleSimulateUpload(req.code, `${req.code}_${cin || 'recrue'}.pdf`)}
                               className="min-h-[44px] min-w-[44px] rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 flex items-center justify-center cursor-pointer border border-blue-200"
-                              title="Déposer fichier"
+                              title={L(lang, 'Déposer fichier', 'Upload file', 'رفع ملف')}
                             >
                               <Upload className="w-4 h-4" />
                             </button>
@@ -1175,7 +1159,7 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                               type="button"
                               onClick={() => handleSimulateUpload(req.code, `PHOTO_${req.code}_${cin || 'recrue'}.jpg`)}
                               className="min-h-[44px] min-w-[44px] rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center cursor-pointer border border-slate-200"
-                              title="Prendre photo sur tablette"
+                              title={L(lang, 'Prendre photo sur tablette', 'Take photo on tablet', 'التقاط صورة')}
                             >
                               <Camera className="w-4 h-4" />
                             </button>
@@ -1186,7 +1170,7 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                       {uploaded && (
                         <div className="mt-2 pt-2 border-t border-emerald-200 flex items-center justify-between text-[11px] text-emerald-900 font-mono">
                           <span className="truncate max-w-[200px]">{uploaded.nomFichier}</span>
-                          <span>{uploaded.tailleKo} Ko</span>
+                          <span>{uploaded.tailleKo} {L(lang, 'Ko', 'KB', 'ك.ب')}</span>
                         </div>
                       )}
                     </div>
@@ -1194,11 +1178,16 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                 })}
               </div>
 
-              {/* Information de souplesse RH */}
               <div className="p-3 bg-blue-50/80 border border-blue-200 rounded-xl text-xs text-blue-950 flex items-start gap-2">
                 <CheckCircle2 className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
                 <p>
-                  <strong>Note de conformité LEONI :</strong> Vous pouvez cliquer sur <strong>Continuer (2/3)</strong> même si des pièces administratives restent à compléter. Le dossier sera créé avec le suivi de complétude à {completudePourcent}%.
+                  <strong>{L(lang, 'Note de conformité LEONI :', 'LEONI Compliance Note:', 'ملاحظة مطابقة ليوني:')}</strong>{' '}
+                  {L(
+                    lang,
+                    `Vous pouvez cliquer sur Continuer (2/3) même si des pièces administratives restent à compléter. Le dossier sera créé avec le suivi de complétude à ${completudePourcent}%.`,
+                    `You can click Continue (2/3) even if some administrative documents are still pending. The file will be created at ${completudePourcent}% completeness.`,
+                    `يمكنك المتابعة حتى وإن كانت بعض الوثائق ناقصة (${completudePourcent}%).`
+                  )}
                 </p>
               </div>
             </div>
@@ -1210,16 +1199,12 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Groupe École de Câblage (5j) <span className="text-rose-600">*</span>
+                    {L(lang, 'Groupe École de Câblage (5j)', 'Wire-Harness School Group (5d)', 'مجموعة مدرسة التكوين (5 أيام)')} <span className="text-rose-600">*</span>
                   </label>
-                  <select
-                    value={groupeEcoleId}
-                    onChange={(e) => setGroupeEcoleId(e.target.value)}
-                    className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
-                  >
+                  <select value={groupeEcoleId} onChange={(e) => setGroupeEcoleId(e.target.value)} className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
                     {groups.map((g) => (
                       <option key={g.id} value={g.id}>
-                        {g.code} (Début : {formatDateDisplay(g.dateDebut)} — Statut : {g.statut})
+                        {g.code} ({L(lang, 'Début', 'Start', 'البداية')}: {formatDateDisplay(g.dateDebut)} — {L(lang, 'Statut', 'Status', 'الحالة')}: {g.statut})
                       </option>
                     ))}
                   </select>
@@ -1227,62 +1212,48 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Segment Prévisionnel d’affectation <span className="text-rose-600">*</span>
+                    {L(lang, 'Segment Prévisionnel d’affectation', 'Planned Target Segment', 'القطاع المرتقب')} <span className="text-rose-600">*</span>
                   </label>
-                  <select
-                    value={segmentPrevisionnel}
-                    onChange={(e) => setSegmentPrevisionnel(e.target.value)}
-                    className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
-                  >
-                    <option value="Faisceau Habitacle Principal">Faisceau Habitacle Principal</option>
-                    <option value="Faisceau Moteur & Compartiment">Faisceau Moteur & Compartiment</option>
-                    <option value="Faisceau Portières & Hayon">Faisceau Portières & Hayon</option>
-                    <option value="Haute Tension & Batterie (VE)">Haute Tension & Batterie (VE)</option>
-                    <option value="Planche d’Assemblage Ligne 1">Planche d’Assemblage Ligne 1</option>
+                  <select value={segmentPrevisionnel} onChange={(e) => setSegmentPrevisionnel(e.target.value)} className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-300 text-sm font-semibold bg-white">
+                    <option value="Faisceau Habitacle Principal">{L(lang, 'Faisceau Habitacle Principal', 'Main Cabin Wire Harness', 'ضفيرة المقصورة الرئيسية')}</option>
+                    <option value="Faisceau Moteur & Compartiment">{L(lang, 'Faisceau Moteur & Compartiment', 'Engine & Bay Harness', 'ضفيرة المحرك')}</option>
+                    <option value="Faisceau Portières & Hayon">{L(lang, 'Faisceau Portières & Hayon', 'Doors & Tailgate Harness', 'ضفيرة الأبواب')}</option>
+                    <option value="Haute Tension & Batterie (VE)">{L(lang, 'Haute Tension & Batterie (VE)', 'High Voltage & EV Battery', 'الجهد العالي والبطارية (VE)')}</option>
+                    <option value="Planche d’Assemblage Ligne 1">{L(lang, 'Planche d’Assemblage Ligne 1', 'Assembly Board Line 1', 'لوحة التجميع الخط 1')}</option>
                   </select>
                 </div>
               </div>
 
-              {/* Option d'attribution matricule vs Liaison SAP différée */}
               <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-3">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
                   <div>
                     <strong className="text-xs font-bold text-slate-800 uppercase tracking-wider block">
-                      Attribution du Matricule LEONI & Liaison SAP RH
+                      {L(lang, 'Attribution du Matricule LEONI & Liaison SAP RH', 'LEONI Employee ID & SAP HR Liaison', 'إسناد الرقم المهني وربط SAP')}
                     </strong>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Une recrue peut être intégrée immédiatement sans matricule, puis réconciliée via l’adaptateur SAP par lot.
+                      {L(lang, 'Une recrue peut être intégrée immédiatement sans matricule, puis réconciliée via l’adaptateur SAP par lot.', 'A recruit can be onboarded immediately without an ID and reconciled later via the SAP batch adapter.', 'يمكن إدماج المجند فوراً ثم مطابقته لاحقاً عبر SAP.')}
                     </p>
                   </div>
                   <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold">
-                    <input
-                      type="checkbox"
-                      checked={matriculeImmediat}
-                      onChange={(e) => setMatriculeImmediat(e.target.checked)}
-                      className="w-5 h-5 rounded-md text-blue-700"
-                    />
-                    <span>Saisir un matricule manuel</span>
+                    <input type="checkbox" checked={matriculeImmediat} onChange={(e) => setMatriculeImmediat(e.target.checked)} className="w-5 h-5 rounded-md text-blue-700" />
+                    <span>{L(lang, 'Saisir un matricule manuel', 'Enter manual Employee ID', 'إدخال رقم مهني يدوياً')}</span>
                   </label>
                 </div>
 
                 {matriculeImmediat ? (
                   <div>
                     <label className="block text-xs font-bold text-slate-700 mb-1">
-                      Matricule officiel immédiat :
+                      {L(lang, 'Matricule officiel immédiat :', 'Immediate official Employee ID:', 'الرقم المهني الرسمي الفوري:')}
                     </label>
-                    <input
-                      type="text"
-                      value={matriculeManuel}
-                      onChange={(e) => setMatriculeManuel(e.target.value)}
-                      placeholder="Ex: LEO-26-9045"
-                      className="w-full sm:w-64 min-h-[48px] px-3.5 rounded-xl border border-slate-300 text-sm font-mono font-bold bg-white"
-                    />
+                    <input type="text" value={matriculeManuel} onChange={(e) => setMatriculeManuel(e.target.value)} placeholder={L(lang, 'Ex: LEO-26-9045', 'e.g., LEO-26-9045', 'مثال: LEO-26-9045')} className="w-full sm:w-64 min-h-[48px] px-3.5 rounded-xl border border-slate-300 text-sm font-mono font-bold bg-white" />
                   </div>
                 ) : (
                   <div className="text-xs text-blue-800 bg-blue-50 border border-blue-200 p-2.5 rounded-lg flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-blue-700 shrink-0" />
                     <span>
-                      Dossier créé avec statut <strong className="font-mono">EN_ATTENTE_MATRICULE_SAP</strong>. Le matricule officiel sera synchronisé sans rupture d’historique.
+                      {L(lang, 'Dossier créé avec statut', 'File created with status', 'إنشاء الملف بحالة')}{' '}
+                      <strong className="font-mono">EN_ATTENTE_MATRICULE_SAP</strong>.{' '}
+                      {L(lang, 'Le matricule officiel sera synchronisé sans rupture d’historique.', 'The official ID will be synced without losing history.', 'ستتم المزامنة دون فقدان السجل.')}
                     </span>
                   </div>
                 )}
@@ -1291,126 +1262,69 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
           )}
         </div>
 
-        {/* Pied de modal avec cibles tactiles ≥ 48px et navigation fonctionnelle */}
+        {/* Pied de modal */}
         <div className="px-5 sm:px-6 py-3.5 sm:py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3 shrink-0">
           {step > 1 ? (
-            <button
-              type="button"
-              onClick={handleGoBack}
-              className="min-h-[48px] px-4 sm:px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs sm:text-sm flex items-center gap-2 cursor-pointer transition-colors"
-            >
+            <button type="button" onClick={handleGoBack} className="min-h-[48px] px-4 sm:px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs sm:text-sm flex items-center gap-2 cursor-pointer transition-colors">
               <ChevronLeft className="w-4 h-4" />
-              <span>Précédent</span>
+              <span>{L(lang, 'Précédent', 'Previous', 'السابق')}</span>
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[48px] px-4 sm:px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs sm:text-sm cursor-pointer transition-colors"
-            >
+            <button type="button" onClick={onClose} className="min-h-[48px] px-4 sm:px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-bold text-xs sm:text-sm cursor-pointer transition-colors">
               {t.cancel}
             </button>
           )}
 
           <div className="flex items-center gap-2">
             {step < 3 ? (
-              <button
-                type="button"
-                onClick={handleGoNext}
-                className="min-h-[48px] px-5 sm:px-6 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
-              >
-                <span>Continuer ({step}/3)</span>
+              <button type="button" onClick={handleGoNext} className="min-h-[48px] px-5 sm:px-6 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-xs cursor-pointer transition-colors">
+                <span>{L(lang, `Continuer (${step}/3)`, `Continue (${step}/3)`, `متابعة (${step}/3)`)}</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             ) : (
-              <button
-                type="button"
-                disabled={loading || Boolean(matchingWarning?.doublonLocal)}
-                onClick={handleFinalSubmit}
-                className="min-h-[48px] px-6 sm:px-7 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
-              >
+              <button type="button" disabled={loading || Boolean(matchingWarning?.doublonLocal)} onClick={handleFinalSubmit} className="min-h-[48px] px-6 sm:px-7 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-xs cursor-pointer transition-colors">
                 <CheckCircle2 className="w-5 h-5" />
-                <span>{loading ? 'Création en cours...' : 'Finaliser et intégrer la recrue'}</span>
+                <span>{loading ? L(lang, 'Création en cours...', 'Creating...', 'جاري الإنشاء...') : L(lang, 'Finaliser et intégrer la recrue', 'Finalize & Onboard Recruit', 'إنهاء وإدماج المجند')}</span>
               </button>
             )}
           </div>
         </div>
       </div>
 
-      {/* Écran de Relecture Obligatoire OCR (Règle 4) */}
+      {/* Écran de Relecture Obligatoire OCR */}
       {ocrReviewModal && (() => {
-        const isPdf =
-          Boolean(ocrReviewModal.nomFichier?.toLowerCase().endsWith('.pdf')) ||
-          Boolean(ocrReviewModal.apercuUrl?.startsWith('data:application/pdf'));
+        const isPdf = Boolean(ocrReviewModal.nomFichier?.toLowerCase().endsWith('.pdf')) || Boolean(ocrReviewModal.apercuUrl?.startsWith('data:application/pdf'));
         const aDetecteTexte = ocrReviewModal.confianceScore > 0 || (ocrReviewModal.rawText && ocrReviewModal.rawText.trim().length > 5);
 
         return (
-          <div
-            className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/70 p-4"
-            role="dialog"
-            aria-modal="true"
-          >
+          <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/70 p-4" role="dialog" aria-modal="true">
             <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden text-slate-800 animate-in fade-in zoom-in-95 duration-150">
-              {/* Entête dynamique selon résultat OCR réel */}
-              <div
-                className={`px-6 py-4 border-b flex items-center justify-between ${
-                  aDetecteTexte
-                    ? ocrReviewModal.confianceScore >= 60
-                      ? 'bg-emerald-50 border-emerald-200'
-                      : 'bg-amber-50 border-amber-200'
-                    : 'bg-slate-100 border-slate-200'
-                }`}
-              >
+              <div className={`px-6 py-4 border-b flex items-center justify-between ${aDetecteTexte ? (ocrReviewModal.confianceScore >= 60 ? 'bg-emerald-50 border-emerald-200' : 'bg-amber-50 border-amber-200') : 'bg-slate-100 border-slate-200'}`}>
                 <div className="flex items-center gap-2.5">
-                  {aDetecteTexte && ocrReviewModal.confianceScore >= 60 ? (
-                    <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0" />
-                  ) : (
-                    <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0" />
-                  )}
+                  {aDetecteTexte && ocrReviewModal.confianceScore >= 60 ? <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0" /> : <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0" />}
                   <div>
-                    <h3
-                      className={`font-bold text-sm ${
-                        aDetecteTexte && ocrReviewModal.confianceScore >= 60
-                          ? 'text-emerald-950'
-                          : 'text-amber-950'
-                      }`}
-                    >
-                      Relecture & Validation des Données
+                    <h3 className={`font-bold text-sm ${aDetecteTexte && ocrReviewModal.confianceScore >= 60 ? 'text-emerald-950' : 'text-amber-950'}`}>
+                      {L(lang, 'Relecture & Validation des Données', 'Data Review & Validation', 'مراجعة والتحقق من البيانات')}
                     </h3>
                     <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                      <span
-                        className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full ${
-                          aDetecteTexte
-                            ? ocrReviewModal.confianceScore >= 60
-                              ? 'bg-emerald-100 text-emerald-800'
-                              : 'bg-amber-100 text-amber-800'
-                            : 'bg-slate-200 text-slate-700'
-                        }`}
-                      >
-                        {aDetecteTexte
-                          ? `OCR.space : ${ocrReviewModal.confianceScore}%`
-                          : 'Texte non détecté'}
+                      <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full ${aDetecteTexte ? (ocrReviewModal.confianceScore >= 60 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800') : 'bg-slate-200 text-slate-700'}`}>
+                        {aDetecteTexte ? `OCR.space : ${ocrReviewModal.confianceScore}%` : L(lang, 'Texte non détecté', 'No text detected', 'لم يكتشف نص')}
                       </span>
                       {ocrReviewModal.aiValidation?.analyseEffectuee && (
                         <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800 border border-indigo-200">
                           <Sparkles className="w-3 h-3 text-indigo-600" />
-                          <span>Nettoyé & Validé IA</span>
+                          <span>{L(lang, 'Nettoyé & Validé IA', 'AI Cleansed & Verified', 'مدقق بالذكاء الاصطناعي')}</span>
                         </span>
                       )}
                     </div>
                   </div>
                 </div>
-                <button
-                  onClick={() => setOcrReviewModal(null)}
-                  className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-                  aria-label="Fermer"
-                >
+                <button onClick={() => setOcrReviewModal(null)} className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer" aria-label={t.close}>
                   <X className="w-5 h-5" />
                 </button>
               </div>
 
               <div className="p-6 space-y-3.5 text-xs max-h-[75vh] overflow-y-auto">
-                {/* Aperçu du document scanné avec support dédié PDF & Images */}
                 {ocrReviewModal.apercuUrl && (
                   <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center gap-3">
                     {isPdf ? (
@@ -1419,225 +1333,138 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                         <span className="text-[9px] font-bold mt-0.5 uppercase tracking-wide">PDF</span>
                       </div>
                     ) : (
-                      <img
-                        src={ocrReviewModal.apercuUrl}
-                        alt="Aperçu document scanné"
-                        className="w-20 h-14 object-cover rounded-lg border border-slate-300 shadow-2xs shrink-0 bg-white"
-                      />
+                      <img src={ocrReviewModal.apercuUrl} alt={L(lang, 'Aperçu document scanné', 'Scanned document preview', 'معاينة')} className="w-20 h-14 object-cover rounded-lg border border-slate-300 shadow-2xs shrink-0 bg-white" />
                     )}
                     <div className="overflow-hidden">
-                      <span className="text-[11px] text-slate-500 font-medium block">Document source</span>
-                      <span className="text-xs font-semibold text-slate-800 truncate block">
-                        {ocrReviewModal.nomFichier || (isPdf ? 'Document.pdf' : 'CIN-Maroc.jpg')}
-                      </span>
+                      <span className="text-[11px] text-slate-500 font-medium block">{L(lang, 'Document source', 'Source document', 'الوثيقة المصدر')}</span>
+                      <span className="text-xs font-semibold text-slate-800 truncate block">{ocrReviewModal.nomFichier || (isPdf ? 'Document.pdf' : 'CIN-Maroc.jpg')}</span>
                       <span className="text-[10px] text-emerald-600 font-medium flex items-center gap-1 mt-0.5">
                         <CheckCircle2 className="w-3 h-3" />
-                        Fichier attaché à la checklist du dossier
+                        {L(lang, 'Fichier attaché à la checklist du dossier', 'File attached to recruit checklist', 'مرفق بملف المجند')}
                       </span>
                     </div>
                   </div>
                 )}
 
-                {/* Bloc Phase IA : Nettoyage & Validation */}
                 <div className="p-3.5 bg-gradient-to-br from-indigo-50/80 to-blue-50/50 rounded-xl border border-indigo-200 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 font-bold text-xs text-indigo-950">
                       <Sparkles className="w-4 h-4 text-indigo-600" />
-                      <span>Phase IA (Gemini 3.8 Flash) — Nettoyage & Validation</span>
+                      <span>{L(lang, 'Phase IA (Gemini) — Nettoyage & Validation', 'AI Phase (Gemini) — Cleansing & Validation', 'مرحلة الذكاء الاصطناعي')}</span>
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={handleReanalyzeWithAI}
-                      disabled={isAIPostProcessing}
-                      className="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-300 font-semibold text-[11px] flex items-center gap-1 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
-                      title="Relancer l'analyse et le nettoyage IA sur les champs"
-                    >
+                    <button type="button" onClick={handleReanalyzeWithAI} disabled={isAIPostProcessing} className="px-2.5 py-1 rounded-lg bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-300 font-semibold text-[11px] flex items-center gap-1 shadow-2xs cursor-pointer transition-colors disabled:opacity-50">
                       <RefreshCw className={`w-3 h-3 ${isAIPostProcessing ? 'animate-spin' : ''}`} />
-                      <span>{isAIPostProcessing ? 'Nettoyage...' : 'Ré-analyser IA'}</span>
+                      <span>{isAIPostProcessing ? L(lang, 'Nettoyage...', 'Cleaning...', 'جاري...') : L(lang, 'Ré-analyser IA', 'Re-run AI', 'إعادة التحليل')}</span>
                     </button>
                   </div>
 
-                  {/* Contrôle Âge Légal */}
                   {ocrReviewModal.aiValidation?.estConformeAgeLegal !== undefined && (
-                    <div
-                      className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-2 text-xs font-semibold ${
-                        ocrReviewModal.aiValidation.estConformeAgeLegal
-                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                          : 'bg-rose-50 border-rose-300 text-rose-900'
-                      }`}
-                    >
-                      {ocrReviewModal.aiValidation.estConformeAgeLegal ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                      ) : (
-                        <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
-                      )}
+                    <div className={`px-2.5 py-1.5 rounded-lg border flex items-center gap-2 text-xs font-semibold ${ocrReviewModal.aiValidation.estConformeAgeLegal ? 'bg-emerald-50 border-emerald-300 text-emerald-900' : 'bg-rose-50 border-rose-300 text-rose-900'}`}>
+                      {ocrReviewModal.aiValidation.estConformeAgeLegal ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" /> : <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />}
                       <span>
                         {ocrReviewModal.aiValidation.estConformeAgeLegal
-                          ? 'Conformité légale : Opérateur majeur (âge ≥ 18 ans validé)'
-                          : 'Alerte RH : Opérateur mineur ou date incompatible (âge < 18 ans)'}
+                          ? L(lang, 'Conformité légale : Opérateur majeur (âge ≥ 18 ans validé)', 'Legal compliance: Adult operator (age ≥ 18 verified)', 'مطابقة قانونية: ≥ 18 سنة')
+                          : L(lang, 'Alerte RH : Opérateur mineur ou date incompatible (âge < 18 ans)', 'HR Alert: Underage operator or invalid date (age < 18)', 'تنبيه: السن أقل من 18 سنة')}
                       </span>
                     </div>
                   )}
 
-                  {/* Synthèse IA */}
                   {ocrReviewModal.aiValidation?.remarqueSynthese && (
                     <p className="text-[11px] text-slate-700 bg-white/80 p-2 rounded-lg border border-indigo-100 leading-relaxed">
-                      <span className="font-semibold text-indigo-950">Synthèse : </span>
+                      <span className="font-semibold text-indigo-950">{L(lang, 'Synthèse : ', 'Summary: ', 'ملخص: ')}</span>
                       {ocrReviewModal.aiValidation.remarqueSynthese}
                     </p>
                   )}
 
-                  {/* Corrections & Normalisations apportées */}
-                  {ocrReviewModal.aiValidation?.correctionsApportees &&
-                    ocrReviewModal.aiValidation.correctionsApportees.length > 0 && (
-                      <div className="pt-1 border-t border-indigo-100">
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-indigo-800 block mb-1">
-                          Corrections & normalisations automatiques ({ocrReviewModal.aiValidation.correctionsApportees.length}) :
-                        </span>
-                        <ul className="space-y-0.5 text-[11px] text-indigo-900">
-                          {ocrReviewModal.aiValidation.correctionsApportees.map((corr, idx) => (
-                            <li key={idx} className="flex items-center gap-1.5">
-                              <span className="w-1 h-1 rounded-full bg-indigo-500 shrink-0" />
-                              <span>{corr}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
+                  {ocrReviewModal.aiValidation?.correctionsApportees && ocrReviewModal.aiValidation.correctionsApportees.length > 0 && (
+                    <div className="pt-1 border-t border-indigo-100">
+                      <span className="text-[10px] uppercase font-bold tracking-wider text-indigo-800 block mb-1">
+                        {L(lang, `Corrections automatiques (${ocrReviewModal.aiValidation.correctionsApportees.length}) :`, `Automatic corrections (${ocrReviewModal.aiValidation.correctionsApportees.length}):`, `تصحيحات تلقائية (${ocrReviewModal.aiValidation.correctionsApportees.length}):`)}
+                      </span>
+                      <ul className="space-y-0.5 text-[11px] text-indigo-900">
+                        {ocrReviewModal.aiValidation.correctionsApportees.map((corr, idx) => (
+                          <li key={idx} className="flex items-center gap-1.5">
+                            <span className="w-1 h-1 rounded-full bg-indigo-500 shrink-0" />
+                            <span>{corr}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </div>
 
-                {/* Information si le texte n'a pas été détecté */}
                 {!aDetecteTexte && (
                   <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-xs flex items-start gap-2.5 leading-relaxed">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-bold">Aucun texte lisible détecté sur le document.</p>
+                      <p className="font-bold">{L(lang, 'Aucun texte lisible détecté sur le document.', 'No readable text detected on the document.', 'لم يتم اكتشاف نص مقروء.')}</p>
                       <p className="text-[11px] text-amber-800 mt-0.5">
-                        Vous pouvez renseigner directement les champs ci-dessous pour préremplir votre dossier sans recommencer.
+                        {L(lang, 'Vous pouvez renseigner directement les champs ci-dessous.', 'You can edit the fields below directly.', 'يمكنك ملء الحقول أدناه مباشرة.')}
                       </p>
                     </div>
                   </div>
                 )}
 
-                {/* Grille des champs éditables en direct dans la modal */}
                 <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
                   <div>
                     <div className="flex justify-between items-center mb-1">
-                      <label className="text-slate-700 font-bold text-xs">N° CIN Marocain :</label>
+                      <label className="text-slate-700 font-bold text-xs">{L(lang, 'N° CIN Marocain :', 'Moroccan National ID (CIN):', 'رقم البطاقة الوطنية:')}</label>
                       {ocrReviewModal.cinExtraite ? (
-                        <span className="text-[10px] text-emerald-700 font-bold flex items-center gap-1">
-                          <Check className="w-3 h-3" /> Détecté
-                        </span>
+                        <span className="text-[10px] text-emerald-700 font-bold flex items-center gap-1"><Check className="w-3 h-3" /> {L(lang, 'Détecté', 'Detected', 'مكتشف')}</span>
                       ) : (
-                        <span className="text-[10px] text-amber-700 font-bold">À renseigner</span>
+                        <span className="text-[10px] text-amber-700 font-bold">{L(lang, 'À renseigner', 'Required', 'مطلوب')}</span>
                       )}
                     </div>
-                    <input
-                      type="text"
-                      value={ocrReviewModal.cinExtraite}
-                      onChange={(e) =>
-                        setOcrReviewModal((prev) =>
-                          prev ? { ...prev, cinExtraite: e.target.value.toUpperCase() } : null
-                        )
-                      }
-                      placeholder="Ex: BK789012"
-                      className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono font-bold text-blue-700 text-sm bg-white uppercase focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-                    />
+                    <input type="text" value={ocrReviewModal.cinExtraite} onChange={(e) => setOcrReviewModal((prev) => (prev ? { ...prev, cinExtraite: e.target.value.toUpperCase() } : null))} placeholder="BK789012" className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono font-bold text-blue-700 text-sm bg-white uppercase focus:ring-2 focus:ring-blue-500 focus:outline-hidden" />
                   </div>
 
                   <div className="grid grid-cols-2 gap-2.5">
                     <div>
-                      <label className="text-slate-700 font-medium text-[11px] block mb-1">Nom de famille :</label>
-                      <input
-                        type="text"
-                        value={ocrReviewModal.nomExtrait}
-                        onChange={(e) =>
-                          setOcrReviewModal((prev) =>
-                            prev ? { ...prev, nomExtrait: e.target.value.toUpperCase() } : null
-                          )
-                        }
-                        placeholder="Ex: BENANI"
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 text-xs bg-white uppercase focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-                      />
+                      <label className="text-slate-700 font-medium text-[11px] block mb-1">{L(lang, 'Nom de famille :', 'Last Name:', 'الاسم العائلي:')}</label>
+                      <input type="text" value={ocrReviewModal.nomExtrait} onChange={(e) => setOcrReviewModal((prev) => (prev ? { ...prev, nomExtrait: e.target.value.toUpperCase() } : null))} className="w-full px-3 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 text-xs bg-white uppercase focus:ring-2 focus:ring-blue-500 focus:outline-hidden" />
                     </div>
                     <div>
-                      <label className="text-slate-700 font-medium text-[11px] block mb-1">Prénom :</label>
-                      <input
-                        type="text"
-                        value={ocrReviewModal.prenomExtrait}
-                        onChange={(e) =>
-                          setOcrReviewModal((prev) =>
-                            prev ? { ...prev, prenomExtrait: e.target.value } : null
-                          )
-                        }
-                        placeholder="Ex: Youssra"
-                        className="w-full px-3 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-                      />
+                      <label className="text-slate-700 font-medium text-[11px] block mb-1">{L(lang, 'Prénom :', 'First Name:', 'الاسم الشخصي:')}</label>
+                      <input type="text" value={ocrReviewModal.prenomExtrait} onChange={(e) => setOcrReviewModal((prev) => (prev ? { ...prev, prenomExtrait: e.target.value } : null))} className="w-full px-3 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 text-xs bg-white focus:ring-2 focus:ring-blue-500 focus:outline-hidden" />
                     </div>
                   </div>
 
                   <div>
-                    <label className="text-slate-700 font-medium text-[11px] block mb-1">Date de naissance :</label>
-                    <input
-                      type="date"
-                      value={ocrReviewModal.dateNaissanceExtraite || ''}
-                      onChange={(e) =>
-                        setOcrReviewModal((prev) =>
-                          prev ? { ...prev, dateNaissanceExtraite: e.target.value } : null
-                        )
-                      }
-                      className="w-full px-3 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 text-xs bg-white font-mono focus:ring-2 focus:ring-blue-500 focus:outline-hidden"
-                    />
+                    <label className="text-slate-700 font-medium text-[11px] block mb-1">{t.birthDate} :</label>
+                    <input type="date" value={ocrReviewModal.dateNaissanceExtraite || ''} onChange={(e) => setOcrReviewModal((prev) => (prev ? { ...prev, dateNaissanceExtraite: e.target.value } : null))} className="w-full px-3 py-1.5 rounded-lg border border-slate-300 font-bold text-slate-800 text-xs bg-white font-mono focus:ring-2 focus:ring-blue-500 focus:outline-hidden" />
                   </div>
                 </div>
 
-                {/* Visualiseur de texte brut OCR collapsible si du texte est présent */}
                 {ocrReviewModal.rawText && ocrReviewModal.rawText.trim().length > 0 && (
                   <div className="border border-slate-200 rounded-xl overflow-hidden">
-                    <button
-                      type="button"
-                      onClick={() => setShowRawOcrText((prev) => !prev)}
-                      className="w-full px-3 py-2 bg-slate-100 hover:bg-slate-200 flex items-center justify-between text-slate-700 font-medium text-[11px] cursor-pointer"
-                    >
+                    <button type="button" onClick={() => setShowRawOcrText((prev) => !prev)} className="w-full px-3 py-2 bg-slate-100 hover:bg-slate-200 flex items-center justify-between text-slate-700 font-medium text-[11px] cursor-pointer">
                       <span className="flex items-center gap-1.5">
                         <FileText className="w-3.5 h-3.5 text-slate-500" />
-                        Texte brut détecté par l'OCR ({ocrReviewModal.rawText.length} caractères)
+                        {L(lang, `Texte brut détecté par l'OCR (${ocrReviewModal.rawText.length} caractères)`, `Raw OCR text (${ocrReviewModal.rawText.length} chars)`, `النص الخام (${ocrReviewModal.rawText.length} حرفاً)`)}
                       </span>
                       {showRawOcrText ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                     </button>
                     {showRawOcrText && (
-                      <div className="p-3 bg-slate-900 text-slate-100 font-mono text-[11px] whitespace-pre-wrap max-h-36 overflow-y-auto leading-relaxed">
-                        {ocrReviewModal.rawText}
-                      </div>
+                      <div className="p-3 bg-slate-900 text-slate-100 font-mono text-[11px] whitespace-pre-wrap max-h-36 overflow-y-auto leading-relaxed">{ocrReviewModal.rawText}</div>
                     )}
                   </div>
                 )}
 
-                {/* Avertissement conformité IATF */}
                 <div className="p-3 rounded-xl border border-blue-200 bg-blue-50 text-blue-950 text-[11px] leading-relaxed flex items-start gap-2">
                   <AlertTriangle className="w-4 h-4 shrink-0 text-blue-700 mt-0.5" />
                   <span>
-                    <strong>Contrôle IATF 16949 :</strong> Les informations confirmées ci-dessous seront reportées dans le dossier recrue et rattachées au document scanné.
+                    <strong>{L(lang, 'Contrôle IATF 16949 :', 'IATF 16949 Control:', 'مراقبة IATF 16949:')}</strong>{' '}
+                    {L(lang, 'Les informations confirmées ci-dessous seront reportées dans le dossier recrue.', 'Confirmed data below will populate the recruit file.', 'سيتم نقل البيانات المؤكدة إلى ملف المجند.')}
                   </span>
                 </div>
 
-                {/* Actions tactiles ≥ 48px */}
                 <div className="flex items-center justify-end gap-2.5 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setOcrReviewModal(null)}
-                    className="min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold cursor-pointer text-xs"
-                  >
-                    Annuler
+                  <button type="button" onClick={() => setOcrReviewModal(null)} className="min-h-[48px] px-4 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold cursor-pointer text-xs">
+                    {t.cancel}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => handleApplyOCR(ocrReviewModal)}
-                    className="min-h-[48px] px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center gap-2 shadow-xs cursor-pointer text-xs"
-                  >
+                  <button type="button" onClick={() => handleApplyOCR(ocrReviewModal)} className="min-h-[48px] px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold flex items-center gap-2 shadow-xs cursor-pointer text-xs">
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Confirmer & Préremplir le formulaire</span>
+                    <span>{L(lang, 'Confirmer & Préremplir le formulaire', 'Confirm & Populate Form', 'تأكيد وملء النموذج')}</span>
                   </button>
                 </div>
               </div>
@@ -1646,39 +1473,36 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
         );
       })()}
 
-      {/* Modale d'Analyse directe de Texte Brut OCR par l'IA Gemini */}
+      {/* Modale Texte Brut OCR */}
       {isRawTextModalOpen && (
-        <div
-          className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/70 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="fixed inset-0 z-60 flex items-center justify-center bg-slate-900/70 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden text-slate-800 animate-in fade-in zoom-in-95 duration-150">
             <div className="px-6 py-4 border-b border-indigo-200 bg-indigo-50 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Sparkles className="w-5 h-5 text-indigo-700" />
                 <h3 className="font-bold text-sm text-indigo-950">
-                  Analyse IA du Texte Brut OCR & Peuplement Direct
+                  {L(lang, 'Analyse IA du Texte Brut OCR & Peuplement Direct', 'AI Raw OCR Text Parsing & Direct Fill', 'تحليل النص الخام بالذكاء الاصطناعي')}
                 </h3>
               </div>
-              <button
-                onClick={() => setIsRawTextModalOpen(false)}
-                className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-                aria-label="Fermer"
-              >
+              <button onClick={() => setIsRawTextModalOpen(false)} className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer" aria-label={t.close}>
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="p-6 space-y-4 text-xs">
               <p className="text-slate-600 leading-relaxed">
-                Collez ci-dessous le texte brut issu d'un scan ou d'un flux OCR. L'IA (Gemini 3.8 Flash) va extraire automatiquement le <strong>CIN</strong>, le <strong>Nom</strong>, le <strong>Prénom</strong> et la <strong>Date de naissance</strong>, et peupler directement les champs du formulaire.
+                {L(
+                  lang,
+                  "Collez ci-dessous le texte brut issu d'un scan ou d'un flux OCR. L'IA (Gemini) va extraire automatiquement le CIN, le Nom, le Prénom et la Date de naissance, et peupler directement les champs.",
+                  'Paste raw OCR text below. Gemini AI will extract the National ID (CIN), Last Name, First Name, and Date of Birth to auto-fill the form.',
+                  'الصق النص الخام أدناه ليقوم الذكاء الاصطناعي باستخراج البيانات وملء النموذج تلقائياً.'
+                )}
               </p>
 
               <textarea
                 value={rawTextToAnalyze}
                 onChange={(e) => setRawTextToAnalyze(e.target.value)}
-                placeholder={`Exemple de texte brut OCR :\nROYAUME DU MAROC\nCARTE NATIONALE D'IDENTITE\nNom : BENJELLOUN\nPrénom : Amine\nNé le : 22.08.1999\nN° BK789456\nIDMARBK789456<<<<<<<<<<<<<<<`}
+                placeholder={`ROYAUME DU MAROC\nCARTE NATIONALE D'IDENTITE\nNom : BENJELLOUN\nPrénom : Amine\nNé le : 22.08.1999\nN° BK789456\nIDMARBK789456<<<<<<<<<<<<<<<`}
                 rows={7}
                 className="w-full p-3 rounded-xl border border-slate-300 font-mono text-xs bg-slate-50 focus:bg-white focus:ring-2 focus:ring-indigo-500 focus:outline-hidden leading-relaxed"
               />
@@ -1687,35 +1511,20 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setRawTextToAnalyze(
-                      `ROYAUME DU MAROC\nCARTE NATIONALE D'IDENTITE\nNom : CHRAIBI\nPrénom : Youssra\nNée le : 14.05.2001\nN° BK654021\nValable jusqu'au : 20.08.2031\nIDMARBK654021<<<<<<<<<<<<<<<\n0105140F3108204MAR<<<<<<<<<<<4\nCHRAIBI<<YOUSSRA<<<<<<<<<<<<<<`
-                    );
+                    setRawTextToAnalyze(`ROYAUME DU MAROC\nCARTE NATIONALE D'IDENTITE\nNom : CHRAIBI\nPrénom : Youssra\nNée le : 14.05.2001\nN° BK654021\nValable jusqu'au : 20.08.2031\nIDMARBK654021<<<<<<<<<<<<<<<\n0105140F3108204MAR<<<<<<<<<<<4\nCHRAIBI<<YOUSSRA<<<<<<<<<<<<<<`);
                   }}
                   className="text-[11px] text-indigo-600 hover:underline font-bold cursor-pointer"
                 >
-                  Insérer exemple de texte brut CNI
+                  {L(lang, 'Insérer exemple de texte brut CNI', 'Insert sample ID raw text', 'إدراج مثال نص خام')}
                 </button>
 
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setIsRawTextModalOpen(false)}
-                    className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold cursor-pointer"
-                  >
-                    Annuler
+                  <button type="button" onClick={() => setIsRawTextModalOpen(false)} className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold cursor-pointer">
+                    {t.cancel}
                   </button>
-                  <button
-                    type="button"
-                    disabled={!rawTextToAnalyze.trim() || isAIPostProcessing}
-                    onClick={() => handleAnalyzeRawTextDirectly(rawTextToAnalyze)}
-                    className="min-h-[44px] px-5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 text-white font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
-                  >
-                    {isAIPostProcessing ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Sparkles className="w-4 h-4" />
-                    )}
-                    <span>{isAIPostProcessing ? 'Analyse...' : 'Analyser & Peupler avec l\'IA'}</span>
+                  <button type="button" disabled={!rawTextToAnalyze.trim() || isAIPostProcessing} onClick={() => handleAnalyzeRawTextDirectly(rawTextToAnalyze)} className="min-h-[44px] px-5 py-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 disabled:opacity-50 text-white font-bold flex items-center gap-1.5 shadow-xs cursor-pointer">
+                    {isAIPostProcessing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                    <span>{isAIPostProcessing ? L(lang, 'Analyse...', 'Parsing...', 'جاري...') : L(lang, "Analyser & Peupler avec l'IA", 'Parse & Auto-fill with AI', 'تحليل وملء بالذكاء الاصطناعي')}</span>
                   </button>
                 </div>
               </div>

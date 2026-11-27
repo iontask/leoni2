@@ -36,7 +36,7 @@ import { CarreMagiqueSheetTab } from './workstation/CarreMagiqueSheetTab';
 import { TodayTrainerTodoTab } from './workstation/TodayTrainerTodoTab';
 import { OfficialCanvasPrintModal } from './workstation/OfficialCanvasPrintModal';
 import { ExcelBenchmarkTestModal } from './workstation/ExcelBenchmarkTestModal';
-import { TRANSLATIONS, getStatusLabel, maskCIN } from '../../i18n/translations';
+import { TRANSLATIONS, L, getStatusLabel, maskCIN } from '../../i18n/translations';
 
 interface WorkstationFollowupModuleProps {
   recruits: Recruit[];
@@ -210,33 +210,51 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
         <div>
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-mono tracking-widest uppercase bg-amber-100 text-amber-900 border border-amber-200 px-2 py-0.5 rounded-sm font-bold">
-              Étape 4 Métier
+              {L(lang, 'Étape 4 Métier', 'Process Stage 4', 'المرحلة 4 المهنية')}
             </span>
-            <span className="text-xs text-slate-400 font-medium">Standard Usine LEONI</span>
+            <span className="text-xs text-slate-400 font-medium">
+              {L(lang, 'Standard Usine LEONI', 'LEONI Plant Standard', 'معيار مصنع ليوني')}
+            </span>
           </div>
           <h1 className="text-xl font-black text-slate-900 tracking-tight flex items-center gap-2.5 mt-1">
             <Layers className="w-6 h-6 text-amber-600" />
-            <span>28 Jours de Suivi au Poste & Carré Magique</span>
+            <span>
+              {L(
+                lang,
+                '28 Jours de Suivi au Poste & Carré Magique',
+                '28-Day Workstation Follow-up & Magic Square',
+                'تتبع 28 يوماً بمركز العمل والمربع السحري'
+              )}
+            </span>
           </h1>
           <p className="text-xs text-slate-500 mt-0.5">
-            Checklist numérique conforme au canevas officiel LEONI, grille par phases (Niveaux I, L, U) et 4 visas certifiés.
+            {L(
+              lang,
+              'Checklist numérique conforme au canevas officiel LEONI, grille par phases (Niveaux I, L, U) et 4 visas certifiés.',
+              'Digital checklist aligned with the official LEONI template, phased grading (Levels I, L, U), and 4 certified sign-offs.',
+              'قائمة تحقق رقمية مطابقة للنموذج الرسمي ليوني، شبكة حسب المراحل (المستويات I، L، U) و4 تأشيرات معتمدة.'
+            )}
           </p>
         </div>
 
         {/* Global KPI Chips */}
         <div className="flex items-center gap-3">
           <div className="bg-slate-50 border border-slate-200 px-3.5 py-2 rounded-2xl text-center">
-            <span className="text-[10px] text-slate-400 uppercase font-bold block">Opérateurs suivis</span>
+            <span className="text-[10px] text-slate-400 uppercase font-bold block">
+              {L(lang, 'Opérateurs suivis', 'Tracked Operators', 'العاملون قيد التتبع')}
+            </span>
             <span className="font-mono font-bold text-slate-900 text-sm">
-              {totalActifs} actifs
+              {totalActifs} {L(lang, 'actifs', 'active', 'نشط')}
             </span>
           </div>
 
           {enProlongationCount > 0 && (
             <div className="bg-rose-50 border border-rose-200 px-3.5 py-2 rounded-2xl text-center">
-              <span className="text-[10px] text-rose-500 uppercase font-bold block">Poka-Yoke défauts</span>
+              <span className="text-[10px] text-rose-500 uppercase font-bold block">
+                {L(lang, 'Poka-Yoke défauts', 'Poka-Yoke Defects', 'إنذار عيوب بوكا-يوكي')}
+              </span>
               <span className="font-mono font-bold text-rose-900 text-sm">
-                {enProlongationCount} alerte(s)
+                {enProlongationCount} {L(lang, 'alerte(s)', 'alert(s)', 'تنبيه')}
               </span>
             </div>
           )}
@@ -247,7 +265,7 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
             className="min-h-[44px] px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-2xl text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs transition-colors"
           >
             <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-            <span>Test Barème Excel</span>
+            <span>{L(lang, 'Test Barème Excel', 'Excel Scoring Test', 'اختبار سلم الإكسيل')}</span>
           </button>
         </div>
       </div>
@@ -264,7 +282,7 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
           }`}
         >
           <Calendar className="w-4 h-4 text-amber-600" />
-          <span>Fiche 28 Jours & Carré Magique</span>
+          <span>{t.tabCarreMagiqueSheet}</span>
         </button>
 
         <button
@@ -277,7 +295,7 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
           }`}
         >
           <Clock className="w-4 h-4 text-blue-600" />
-          <span>À faire aujourd’hui (Formateur Terrain)</span>
+          <span>{t.tabTodayTrainer}</span>
         </button>
 
         <button
@@ -286,7 +304,7 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
           className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 transition-all cursor-pointer flex items-center gap-2"
         >
           <Award className="w-4 h-4 text-emerald-600" />
-          <span>Conformité Barème Excel (3 Cas)</span>
+          <span>{L(lang, 'Conformité Barème Excel (3 Cas)', 'Excel Scoring Compliance (3 Cases)', 'مطابقة سلم الإكسيل (3 حالات)')}</span>
         </button>
       </div>
 
@@ -298,7 +316,7 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
             <div className="flex items-center gap-2 flex-1">
               <Filter className="w-4 h-4 text-slate-400 shrink-0" />
               <label htmlFor="recruit-select" className="text-xs font-bold text-slate-700 whitespace-nowrap">
-                Choisir l’opérateur à évaluer :
+                {L(lang, 'Choisir l’opérateur à évaluer :', 'Select operator to evaluate:', 'اختر العامل للتقييم:')}
               </label>
               <select
                 id="recruit-select"
@@ -308,7 +326,7 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
               >
                 {workstationRecruits.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.nom} {r.prenom} ({r.matricule || maskCIN(r.cin, currentUser.role)}) — J{r.joursSuiviCompletes || 0}/28 — {getStatusLabel(r.statut, lang)}
+                    {r.nom} {r.prenom} ({r.matricule || maskCIN(r.cin, currentUser.role)}) — {L(lang, 'J', 'D', 'ي')}{r.joursSuiviCompletes || 0}/28 — {getStatusLabel(r.statut, lang)}
                   </option>
                 ))}
               </select>
@@ -320,7 +338,7 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
                 onClick={() => onSelectRecruit(currentSelectedRecruit)}
                 className="min-h-[44px] px-3.5 py-2 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl flex items-center gap-1 cursor-pointer transition-colors"
               >
-                <span>Fiche RH complète</span>
+                <span>{L(lang, 'Fiche RH complète', 'Full HR Record', 'ملف الموارد البشرية الكامل')}</span>
                 <ChevronRight className="w-4 h-4" />
               </button>
             )}
@@ -329,7 +347,7 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
           {/* Fiche Carré Magique Complète */}
           {isLoadingSheet ? (
             <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 text-slate-400 text-sm">
-              Chargement de la fiche Carré Magique...
+              {L(lang, 'Chargement de la fiche Carré Magique...', 'Loading Magic Square sheet...', 'جارٍ تحميل بطاقة المربع السحري...')}
             </div>
           ) : currentSheet && currentSelectedRecruit ? (
             <CarreMagiqueSheetTab
@@ -345,7 +363,12 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
             />
           ) : (
             <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 text-slate-400 text-sm">
-              Veuillez sélectionner un opérateur pour afficher sa fiche Carré Magique.
+              {L(
+                lang,
+                'Veuillez sélectionner un opérateur pour afficher sa fiche Carré Magique.',
+                'Please select an operator to view their Magic Square sheet.',
+                'يرجى اختيار عامل لعرض بطاقة المربع السحري الخاصة به.'
+              )}
             </div>
           )}
         </div>

@@ -32,7 +32,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { Recruit, UserProfile, Language, SystemParameter, DocumentRequirement, RecruitDocument } from '../../types';
-import { TRANSLATIONS, formatDateDisplay, getTypologyLabel, getRoleLabel, maskCIN } from '../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel, getRoleLabel, getDocRequirementLabel, maskCIN } from '../../i18n/translations';
 import { RecruitStatusBadge } from './RecruitStatusBadge';
 import { MetricsEngine } from '../../engine/metrics';
 import { repositoryInstance } from '../../repositories/storageRepository';
@@ -134,11 +134,23 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
       }
 
       setConsultationNotice(
-        `Document "${file.name}" analysé avec succès via OCR.space (${ocrRes.confianceScore}% confiance) et rattaché au dossier.`
+        L(
+          lang,
+          `Document "${file.name}" analysé avec succès via OCR.space (${ocrRes.confianceScore}% confiance) et rattaché au dossier.`,
+          `Document "${file.name}" scanned via OCR.space (${ocrRes.confianceScore}% confidence) and attached to the file.`,
+          `تم مسح الوثيقة "${file.name}" بنجاح عبر OCR.space (${ocrRes.confianceScore}% ثقة) وإرفاقها بالملف.`
+        )
       );
       setTimeout(() => setConsultationNotice(null), 5000);
     } catch (err: any) {
-      setConsultationNotice(`Erreur lors du scan : ${err.message || "Impossible d'analyser le document"}`);
+      setConsultationNotice(
+        L(
+          lang,
+          `Erreur lors du scan : ${err.message || "Impossible d'analyser le document"}`,
+          `Scan error: ${err.message || 'Unable to analyze document'}`,
+          `خطأ أثناء المسح: ${err.message || 'تعذر تحليل الوثيقة'}`
+        )
+      );
     } finally {
       setScanningReqCode(null);
       setActiveReqCodeForUpload(null);
@@ -162,7 +174,14 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
     if (!canAccessSensitive) return;
     try {
       await repositoryInstance.logSensitiveDataConsultation(recruit.id, reqCode, currentUser);
-      setConsultationNotice(`Consultation de "${docName}" consignée au registre d'audit sous le matricule ${currentUser.matricule}.`);
+      setConsultationNotice(
+        L(
+          lang,
+          `Consultation de "${docName}" consignée au registre d'audit sous le matricule ${currentUser.matricule}.`,
+          `Access to "${docName}" logged in the audit trail under employee ID ${currentUser.matricule}.`,
+          `تم تسجيل الاطلاع على "${docName}" في سجل التدقيق تحت الرقم المهني ${currentUser.matricule}.`
+        )
+      );
       if (onRefreshParent) await onRefreshParent();
       setTimeout(() => setConsultationNotice(null), 4000);
     } catch (e) {
@@ -172,7 +191,14 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
 
   const handleConfirmArchive = async () => {
     if (!motifArchivage.trim()) {
-      setArchiveError('Le motif circonstancié est obligatoire pour archiver le dossier (exigence IATF 16949 / VDA 6.3).');
+      setArchiveError(
+        L(
+          lang,
+          'Le motif circonstancié est obligatoire pour archiver le dossier (exigence IATF 16949 / VDA 6.3).',
+          'A detailed justification is mandatory to archive the file (IATF 16949 / VDA 6.3 requirement).',
+          'المبرر المفصل إلزامي لأرشفة الملف (متطلب IATF 16949 / VDA 6.3).'
+        )
+      );
       return;
     }
     setIsSubmittingArchive(true);
@@ -183,7 +209,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
       setArchiveModalOpen(false);
       onClose();
     } catch (err: any) {
-      setArchiveError(err.message || "Erreur lors de l'archivage.");
+      setArchiveError(err.message || L(lang, "Erreur lors de l'archivage.", 'Error while archiving file.', 'خطأ أثناء الأرشفة.'));
     } finally {
       setIsSubmittingArchive(false);
     }
@@ -212,19 +238,23 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                   <RecruitStatusBadge status={recruit.statut} size="sm" lang={lang} />
                   {recruit.estArchive && (
                     <span className="text-xs font-bold text-slate-700 bg-slate-200 border border-slate-300 px-2 py-0.5 rounded-sm">
-                      Dossier Archivé
+                      {L(lang, 'Dossier Archivé', 'Archived File', 'ملف مؤرشف')}
                     </span>
                   )}
                 </div>
                 <div className="flex items-center gap-3 text-xs text-slate-500 mt-0.5">
                   <span className="font-mono font-medium">
-                    CIN: <span className="font-bold text-slate-800">{maskCIN(recruit.cin, currentUser.role)}</span>
+                    {t.cin}: <span className="font-bold text-slate-800">{maskCIN(recruit.cin, currentUser.role)}</span>
                     {!canAccessSensitive && (
-                      <span className="text-[10px] text-slate-400 ml-1">(Affichage partiel - Donnée sensible)</span>
+                      <span className="text-[10px] text-slate-400 ml-1">
+                        {L(lang, '(Affichage partiel - Donnée sensible)', '(Partially masked - Sensitive data)', '(عرض جزئي - معطى حساس)')}
+                      </span>
                     )}
                   </span>
                   <span>•</span>
-                  <span className="font-mono">Matr: {recruit.matricule || 'Non attribué'}</span>
+                  <span className="font-mono">
+                    {L(lang, 'Matr', 'ID', 'الرقم')}: {recruit.matricule || L(lang, 'Non attribué', 'Not assigned', 'غير مسند')}
+                  </span>
                 </div>
               </div>
             </div>
@@ -256,9 +286,14 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                     {t.multiSiteAlert}
                   </p>
                   <p className="text-xs mt-0.5">
-                    Dossier historique identifié sur le site :{' '}
-                    <span className="font-semibold">{recruit.siteOriginePrecedent || 'Site externe LEONI'}</span>.
-                    Les jalons antérieurs et motifs d’évaluation ont été consolidés sans rupture de suivi.
+                    {L(lang, 'Dossier historique identifié sur le site :', 'Previous record identified at plant:', 'تم رصد سجل سابق في الموقع:')}{' '}
+                    <span className="font-semibold">{recruit.siteOriginePrecedent || L(lang, 'Site externe LEONI', 'External LEONI plant', 'موقع ليوني آخر')}</span>.{' '}
+                    {L(
+                      lang,
+                      'Les jalons antérieurs et motifs d’évaluation ont été consolidés sans rupture de suivi.',
+                      'Prior milestones and evaluation history have been consolidated without continuity loss.',
+                      'تم دمج المراحل والتقييمات السابقة دون انقطاع في التتبع.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -269,10 +304,15 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
               <div className="flex justify-between items-center mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-blue-700" />
-                  Progression globale du parcours (École 5j + Poste 28j = 33 jours)
+                  {L(
+                    lang,
+                    'Progression globale du parcours (École 5j + Poste 28j = 33 jours)',
+                    'Overall Journey Progress (School 5d + Workstation 28d = 33 days)',
+                    'التقدم الإجمالي للمسار (المدرسة 5 أيام + المركز 28 يوماً = 33 يوماً)'
+                  )}
                 </span>
                 <span className="text-sm font-extrabold text-blue-700 font-mono">
-                  {metrics.progressionGlobalePourcent}% ({metrics.joursTotalEffectues}/33 jours)
+                  {metrics.progressionGlobalePourcent}% ({metrics.joursTotalEffectues}/33 {L(lang, 'jours', 'days', 'يوماً')})
                 </span>
               </div>
               <div className="w-full bg-slate-200 rounded-full h-3 overflow-hidden">
@@ -290,7 +330,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-xs text-slate-500 uppercase tracking-wider flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-blue-700" />
-                    Identité & Administration RH
+                    {L(lang, 'Identité & Administration RH', 'Identity & HR Administration', 'الهوية والإدارة البشرية')}
                   </h3>
                   <span
                     className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-sm ${
@@ -299,7 +339,9 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                         : 'bg-amber-100 text-amber-800'
                     }`}
                   >
-                    {recruit.statutLiaisonSAP === 'RECONCILIE' ? 'SAP Réconcilié' : 'En attente SAP'}
+                    {recruit.statutLiaisonSAP === 'RECONCILIE'
+                      ? L(lang, 'SAP Réconcilié', 'SAP Reconciled', 'تمت مطابقة SAP')
+                      : L(lang, 'En attente SAP', 'Pending SAP', 'في انتظار SAP')}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
@@ -314,15 +356,15 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                   <div>
                     <span className="text-slate-400 block">{t.phone}</span>
                     <span className="font-medium text-slate-800 font-mono">
-                      {canAccessSensitive ? recruit.telephone || '-' : '•••••••••• (Protégé)'}
+                      {canAccessSensitive ? recruit.telephone || '-' : L(lang, '•••••••••• (Protégé)', '•••••••••• (Protected)', '•••••••••• (محمي)')}
                     </span>
                   </div>
                   <div>
                     <span className="text-slate-400 block">{t.group}</span>
-                    <span className="font-medium text-slate-800 font-mono">{recruit.groupeEcoleId || 'Non assigné'}</span>
+                    <span className="font-medium text-slate-800 font-mono">{recruit.groupeEcoleId || L(lang, 'Non assigné', 'Unassigned', 'غير معين')}</span>
                   </div>
                   <div className="col-span-2">
-                    <span className="text-slate-400 block">Segment Prévisionnel</span>
+                    <span className="text-slate-400 block">{L(lang, 'Segment Prévisionnel', 'Planned Segment', 'القطاع المرتقب')}</span>
                     <span className="font-semibold text-slate-800">{recruit.segmentPrevisionnel || 'Faisceau Habitacle'}</span>
                   </div>
                 </div>
@@ -333,14 +375,16 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-xs text-slate-500 uppercase tracking-wider flex items-center gap-2">
                     <FileText className="w-4 h-4 text-blue-700" />
-                    Checklist & Données Sensibles ({recruit.tauxCompletudeDossier || 0}%)
+                    {L(lang, 'Checklist & Données Sensibles', 'Checklist & Sensitive Docs', 'الوثائق والمعطيات الحساسة')} ({recruit.tauxCompletudeDossier || 0}%)
                   </h3>
                   <span
                     className={`text-[10px] font-bold px-2 py-0.5 rounded-sm ${
                       recruit.dossierComplet ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                     }`}
                   >
-                    {recruit.dossierComplet ? 'Dossier Conforme' : 'Pièces Manquantes'}
+                    {recruit.dossierComplet
+                      ? L(lang, 'Dossier Conforme', 'File Compliant', 'ملف مطابق')
+                      : L(lang, 'Pièces Manquantes', 'Missing Documents', 'وثائق ناقصة')}
                   </span>
                 </div>
 
@@ -348,6 +392,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                   {(requirements || []).map((req) => {
                     const doc = recruit.documents ? recruit.documents[req.code] : undefined;
                     const isSensitive = isSensitiveDocument(req.code);
+                    const reqLabel = getDocRequirementLabel(req, lang);
 
                     return (
                       <div
@@ -366,7 +411,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                               />
                             )}
                             <span className={`font-semibold ${doc ? 'text-slate-800' : 'text-slate-500'}`}>
-                              {req.libelleFr}
+                              {reqLabel}
                             </span>
                           </div>
 
@@ -374,7 +419,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                             {doc ? (
                               <div className="flex items-center gap-1.5">
                                 <span className="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-1.5 py-0.5 rounded-xs border border-emerald-200">
-                                  Fournie (Conforme)
+                                  {L(lang, 'Fournie (Conforme)', 'Provided (Valid)', 'متوفرة (مطابقة)')}
                                 </span>
                                 {doc.confianceScore !== undefined && (
                                   <span className="text-[10px] text-slate-500 font-mono bg-slate-100 px-1.5 py-0.5 rounded-xs">
@@ -385,24 +430,24 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                             ) : (
                               <div className="flex items-center gap-2">
                                 <span className="text-[10px] text-rose-600 font-bold bg-rose-50 px-1.5 py-0.5 rounded-xs border border-rose-200">
-                                  Non fournie
+                                  {L(lang, 'Non fournie', 'Missing', 'غير متوفرة')}
                                 </span>
                                 <button
                                   type="button"
                                   disabled={scanningReqCode === req.code}
                                   onClick={() => handleTriggerDocScan(req.code)}
                                   className="min-h-[26px] px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 disabled:opacity-50 text-blue-700 font-bold text-[10px] flex items-center gap-1 cursor-pointer border border-blue-200 shadow-2xs transition-colors"
-                                  title="Scanner ce document avec l'API OCR.space"
+                                  title={L(lang, "Scanner ce document avec l'API OCR.space", 'Scan this document using OCR.space API', 'مسح هذه الوثيقة عبر OCR.space')}
                                 >
                                   {scanningReqCode === req.code ? (
                                     <>
                                       <Loader2 className="w-3 h-3 animate-spin text-blue-700" />
-                                      <span>Scan OCR...</span>
+                                      <span>{L(lang, 'Scan OCR...', 'Scanning...', 'جاري المسح...')}</span>
                                     </>
                                   ) : (
                                     <>
                                       <Camera className="w-3 h-3 text-blue-700" />
-                                      <span>Scanner (OCR)</span>
+                                      <span>{L(lang, 'Scanner (OCR)', 'Scan (OCR)', 'مسح (OCR)')}</span>
                                     </>
                                   )}
                                 </button>
@@ -418,23 +463,23 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                               <div className="flex items-center justify-between w-full">
                                 <span className="text-amber-800 flex items-center gap-1 font-medium">
                                   <ShieldCheck className="w-3 h-3 text-amber-700" />
-                                  Pièce hautement confidentielle
+                                  {L(lang, 'Pièce hautement confidentielle', 'Highly confidential document', 'وثيقة سرية للغاية')}
                                 </span>
                                 {doc && (
                                   <button
                                     type="button"
-                                    onClick={() => handleConsultSensitiveDoc(req.code, req.libelleFr)}
+                                    onClick={() => handleConsultSensitiveDoc(req.code, reqLabel)}
                                     className="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold flex items-center gap-1 cursor-pointer border border-blue-200 shadow-2xs"
                                   >
                                     <Eye className="w-3 h-3" />
-                                    <span>Consulter (Journalisé)</span>
+                                    <span>{L(lang, 'Consulter (Journalisé)', 'View (Audit Logged)', 'عرض (مسجل)')}</span>
                                   </button>
                                 )}
                               </div>
                             ) : (
                               <div className="w-full flex items-center gap-1.5 text-slate-500 bg-slate-100 p-1.5 rounded text-[10px]">
                                 <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-                                <span>Fichier verrouillé : consultation réservée à l'Administration RH</span>
+                                <span>{L(lang, "Fichier verrouillé : consultation réservée à l'Administration RH", 'Locked file: access restricted to HR Administration', 'ملف مقفل: الولوج محصور لإدارة الموارد البشرية')}</span>
                               </div>
                             )}
                           </div>
@@ -450,27 +495,29 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-xs text-slate-500 uppercase tracking-wider flex items-center gap-2">
                     <FileCheck2 className="w-4 h-4 text-sky-600" />
-                    École de Câblage (5 jours)
+                    {L(lang, 'École de Câblage (5 jours)', 'Wire-Harness School (5 days)', 'مدرسة التكوين (5 أيام)')}
                   </h3>
                   <span
                     className={`text-[11px] font-semibold px-2 py-0.5 rounded-sm ${
                       recruit.ecoleValidee ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-700'
                     }`}
                   >
-                    {recruit.ecoleValidee ? 'Validée' : `${recruit.ecoleJoursValides}/5 jours`}
+                    {recruit.ecoleValidee
+                      ? L(lang, 'Validée', 'Validated', 'مصادق عليها')
+                      : `${recruit.ecoleJoursValides}/5 ${L(lang, 'jours', 'days', 'أيام')}`}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
                     <span className="text-slate-400 block">{t.theoryScore}</span>
                     <span className="font-bold text-slate-800 font-mono">
-                      {recruit.ecoleScoreTheorie !== undefined ? `${recruit.ecoleScoreTheorie}/20` : 'En attente'}
+                      {recruit.ecoleScoreTheorie !== undefined ? `${recruit.ecoleScoreTheorie}/20` : L(lang, 'En attente', 'Pending', 'قيد الانتظار')}
                     </span>
                   </div>
                   <div>
                     <span className="text-slate-400 block">{t.practiceScore}</span>
                     <span className="font-bold text-slate-800 font-mono">
-                      {recruit.ecoleScorePratique !== undefined ? `${recruit.ecoleScorePratique}/20` : 'En attente'}
+                      {recruit.ecoleScorePratique !== undefined ? `${recruit.ecoleScorePratique}/20` : L(lang, 'En attente', 'Pending', 'قيد الانتظار')}
                     </span>
                   </div>
                 </div>
@@ -480,7 +527,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
               <div className="border border-slate-200 rounded-xl p-4 bg-white space-y-3">
                 <h3 className="font-bold text-xs text-slate-500 uppercase tracking-wider flex items-center gap-2">
                   <Wrench className="w-4 h-4 text-indigo-600" />
-                  Affectation & Typologie Poste
+                  {L(lang, 'Affectation & Typologie Poste', 'Assignment & Station Typology', 'التوجيه ونوع المركز')}
                 </h3>
                 <div className="space-y-1.5 text-xs">
                   <div>
@@ -507,17 +554,17 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                 <div className="flex items-center justify-between">
                   <h3 className="font-bold text-xs text-slate-500 uppercase tracking-wider flex items-center gap-2">
                     <Layers className="w-4 h-4 text-amber-600" />
-                    Carré Magique (28 jours)
+                    {L(lang, 'Carré Magique (28 jours)', 'Magic Square (28 days)', 'المربع السحري (28 يوماً)')}
                   </h3>
                   <span className="font-mono text-xs font-bold text-amber-900 bg-amber-50 px-2 py-0.5 rounded-sm border border-amber-200">
-                    {recruit.joursSuiviCompletes}/28 jours
+                    {recruit.joursSuiviCompletes}/28 {L(lang, 'jours', 'days', 'يوماً')}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
-                    <span className="text-slate-400 block">Conformité Carré Magique</span>
+                    <span className="text-slate-400 block">{L(lang, 'Conformité Carré Magique', 'Magic Square Compliance', 'مطابقة المربع السحري')}</span>
                     <span className="font-bold text-slate-800 font-mono">
-                      {recruit.carreMagiquePointsConformes}/16 points ({metrics.scoreConformiteCarreMagiquePourcent}%)
+                      {recruit.carreMagiquePointsConformes}/16 {L(lang, 'points', 'pts', 'نقطة')} ({metrics.scoreConformiteCarreMagiquePourcent}%)
                     </span>
                   </div>
                   <div>
@@ -534,14 +581,16 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
             <div className="border border-slate-200 rounded-xl p-4 bg-slate-50 space-y-3">
               <h3 className="font-bold text-xs text-slate-500 uppercase tracking-wider flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                Visas & Habilitation Finale (Poka-Yoke & Traçabilité)
+                {L(lang, 'Visas & Habilitation Finale (Poka-Yoke & Traçabilité)', 'Sign-offs & Final Certification (Poka-Yoke & Traceability)', 'التأشيرات والتأهيل النهائي')}
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div className="p-3 bg-white rounded-lg border border-slate-200 flex items-center justify-between">
                   <div>
                     <span className="font-bold text-slate-800 block">{t.visaQuality}</span>
                     <span className="text-slate-500 text-[11px]">
-                      {recruit.visaQualite ? `Signé par ${recruit.visaQualitePar}` : 'En attente de visa Qualité'}
+                      {recruit.visaQualite
+                        ? L(lang, `Signé par ${recruit.visaQualitePar}`, `Signed by ${recruit.visaQualitePar}`, `موقع من طرف ${recruit.visaQualitePar}`)
+                        : L(lang, 'En attente de visa Qualité', 'Awaiting Quality sign-off', 'في انتظار تأشيرة الجودة')}
                     </span>
                   </div>
                   <span
@@ -549,7 +598,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                       recruit.visaQualite ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
-                    {recruit.visaQualite ? 'Visé' : 'Non visé'}
+                    {recruit.visaQualite ? L(lang, 'Visé', 'Signed', 'مؤشر') : L(lang, 'Non visé', 'Pending', 'غير مؤشر')}
                   </span>
                 </div>
 
@@ -557,7 +606,9 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                   <div>
                     <span className="font-bold text-slate-800 block">{t.visaProd}</span>
                     <span className="text-slate-500 text-[11px]">
-                      {recruit.visaProduction ? `Signé par ${recruit.visaProductionPar}` : 'En attente de visa RFM'}
+                      {recruit.visaProduction
+                        ? L(lang, `Signé par ${recruit.visaProductionPar}`, `Signed by ${recruit.visaProductionPar}`, `موقع من طرف ${recruit.visaProductionPar}`)
+                        : L(lang, 'En attente de visa RFM', 'Awaiting Production (RFM) sign-off', 'في انتظار تأشيرة الإنتاج')}
                     </span>
                   </div>
                   <span
@@ -565,7 +616,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                       recruit.visaProduction ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
-                    {recruit.visaProduction ? 'Visé' : 'Non visé'}
+                    {recruit.visaProduction ? L(lang, 'Visé', 'Signed', 'مؤشر') : L(lang, 'Non visé', 'Pending', 'غير مؤشر')}
                   </span>
                 </div>
               </div>
@@ -576,7 +627,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
           <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <span className="text-xs text-slate-500">
-                Profil actif : <strong className="text-slate-800">{getRoleLabel(currentUser.role, lang)}</strong>
+                {L(lang, 'Profil actif :', 'Active role:', 'الدور النشط:')} <strong className="text-slate-800">{getRoleLabel(currentUser.role, lang)}</strong>
               </span>
 
               {/* Bouton Archiver (Soft-Delete) réservé RH */}
@@ -585,10 +636,10 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                   type="button"
                   onClick={() => setArchiveModalOpen(true)}
                   className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-600 hover:text-rose-700 hover:bg-rose-50 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                  title="Archivage avec motif obligatoire (aucune suppression définitive)"
+                  title={L(lang, 'Archivage avec motif obligatoire (aucune suppression définitive)', 'Archive with mandatory justification (no hard deletion)', 'أرشفة مع مبرر إلزامي')}
                 >
                   <Archive className="w-3.5 h-3.5" />
-                  <span>Archiver le dossier</span>
+                  <span>{L(lang, 'Archiver le dossier', 'Archive file', 'أرشفة الملف')}</span>
                 </button>
               )}
             </div>
@@ -601,7 +652,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                   className="min-h-[48px] px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs md:text-sm flex items-center gap-2 shadow-xs cursor-pointer"
                 >
                   <Wrench className="w-4 h-4" />
-                  <span>Affecter au poste (Poka-Yoke)</span>
+                  <span>{L(lang, 'Affecter au poste (Poka-Yoke)', 'Assign to Workstation (Poka-Yoke)', 'التوجيه للمركز (بوكا-يوكي)')}</span>
                 </button>
               )}
 
@@ -612,7 +663,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                   className="min-h-[48px] px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs md:text-sm flex items-center gap-2 shadow-xs cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>Viser la qualification</span>
+                  <span>{L(lang, 'Viser la qualification', 'Sign off Qualification', 'التأشير على التأهيل')}</span>
                 </button>
               )}
 
@@ -641,27 +692,39 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                 <Archive className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-bold text-base">Archiver le dossier opérateur (Soft-Delete)</h3>
+                <h3 className="font-bold text-base">
+                  {L(lang, 'Archiver le dossier opérateur (Soft-Delete)', 'Archive Operator File (Soft-Delete)', 'أرشفة ملف المشغل')}
+                </h3>
                 <p className="text-xs text-slate-500">
-                  Aucune suppression définitive autorisée selon IATF 16949. Le dossier est retiré du flux actif et conservé dans le registre d'audit.
+                  {L(
+                    lang,
+                    "Aucune suppression définitive autorisée selon IATF 16949. Le dossier est retiré du flux actif et conservé dans le registre d'audit.",
+                    'No permanent deletion is permitted under IATF 16949. The file is removed from the active workflow and retained in the audit log.',
+                    'لا يسمح بالحذف النهائي بموجب IATF 16949. يُسحب الملف من المسار النشط ويُحفظ في سجل التدقيق.'
+                  )}
                 </p>
               </div>
             </div>
 
             <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs text-slate-700 space-y-1">
-              <div><strong>Opérateur :</strong> {recruit.nom} {recruit.prenom}</div>
-              <div><strong>CIN :</strong> {maskCIN(recruit.cin, currentUser.role)}</div>
-              <div><strong>Matricule :</strong> {recruit.matricule || 'Non attribué'}</div>
+              <div><strong>{L(lang, 'Opérateur :', 'Operator:', 'المشغل:')}</strong> {recruit.nom} {recruit.prenom}</div>
+              <div><strong>{t.cin} :</strong> {maskCIN(recruit.cin, currentUser.role)}</div>
+              <div><strong>{t.matricule} :</strong> {recruit.matricule || L(lang, 'Non attribué', 'Not assigned', 'غير مسند')}</div>
             </div>
 
             <div className="space-y-1.5">
               <label className="text-xs font-bold text-slate-700 block">
-                Motif circonstancié d'archivage <span className="text-rose-600">*</span> :
+                {L(lang, "Motif circonstancié d'archivage", 'Detailed Archiving Reason', 'سبب الأرشفة المفصل')} <span className="text-rose-600">*</span> :
               </label>
               <textarea
                 value={motifArchivage}
                 onChange={(e) => setMotifArchivage(e.target.value)}
-                placeholder="Indiquez la raison exacte (ex: Désistement candidat le J3, départ volontaire avant fin intégration, fin de contrat)..."
+                placeholder={L(
+                  lang,
+                  'Indiquez la raison exacte (ex: Désistement candidat le J3, départ volontaire avant fin intégration, fin de contrat)...',
+                  'Specify the exact reason (e.g., Candidate withdrew on D3, voluntary departure before onboarding end, contract ended)...',
+                  'حدد السبب الدقيق (مثلاً: انسحاب المترشح في اليوم 3، مغادرة طوعية، نهاية العقد)...'
+                )}
                 rows={3}
                 className="w-full text-xs rounded-xl border border-slate-300 p-3 bg-white focus:ring-2 focus:ring-amber-500 outline-hidden"
               />
@@ -676,7 +739,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                 onClick={() => setArchiveModalOpen(false)}
                 className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
               >
-                Annuler
+                {t.cancel}
               </button>
               <button
                 type="button"
@@ -685,7 +748,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                 className="min-h-[44px] px-5 py-2 rounded-xl bg-amber-700 hover:bg-amber-800 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs"
               >
                 <Archive className="w-4 h-4" />
-                <span>Confirmer l'archivage</span>
+                <span>{L(lang, "Confirmer l'archivage", 'Confirm Archive', 'تأكيد الأرشفة')}</span>
               </button>
             </div>
           </div>

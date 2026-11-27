@@ -42,6 +42,7 @@ export class PokaYokeEngine {
           return {
             autorise: false,
             messageBlocage: `Verrou Poka-Yoke : L’opérateur n’a pas validé les ${ecoleMinJours} jours requis à l’école de câblage.`,
+            messageBlocageEn: `Poka-Yoke Lock: The operator has not completed the required ${ecoleMinJours} days at the wire harness training school.`,
             messageBlocageAr: `إقفال وقائي : المستفيد لم يستكمل أو لم يصادق على ${ecoleMinJours} أيام المطلوبة بمدرسة الكوابل.`,
             derogationPossible: true,
             rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'REFERENT_LEARNING', 'ADMIN']
@@ -62,6 +63,7 @@ export class PokaYokeEngine {
           return {
             autorise: false,
             messageBlocage: `Verrou Poka-Yoke : L’accès au poste critique ${wsCode} exige l'accomplissement des ${ecoleMinJours} jours d'école sans absence.`,
+            messageBlocageEn: `Poka-Yoke Lock: Access to critical workstation ${wsCode} requires completing all ${ecoleMinJours} school days with zero absences.`,
             messageBlocageAr: `إقفال وقائي : التوجيه للمركز الحرج ${wsCode} يستلزم استيفاء ${ecoleMinJours} أيام كاملة بمدرسة التكوين بدون أي غياب.`,
             derogationPossible: true,
             rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'REFERENT_LEARNING', 'QUALITE', 'ADMIN']
@@ -74,6 +76,7 @@ export class PokaYokeEngine {
           return {
             autorise: false,
             messageBlocage: `Verrou Poka-Yoke : Note école (${noteTheorie}/20) insuffisante pour le poste critique ${wsCode} (seuil requis : ${seuilNoteCritique}/20).`,
+            messageBlocageEn: `Poka-Yoke Lock: School score (${noteTheorie}/20) is insufficient for critical workstation ${wsCode} (minimum required: ${seuilNoteCritique}/20).`,
             messageBlocageAr: `إقفال وقائي : نقطة المدرسة (${noteTheorie}/20) غير كافية لمركز العمل الحرج ${wsCode} (الحد الأدنى : ${seuilNoteCritique}/20).`,
             derogationPossible: true,
             rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'REFERENT_LEARNING', 'QUALITE', 'ADMIN']
@@ -86,6 +89,7 @@ export class PokaYokeEngine {
           return {
             autorise: false,
             messageBlocage: `Verrou Poka-Yoke : La réussite aux tests généraux ne suffit pas pour un poste critique. L'évaluation pratique du geste doit être validée.`,
+            messageBlocageEn: `Poka-Yoke Lock: Passing general tests is not sufficient for a critical workstation. The practical gesture assessment must be validated.`,
             messageBlocageAr: `إقفال وقائي : النجاح في الاختبارات العامة لا يتيح تلقائياً المراكز الحرجة. يجب اجتياز ومصادقة اختبار الحركات التطبيقية.`,
             derogationPossible: true,
             rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'REFERENT_LEARNING', 'QUALITE', 'ADMIN']
@@ -102,6 +106,7 @@ export class PokaYokeEngine {
           return {
             autorise: false,
             messageBlocage: 'Verrou Poka-Yoke : L’opérateur doit être formellement affecté à une typologie de poste avant la saisie au poste.',
+            messageBlocageEn: 'Poka-Yoke Lock: The operator must be formally assigned to a workstation typology before starting on-the-job follow-up.',
             messageBlocageAr: 'إقفال وقائي : يجب توجيه المستفيد رسمياً لمركز عمل وتحديد نوعه قبل بدء تتبع مركز العمل.',
             derogationPossible: false,
             rolesHabilitesDerogation: []
@@ -122,6 +127,7 @@ export class PokaYokeEngine {
           return {
             autorise: false,
             messageBlocage: `Verrou Poka-Yoke : L’opérateur est en prolongation (${recruit.motifProlongation || 'Obligation de refaire la formation suite à dépassement du seuil de défauts'}). Mise en autonomie bloquée.`,
+            messageBlocageEn: `Poka-Yoke Lock: The operator is under training extension (${recruit.motifProlongation || 'Mandatory retraining after exceeding daily defect threshold'}). Autonomous clearance is blocked.`,
             messageBlocageAr: `إقفال وقائي : المستفيد في فترة تمديد (${recruit.motifProlongation || 'إلزامي إعادة التكوين بسبب تجاوز العيوب'}). المرور للاستقلالية ممنوع.`,
             derogationPossible: true,
             rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'QUALITE', 'ADMIN']
@@ -132,6 +138,7 @@ export class PokaYokeEngine {
           return {
             autorise: false,
             messageBlocage: `Verrou Poka-Yoke : Le cycle de suivi au poste est incomplet (${recruit.joursSuiviCompletes}/${dureePosteJours} jours effectués).`,
+            messageBlocageEn: `Poka-Yoke Lock: On-the-job follow-up cycle is incomplete (${recruit.joursSuiviCompletes}/${dureePosteJours} days completed).`,
             messageBlocageAr: `إقفال وقائي : دورة التتبع بمركز العمل غير مكتملة (${recruit.joursSuiviCompletes}/${dureePosteJours} يوماً منجزة).`,
             derogationPossible: true,
             rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'QUALITE', 'ADMIN']
@@ -142,6 +149,7 @@ export class PokaYokeEngine {
           return {
             autorise: false,
             messageBlocage: `Verrou Poka-Yoke : Score Carré Magique insuffisant (${recruit.carreMagiquePointsConformes}/16 points, minimum requis : ${seuilCM}).`,
+            messageBlocageEn: `Poka-Yoke Lock: Insufficient Magic Square score (${recruit.carreMagiquePointsConformes}/16 points, minimum required: ${seuilCM}).`,
             messageBlocageAr: `إقفال وقائي : نقطة المربع السحري غير كافية (${recruit.carreMagiquePointsConformes}/16، الحد الأدنى المطلوب : ${seuilCM}).`,
             derogationPossible: true,
             rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'QUALITE', 'ADMIN']
@@ -157,6 +165,7 @@ export class PokaYokeEngine {
           return {
             autorise: false,
             messageBlocage: 'Verrou Poka-Yoke : Seuls le Référent Learning et l’Administrateur sont habilités à modifier les paramètres directeurs.',
+            messageBlocageEn: 'Poka-Yoke Lock: Only the Learning Lead and System Administrator are authorized to modify master parameters.',
             messageBlocageAr: 'إقفال وقائي : المسؤول المرجعي للتكوين ومسؤول النظام فقط مؤهلان لتعديل الإعدادات المركزية.',
             derogationPossible: false,
             rolesHabilitesDerogation: []
@@ -171,6 +180,7 @@ export class PokaYokeEngine {
           return {
             autorise: false,
             messageBlocage: 'Verrou Poka-Yoke : Seule l’Administration RH est habilitée à importer des recrues en masse.',
+            messageBlocageEn: 'Poka-Yoke Lock: Only HR Administration is authorized to bulk import recruits.',
             messageBlocageAr: 'إقفال وقائي : إدارة الموارد البشرية فقط مخولة باستيراد لوائح المستفيدين بشكل جماعي.',
             derogationPossible: false,
             rolesHabilitesDerogation: []

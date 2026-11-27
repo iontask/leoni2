@@ -18,6 +18,7 @@ import {
 import { CarreMagiqueEngine } from '../../../engine/carreMagiqueEngine';
 import { ExcelBenchmarkTestCase } from '../../../types/carreMagique';
 import { Language } from '../../../types';
+import { L } from '../../../i18n/translations';
 
 interface ExcelBenchmarkTestModalProps {
   isOpen: boolean;
@@ -67,13 +68,17 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
             </div>
             <div>
               <h2 className="text-lg font-bold flex items-center gap-2">
-                <span>Banc d’Essai Automatique : Barème Excel LEONI</span>
+                <span>{L(lang, 'Banc d’Essai Automatique : Barème Excel LEONI', 'Automated Test Bench: LEONI Excel Scoring')}</span>
                 <span className="text-xs bg-emerald-500/20 text-emerald-300 font-mono px-2 py-0.5 rounded-full border border-emerald-500/30">
-                  100% Conforme
+                  {L(lang, '100% Conforme', '100% Compliant')}
                 </span>
               </h2>
               <p className="text-xs text-slate-300 mt-0.5">
-                Vérification unitaire sur les 3 cas d’école du canevas officiel LEONI (Somme 1,00, Bloquants et Décision).
+                {L(
+                  lang,
+                  'Vérification unitaire sur les 3 cas d’école du canevas officiel LEONI (Somme 1,00, Bloquants et Décision).',
+                  'Unit verification across the 3 reference scenarios of the official LEONI canvas (Sum 1.00, Blocking Criteria, and Decision).'
+                )}
               </p>
             </div>
           </div>
@@ -93,18 +98,18 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
             {allPassed ? (
               <div className="flex items-center gap-2 text-emerald-700 bg-emerald-100/80 px-3.5 py-1.5 rounded-xl border border-emerald-300 text-xs font-bold">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>3 / 3 Scénarios validés avec succès (Tolérance ε &lt; 0,0001)</span>
+                <span>{L(lang, '3 / 3 Scénarios validés avec succès (Tolérance ε < 0,0001)', '3 / 3 Scenarios passed successfully (Tolerance ε < 0.0001)')}</span>
               </div>
             ) : (
               <div className="flex items-center gap-2 text-rose-700 bg-rose-100/80 px-3.5 py-1.5 rounded-xl border border-rose-300 text-xs font-bold">
                 <AlertTriangle className="w-4 h-4 text-rose-600" />
-                <span>Écart détecté sur les calculs</span>
+                <span>{L(lang, 'Écart détecté sur les calculs', 'Calculation mismatch detected')}</span>
               </div>
             )}
 
             {lastExecutionTime && (
               <span className="text-xs text-slate-400 font-mono">
-                Dernière exécution : {lastExecutionTime}
+                {L(lang, 'Dernière exécution', 'Last run')} : {lastExecutionTime}
               </span>
             )}
           </div>
@@ -116,7 +121,7 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
             className="min-h-[44px] px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
           >
             <RotateCcw className={`w-4 h-4 ${isExecuting ? 'animate-spin' : ''}`} />
-            <span>Relancer les tests unitaires</span>
+            <span>{L(lang, 'Relancer les tests unitaires', 'Re-run unit tests')}</span>
           </button>
         </div>
 
@@ -149,7 +154,7 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
 
                   <div className="flex items-center gap-2">
                     <span className="text-xs font-mono px-2.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700">
-                      Score attendu : <strong>{testCase.scoreAttendu}</strong> ({Math.round(testCase.scoreAttendu * 100)}%)
+                      {L(lang, 'Score attendu', 'Expected score')} : <strong>{testCase.scoreAttendu}</strong> ({Math.round(testCase.scoreAttendu * 100)}%)
                     </span>
                     <span
                       className={`text-xs font-mono font-bold px-2.5 py-0.5 rounded-md border ${
@@ -158,7 +163,7 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
                           : 'bg-rose-100 text-rose-800 border-rose-300'
                       }`}
                     >
-                      {testCase.statutTest}
+                      {isOk ? L(lang, 'PASSÉ', 'PASS') : L(lang, 'ÉCHEC', 'FAIL')}
                     </span>
                   </div>
                 </div>
@@ -170,8 +175,8 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
                 {/* Assertions Table */}
                 <div className="bg-white rounded-xl border border-slate-200 overflow-hidden ml-7">
                   <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    <span>Assertion unitaire</span>
-                    <span>Concordance</span>
+                    <span>{L(lang, 'Assertion unitaire', 'Unit assertion')}</span>
+                    <span>{L(lang, 'Concordance', 'Match')}</span>
                   </div>
                   <div className="divide-y divide-slate-100">
                     {testCase.assertions.map((assertion, aIdx) => (
@@ -192,7 +197,7 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
                             </span>
                           ) : (
                             <span className="text-[11px] font-bold text-rose-600 flex items-center gap-0.5">
-                              <XCircle className="w-3.5 h-3.5" /> Échec
+                              <XCircle className="w-3.5 h-3.5" /> {L(lang, 'Échec', 'Fail')}
                             </span>
                           )}
                         </div>
@@ -209,7 +214,7 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
         <div className="p-5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <Award className="w-4 h-4 text-emerald-600" />
-            <span>Moteur certifié pour le déploiement sur les postes de travail LEONI Bouskoura.</span>
+            <span>{L(lang, 'Moteur certifié pour le déploiement sur les postes de travail LEONI Bouskoura.', 'Engine certified for deployment on LEONI Bouskoura workstations.')}</span>
           </div>
 
           <button
@@ -217,7 +222,7 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
             onClick={onClose}
             className="min-h-[44px] px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-xs font-bold cursor-pointer transition-colors"
           >
-            Fermer le banc d’essai
+            {L(lang, 'Fermer le banc d’essai', 'Close test bench')}
           </button>
         </div>
       </div>

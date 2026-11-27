@@ -24,7 +24,7 @@ import {
   Users
 } from 'lucide-react';
 import { Recruit, UserProfile, Language, SystemParameter } from '../../types';
-import { TRANSLATIONS } from '../../i18n/translations';
+import { TRANSLATIONS, L } from '../../i18n/translations';
 import { QualificationDecisionTab } from './qualification/QualificationDecisionTab';
 import { AuditVaultTab } from './qualification/AuditVaultTab';
 import { Requalification90JTab } from './qualification/Requalification90JTab';
@@ -96,14 +96,19 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
         <div>
           <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs uppercase tracking-wider">
             <ShieldCheck className="w-4 h-4" />
-            <span>Étape 5 Métier LEONI QualiTrack</span>
+            <span>{L(lang, 'Étape 5 Métier LEONI QualiTrack', 'Process Stage 5 — LEONI QualiTrack', 'المرحلة 5 — ليوني كواليتراك')}</span>
           </div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5 mt-0.5">
             <Award className="w-6 h-6 text-emerald-600" />
             {t.navQualification}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Habilitation industrielle finale, double visa Qualité & RFM, coffre-fort d’audit &lt; 2 min et requalification 90J.
+            {L(
+              lang,
+              'Habilitation industrielle finale, double visa Qualité & RFM, coffre-fort d’audit < 2 min et requalification 90J.',
+              'Final industrial certification, dual Quality & Production (RFM) sign-off, < 2 min audit vault, and 90-day requalification.',
+              'التأهيل الصناعي النهائي، التأشيرة المزدوجة للجودة والإنتاج، خزينة التدقيق < دقيقتين وإعادة التأهيل بعد 90 يوماً.'
+            )}
           </p>
         </div>
 
@@ -115,7 +120,7 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
               className="min-h-[44px] px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>Imprimer Passeport</span>
+              <span>{L(lang, 'Imprimer Passeport', 'Print Passport', 'طباعة الجواز')}</span>
             </button>
           ) : (
             <button
@@ -127,7 +132,7 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
               className="min-h-[44px] px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4 text-blue-600" />
-              <span>Aperçu Passeport</span>
+              <span>{L(lang, 'Aperçu Passeport', 'Preview Passport', 'معاينة الجواز')}</span>
             </button>
           )}
         </div>
@@ -141,7 +146,9 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
             <Award className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-slate-400 text-xs block font-semibold">Opérateurs Autonomes</span>
+            <span className="text-slate-400 text-xs block font-semibold">
+              {L(lang, 'Opérateurs Autonomes', 'Autonomous Operators', 'العاملون المستقلون')}
+            </span>
             <span className="text-lg font-black font-mono text-emerald-800">{countAutonomes}</span>
           </div>
         </div>
@@ -152,7 +159,9 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
             <Users className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-slate-400 text-xs block font-semibold">Dossiers à Qualifier</span>
+            <span className="text-slate-400 text-xs block font-semibold">
+              {L(lang, 'Dossiers à Qualifier', 'Ready for Qualification', 'ملفات قيد التأهيل')}
+            </span>
             <span className="text-lg font-black font-mono text-blue-900">{countAQualifier}</span>
           </div>
         </div>
@@ -163,7 +172,9 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
             <Clock className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-slate-400 text-xs block font-semibold">En Prolongation</span>
+            <span className="text-slate-400 text-xs block font-semibold">
+              {L(lang, 'En Prolongation', 'Under Extension', 'في فترة تمديد')}
+            </span>
             <span className="text-lg font-black font-mono text-rose-800">{countProlongation}</span>
           </div>
         </div>
@@ -174,7 +185,9 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
-            <span className="text-slate-400 text-xs block font-semibold">Dérogations Actives</span>
+            <span className="text-slate-400 text-xs block font-semibold">
+              {L(lang, 'Dérogations Actives', 'Active Waivers', 'الاستثناءات النشطة')}
+            </span>
             <span className="text-lg font-black font-mono text-amber-800">{countDerogations}</span>
           </div>
         </div>

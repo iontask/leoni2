@@ -37,7 +37,7 @@ import {
   MetricsDashboardView,
   OperatorSatisfactionSurvey
 } from '../../types/metrics';
-import { TRANSLATIONS } from '../../i18n/translations';
+import { TRANSLATIONS, L } from '../../i18n/translations';
 import { MetricsEngine } from '../../engine/metrics';
 import { repositoryInstance } from '../../repositories/storageRepository';
 import { TrainerViewTab } from './metrics/TrainerViewTab';
@@ -137,22 +137,27 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
   // Export CSV Global du Tableau de Bord
   const handleExportCSV = () => {
     const rows = [
-      ['INDICATEUR', 'VALEUR', 'UNITE_PERIMETRE', 'DATE_EXPORT'],
-      ['Personnes en formation à l’instant (Total)', consolidatedData.enFormationALInstant.total, 'personnes', new Date().toISOString()],
-      ['En école de formation (5j)', consolidatedData.enFormationALInstant.enEcole, 'personnes', new Date().toISOString()],
-      ['En apprentissage au poste (28j)', consolidatedData.enFormationALInstant.enPoste, 'personnes', new Date().toISOString()],
-      ['En prolongation', consolidatedData.enFormationALInstant.enProlongation, 'personnes', new Date().toISOString()],
-      ['Validations à 5 jours (École)', consolidatedData.validations5JoursTotal, 'opérateurs admis', new Date().toISOString()],
-      ['Validations à 28 jours (Autonomes)', consolidatedData.validations28JoursTotal, 'opérateurs autonomes', new Date().toISOString()],
-      ['Désistements et départs réels', consolidatedData.departsTotal, 'personnes', new Date().toISOString()],
-      ['Affectations en ligne réalisées', consolidatedData.affectationsTotal, 'opérateurs affectés', new Date().toISOString()],
-      ['Personnes restantes dans les 28 jours', consolidatedData.personnesRestantes28J.totalRestants, 'opérateurs au poste', new Date().toISOString()],
-      ['Total défauts déclarés en formation', consolidatedData.totalDefautsObserves, 'défauts suivis 100%', new Date().toISOString()],
-      ['Taux de présence global', `${consolidatedData.tauxPresenceGlobalPourcent}%`, 'assiduité', new Date().toISOString()],
-      ['Moyenne note théorique école', `${consolidatedData.moyenneNoteTheorieSur20}/20`, 'note théorique', new Date().toISOString()],
-      ['Moyenne note pratique école', `${consolidatedData.moyenneNotePratiqueSur20}/20`, 'note pratique', new Date().toISOString()],
-      ['Satisfaction globale opérateurs', `${consolidatedData.satisfactionGlobaleSur5}/5`, 'enquête apprenants', new Date().toISOString()],
-      ['NPS recommandation', `+${consolidatedData.recommandationNPSMoyen * 10}`, 'score NPS', new Date().toISOString()]
+      [
+        L(lang, 'INDICATEUR', 'INDICATOR'),
+        L(lang, 'VALEUR', 'VALUE'),
+        L(lang, 'UNITE_PERIMETRE', 'UNIT_SCOPE'),
+        L(lang, 'DATE_EXPORT', 'EXPORT_DATE')
+      ],
+      [L(lang, 'Personnes en formation à l’instant (Total)', 'People currently in training (Total)'), consolidatedData.enFormationALInstant.total, L(lang, 'personnes', 'people'), new Date().toISOString()],
+      [L(lang, 'En école de formation (5j)', 'In training school (5d)'), consolidatedData.enFormationALInstant.enEcole, L(lang, 'personnes', 'people'), new Date().toISOString()],
+      [L(lang, 'En apprentissage au poste (28j)', 'On-the-job training (28d)'), consolidatedData.enFormationALInstant.enPoste, L(lang, 'personnes', 'people'), new Date().toISOString()],
+      [L(lang, 'En prolongation', 'Under extension'), consolidatedData.enFormationALInstant.enProlongation, L(lang, 'personnes', 'people'), new Date().toISOString()],
+      [L(lang, 'Validations à 5 jours (École)', '5-Day School Validations'), consolidatedData.validations5JoursTotal, L(lang, 'opérateurs admis', 'passed operators'), new Date().toISOString()],
+      [L(lang, 'Validations à 28 jours (Autonomes)', '28-Day Validations (Autonomous)'), consolidatedData.validations28JoursTotal, L(lang, 'opérateurs autonomes', 'autonomous operators'), new Date().toISOString()],
+      [L(lang, 'Désistements et départs réels', 'Actual dropouts & departures'), consolidatedData.departsTotal, L(lang, 'personnes', 'people'), new Date().toISOString()],
+      [L(lang, 'Affectations en ligne réalisées', 'Completed line assignments'), consolidatedData.affectationsTotal, L(lang, 'opérateurs affectés', 'assigned operators'), new Date().toISOString()],
+      [L(lang, 'Personnes restantes dans les 28 jours', 'Operators remaining in 28-day window'), consolidatedData.personnesRestantes28J.totalRestants, L(lang, 'opérateurs au poste', 'operators at station'), new Date().toISOString()],
+      [L(lang, 'Total défauts déclarés en formation', 'Total defects logged in training'), consolidatedData.totalDefautsObserves, L(lang, 'défauts suivis 100%', '100%-tracked defects'), new Date().toISOString()],
+      [L(lang, 'Taux de présence global', 'Overall attendance rate'), `${consolidatedData.tauxPresenceGlobalPourcent}%`, L(lang, 'assiduité', 'attendance'), new Date().toISOString()],
+      [L(lang, 'Moyenne note théorique école', 'Average school theory score'), `${consolidatedData.moyenneNoteTheorieSur20}/20`, L(lang, 'note théorique', 'theory score'), new Date().toISOString()],
+      [L(lang, 'Moyenne note pratique école', 'Average school practical score'), `${consolidatedData.moyenneNotePratiqueSur20}/20`, L(lang, 'note pratique', 'practical score'), new Date().toISOString()],
+      [L(lang, 'Satisfaction globale opérateurs', 'Overall operator satisfaction'), `${consolidatedData.satisfactionGlobaleSur5}/5`, L(lang, 'enquête apprenants', 'trainee survey'), new Date().toISOString()],
+      [L(lang, 'NPS recommandation', 'Recommendation NPS'), `+${consolidatedData.recommandationNPSMoyen * 10}`, L(lang, 'score NPS', 'NPS score'), new Date().toISOString()]
     ];
 
     const csvContent =
@@ -163,7 +168,7 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.setAttribute('download', `indicateurs_leoni_${siteName.replace(/[^a-zA-Z0-9]/g, '_')}.csv`);
+    link.setAttribute('download', `leoni_kpis_${siteName.replace(/[^a-zA-Z0-9]/g, '_')}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -176,13 +181,26 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
         <div>
           <div className="flex items-center gap-2 text-blue-700 font-bold text-xs uppercase tracking-wider">
             <BarChart3 className="w-4 h-4" />
-            <span>Étape 7 Métier LEONI QualiTrack • Module de Calculs Unique</span>
+            <span>
+              {L(
+                lang,
+                'Étape 7 Métier LEONI QualiTrack • Module de Calculs Unique',
+                'Process Stage 7 — LEONI QualiTrack • Single Metrics Engine',
+                'المرحلة 7 — محرك المؤشرات الموحد'
+              )}
+            </span>
           </div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5 mt-0.5">
             {t.navIndicateurs}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Tableau de bord certifié sans duplication pour : <strong className="text-slate-800">{siteName}</strong>.
+            {L(
+              lang,
+              'Tableau de bord certifié sans duplication pour :',
+              'Single-source certified KPI dashboard for:',
+              'لوحة قيادة موحدة ومعتمدة للموقع:'
+            )}{' '}
+            <strong className="text-slate-800">{siteName}</strong>.
           </p>
         </div>
 
@@ -195,10 +213,10 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
               onChange={(e) => setSelectedPeriod(e.target.value)}
               className="bg-transparent font-bold text-slate-800 focus:outline-hidden cursor-pointer"
             >
-              <option value="SEMAINE">Cette semaine (S43)</option>
-              <option value="MOIS">Ce mois-ci (Octobre 2026)</option>
-              <option value="TRIMESTRE">Ce trimestre (T4 2026)</option>
-              <option value="ANNEE">Année 2026</option>
+              <option value="SEMAINE">{L(lang, 'Cette semaine (S43)', 'This week (W43)', 'هذا الأسبوع (S43)')}</option>
+              <option value="MOIS">{L(lang, 'Ce mois-ci (Octobre 2026)', 'This month (October 2026)', 'هذا الشهر (أكتوبر 2026)')}</option>
+              <option value="TRIMESTRE">{L(lang, 'Ce trimestre (T4 2026)', 'This quarter (Q4 2026)', 'هذا الربع (T4 2026)')}</option>
+              <option value="ANNEE">{L(lang, 'Année 2026', 'Year 2026', 'سنة 2026')}</option>
             </select>
           </div>
 
@@ -208,7 +226,7 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
             className="min-h-[44px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Printer className="w-4 h-4 text-slate-600" />
-            <span>Export PDF</span>
+            <span>{L(lang, 'Export PDF', 'Export PDF', 'تصدير PDF')}</span>
           </button>
 
           <button
@@ -217,7 +235,7 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
             className="min-h-[44px] px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
           >
             <Download className="w-4 h-4" />
-            <span>Export CSV</span>
+            <span>{L(lang, 'Export CSV', 'Export CSV', 'تصدير CSV')}</span>
           </button>
         </div>
       </div>
@@ -235,7 +253,7 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
           }`}
         >
           <Users className="w-4 h-4" />
-          <span>Vue Formateur (« Ma journée »)</span>
+          <span>{L(lang, 'Vue Formateur (« Ma journée »)', 'Trainer View (“My Day”)', 'عرض المدرب (« يومي »)')}</span>
         </button>
 
         {/* Vue 2: Responsable Production */}
@@ -249,7 +267,7 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
           }`}
         >
           <Factory className="w-4 h-4" />
-          <span>Vue Resp. Production (« Mes recrues, niveaux, écarts »)</span>
+          <span>{L(lang, 'Vue Resp. Production (« Mes recrues, niveaux, écarts »)', 'Production Manager (“Recruits, Levels & Gaps”)', 'عرض مسؤول الإنتاج (« المستفيدون والمستويات »)')}</span>
         </button>
 
         {/* Vue 3: Direction & DRH */}
@@ -263,7 +281,7 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
           }`}
         >
           <Building2 className="w-4 h-4" />
-          <span>Vue Direction & DRH (« Vue consolidée site & groupe »)</span>
+          <span>{L(lang, 'Vue Direction & DRH (« Vue consolidée site & groupe »)', 'Management & HRD (“Plant & Group Overview”)', 'عرض الإدارة والموارد البشرية (« النظرة الشاملة »)')}</span>
         </button>
       </div>
 

@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { Recruit, Language, UserProfile } from '../../../types';
 import { AuditEvidenceBundle, QualificationDecisionRecord } from '../../../types/qualification';
-import { TRANSLATIONS, formatDateDisplay, getTypologyLabel } from '../../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel, getDocRequirementLabel } from '../../../i18n/translations';
 import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
 import { repositoryInstance } from '../../../repositories/storageRepository';
 
@@ -104,23 +104,27 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
         <div>
           <div className="flex items-center gap-2 text-blue-400 font-bold text-xs uppercase tracking-wider">
             <FolderLock className="w-4 h-4" />
-            <span>Coffre-fort Numérique des Preuves d’Habilitation (IATF 16949 / VDA 6.3)</span>
+            <span>{L(lang, 'Coffre-fort Numérique des Preuves d’Habilitation (IATF 16949 / VDA 6.3)', 'Digital Qualification Evidence Vault (IATF 16949 / VDA 6.3)')}</span>
           </div>
           <h2 className="text-lg font-bold text-white mt-1">
-            Recherche Express d'Audit : Preuves accessibles en &lt; 2 minutes
+            {L(lang, "Recherche Express d'Audit : Preuves accessibles en < 2 minutes", 'Express Audit Search: Evidence accessible in < 2 minutes')}
           </h2>
           <p className="text-xs text-slate-400 mt-0.5">
-            Toutes les preuves (Carré Magique, tests école, dextérité banc, documents RH, visas certifiés) sont indexées et prêtes pour inspection.
+            {L(
+              lang,
+              'Toutes les preuves (Carré Magique, tests école, dextérité banc, documents RH, visas certifiés) sont indexées et prêtes pour inspection.',
+              'All evidence (Magic Square, school exams, bench dexterity, HR documents, certified sign-offs) is indexed and inspection-ready.'
+            )}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <div className="bg-slate-800 border border-slate-700 px-3.5 py-2 rounded-xl text-center">
-            <span className="text-[10px] text-slate-400 block font-semibold">Temps Moyen Recherche</span>
-            <span className="text-sm font-mono font-bold text-emerald-400">&lt; 8 secondes</span>
+            <span className="text-[10px] text-slate-400 block font-semibold">{L(lang, 'Temps Moyen Recherche', 'Avg Retrieval Time')}</span>
+            <span className="text-sm font-mono font-bold text-emerald-400">&lt; 8 {L(lang, 'secondes', 'seconds')}</span>
           </div>
           <div className="bg-slate-800 border border-slate-700 px-3.5 py-2 rounded-xl text-center">
-            <span className="text-[10px] text-slate-400 block font-semibold">Indice Complétude</span>
+            <span className="text-[10px] text-slate-400 block font-semibold">{L(lang, 'Indice Complétude', 'Completeness Index')}</span>
             <span className="text-sm font-mono font-bold text-blue-400">
               {bundle?.indiceCompletudePreuves || 96}%
             </span>
@@ -137,7 +141,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Recherche instantanée par CIN, Matricule, Nom, Ligne ou Poste..."
+              placeholder={L(lang, 'Recherche instantanée par CIN, Matricule, Nom, Ligne ou Poste...', 'Instant search by National ID, Employee ID, Name, Line, or Station...')}
               className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:bg-white focus:outline-blue-600 transition-colors"
             />
           </div>
@@ -152,7 +156,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              Tous ({recruits.length})
+              {L(lang, 'Tous', 'All')} ({recruits.length})
             </button>
             <button
               type="button"
@@ -163,7 +167,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              Qualifiés Autonomes ({recruits.filter((r) => r.statut === 'QUALIFIE_AUTONOME').length})
+              {L(lang, 'Qualifiés Autonomes', 'Qualified Autonomous')} ({recruits.filter((r) => r.statut === 'QUALIFIE_AUTONOME').length})
             </button>
             <button
               type="button"
@@ -174,7 +178,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              Dérogations
+              {L(lang, 'Dérogations', 'Waivers')}
             </button>
             <button
               type="button"
@@ -185,7 +189,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
-              En Prolongation
+              {L(lang, 'En Prolongation', 'On Extension')}
             </button>
           </div>
         </div>
@@ -196,8 +200,8 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
         {/* Colonne gauche : Liste des recrues (4 cols) */}
         <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col max-h-[700px]">
           <div className="p-3.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between text-xs">
-            <span className="font-bold text-slate-700">Dossiers d'opérateurs ({filteredRecruits.length})</span>
-            <span className="text-slate-400 font-mono">Index SHA-256</span>
+            <span className="font-bold text-slate-700">{L(lang, "Dossiers d'opérateurs", 'Operator Records')} ({filteredRecruits.length})</span>
+            <span className="text-slate-400 font-mono">SHA-256 Index</span>
           </div>
 
           <div className="divide-y divide-slate-100 overflow-y-auto flex-1">
@@ -225,7 +229,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                   <div className="flex items-center justify-between text-[11px] text-slate-600 mt-1">
                     <span>{getTypologyLabel(recruit.typologiePoste, lang)}</span>
                     <span className="font-bold text-emerald-700 font-mono">
-                      {recruit.statut === 'QUALIFIE_AUTONOME' ? '100% Preuves' : '90% Preuves'}
+                      {recruit.statut === 'QUALIFIE_AUTONOME' ? L(lang, '100% Preuves', '100% Evidence') : L(lang, '90% Preuves', '90% Evidence')}
                     </span>
                   </div>
                 </div>
@@ -248,7 +252,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                     <RecruitStatusBadge status={selectedRecruit.statut} size="sm" lang={lang} />
                   </div>
                   <p className="text-xs text-slate-500 font-mono mt-0.5">
-                    CIN : {selectedRecruit.cin} • Matricule : {selectedRecruit.matricule || `L-OPR-${selectedRecruit.cin.slice(-4)}`} • Site : {selectedRecruit.siteId}
+                    {t.cin} : {selectedRecruit.cin} • {L(lang, 'Matricule', 'Employee ID')} : {selectedRecruit.matricule || `L-OPR-${selectedRecruit.cin.slice(-4)}`} • {L(lang, 'Site', 'Plant')} : {selectedRecruit.siteId}
                   </p>
                 </div>
 
@@ -259,14 +263,14 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                     className="min-h-[44px] px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
                   >
                     <Printer className="w-4 h-4" />
-                    <span>Passeport d'Habilitation</span>
+                    <span>{L(lang, "Passeport d'Habilitation", 'Qualification Passport')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onSelectRecruit(selectedRecruit)}
                     className="min-h-[44px] px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
                   >
-                    Fiche RH
+                    {L(lang, 'Fiche RH', 'HR Record')}
                   </button>
                 </div>
               </div>
@@ -282,7 +286,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                       : 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  1. Carré Magique (28J)
+                  {L(lang, '1. Carré Magique (28J)', '1. Magic Square (28D)')}
                 </button>
                 <button
                   type="button"
@@ -293,7 +297,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                       : 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  2. École & Tests
+                  {L(lang, '2. École & Tests', '2. School & Exams')}
                 </button>
                 <button
                   type="button"
@@ -304,7 +308,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                       : 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  3. Documents RH ({bundle.documentsDossier.filter((d) => d.depose).length})
+                  {L(lang, '3. Documents RH', '3. HR Documents')} ({bundle.documentsDossier.filter((d) => d.depose).length})
                 </button>
                 <button
                   type="button"
@@ -315,7 +319,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                       : 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  4. Visas Certifiés ({bundle.historiqueVisas.length})
+                  {L(lang, '4. Visas Certifiés', '4. Certified Sign-offs')} ({bundle.historiqueVisas.length})
                 </button>
                 <button
                   type="button"
@@ -326,7 +330,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                       : 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  5. Traçabilité d'Audit
+                  {L(lang, "5. Traçabilité d'Audit", '5. Audit Trail')}
                 </button>
               </div>
 
@@ -337,29 +341,29 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                   <div className="space-y-4 text-xs">
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">Phase 1 (Niveau I)</span>
+                        <span className="text-slate-400 block font-semibold">{L(lang, 'Phase 1 (Niveau I)', 'Phase 1 (Level I)')}</span>
                         <span className="font-bold text-slate-800 font-mono text-sm">0,24 / 0,24</span>
-                        <div className="text-[10px] text-emerald-700 font-bold mt-0.5">100% Maîtrisé J1-J4</div>
+                        <div className="text-[10px] text-emerald-700 font-bold mt-0.5">{L(lang, '100% Maîtrisé J1-J4', '100% Mastered D1-D4')}</div>
                       </div>
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">Phase 2 (Niveau L)</span>
+                        <span className="text-slate-400 block font-semibold">{L(lang, 'Phase 2 (Niveau L)', 'Phase 2 (Level L)')}</span>
                         <span className="font-bold text-slate-800 font-mono text-sm">0,50 / 0,50</span>
-                        <div className="text-[10px] text-emerald-700 font-bold mt-0.5">Autocontrôle & Zéro Défaut</div>
+                        <div className="text-[10px] text-emerald-700 font-bold mt-0.5">{L(lang, 'Autocontrôle & Zéro Défaut', 'Self-Inspection & Zero Defects')}</div>
                       </div>
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">Phase 3 (Niveau U)</span>
+                        <span className="text-slate-400 block font-semibold">{L(lang, 'Phase 3 (Niveau U)', 'Phase 3 (Level U)')}</span>
                         <span className="font-bold text-slate-800 font-mono text-sm">0,26 / 0,26</span>
-                        <div className="text-[10px] text-emerald-700 font-bold mt-0.5">Cadence & Test Vigilance</div>
+                        <div className="text-[10px] text-emerald-700 font-bold mt-0.5">{L(lang, 'Cadence & Test Vigilance', 'Takt Rate & Vigilance Test')}</div>
                       </div>
                     </div>
 
                     <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1">
                       <div className="font-bold text-emerald-950 flex items-center justify-between">
-                        <span>Score Officiel Carré Magique : 1,00 / 1,00 (100%)</span>
-                        <span className="text-xs font-mono text-emerald-800">Conforme barème Excel officiel</span>
+                        <span>{L(lang, 'Score Officiel Carré Magique : 1,00 / 1,00 (100%)', 'Official Magic Square Score: 1.00 / 1.00 (100%)')}</span>
+                        <span className="text-xs font-mono text-emerald-800">{L(lang, 'Conforme barème Excel officiel', 'Official Excel scoring compliant')}</span>
                       </div>
                       <p className="text-emerald-800 text-[11px]">
-                        Les 7 critères bloquants (15, 16, 17, 18, 20, 26, 29) sont certifiés sans défaillance.
+                        {L(lang, 'Les 7 critères bloquants (15, 16, 17, 18, 20, 26, 29) sont certifiés sans défaillance.', 'All 7 blocking criteria (15, 16, 17, 18, 20, 26, 29) are certified without defect.')}
                       </p>
                     </div>
                   </div>
@@ -370,31 +374,35 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                   <div className="space-y-4 text-xs">
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">Assiduité École</span>
-                        <span className="font-mono font-bold text-slate-900 text-sm">5 / 5 jours</span>
+                        <span className="text-slate-400 block font-semibold">{L(lang, 'Assiduité École', 'School Attendance')}</span>
+                        <span className="font-mono font-bold text-slate-900 text-sm">5 / 5 {L(lang, 'jours', 'days')}</span>
                       </div>
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">Test Théorique</span>
+                        <span className="text-slate-400 block font-semibold">{L(lang, 'Test Théorique', 'Theoretical Exam')}</span>
                         <span className="font-mono font-bold text-slate-900 text-sm">
                           {selectedRecruit.ecoleScoreTheorie || 17}/20
                         </span>
                       </div>
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">Test Pratique</span>
+                        <span className="text-slate-400 block font-semibold">{L(lang, 'Test Pratique', 'Practical Exam')}</span>
                         <span className="font-mono font-bold text-slate-900 text-sm">
                           {selectedRecruit.ecoleScorePratique || 16}/20
                         </span>
                       </div>
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">Geste Dextérité</span>
-                        <span className="font-mono font-bold text-emerald-700 text-sm">Validé (IA & Formateur)</span>
+                        <span className="text-slate-400 block font-semibold">{L(lang, 'Geste Dextérité', 'Dexterity Gesture')}</span>
+                        <span className="font-mono font-bold text-emerald-700 text-sm">{L(lang, 'Validé (IA & Formateur)', 'Validated (AI & Trainer)')}</span>
                       </div>
                     </div>
 
                     <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/70">
-                      <div className="font-bold text-slate-800 mb-1">Détails de l'admission :</div>
+                      <div className="font-bold text-slate-800 mb-1">{L(lang, "Détails de l'admission :", 'Admission details:')}</div>
                       <p className="text-slate-600 text-[11px]">
-                        Validation du cursus école de formation prononcée le {formatDateDisplay(selectedRecruit.dateValidationEcole || '2026-09-20')}. Aucun avertissement ni absence répertoriée.
+                        {L(
+                          lang,
+                          `Validation du cursus école de formation prononcée le ${formatDateDisplay(selectedRecruit.dateValidationEcole || '2026-09-20')}. Aucun avertissement ni absence répertoriée.`,
+                          `Training school completion validated on ${formatDateDisplay(selectedRecruit.dateValidationEcole || '2026-09-20')}. No warnings or absences recorded.`
+                        )}
                       </p>
                     </div>
                   </div>
@@ -411,14 +419,14 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                         <div className="flex items-center gap-2.5">
                           <FileText className="w-4 h-4 text-blue-600 shrink-0" />
                           <div>
-                            <div className="font-bold text-slate-900">{doc.libelleFr}</div>
+                            <div className="font-bold text-slate-900">{getDocRequirementLabel(doc, lang)}</div>
                             <div className="text-[10px] text-slate-400 font-mono">
-                              {doc.nomFichier || `DOC-${doc.code.toLowerCase()}.pdf`} • {doc.tailleKo || 340} Ko
+                              {doc.nomFichier || `DOC-${doc.code.toLowerCase()}.pdf`} • {doc.tailleKo || 340} {L(lang, 'Ko', 'KB')}
                             </div>
                           </div>
                         </div>
                         <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-bold text-[10px]">
-                          CONFORME
+                          {L(lang, 'CONFORME', 'COMPLIANT')}
                         </span>
                       </div>
                     ))}
@@ -437,7 +445,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                           <div>
                             <div className="font-bold text-slate-900">{v.titre}</div>
                             <div className="text-[11px] text-slate-500">
-                              Signataire : <strong className="text-slate-800">{v.signataire}</strong> ({v.role})
+                              {L(lang, 'Signataire', 'Signatory')} : <strong className="text-slate-800">{v.signataire}</strong> ({v.role})
                             </div>
                           </div>
                           <div className="text-right">
@@ -452,7 +460,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                       ))
                     ) : (
                       <div className="p-4 text-center text-slate-400">
-                        Aucun visa enregistré dans ce dossier.
+                        {L(lang, 'Aucun visa enregistré dans ce dossier.', 'No sign-offs recorded in this file.')}
                       </div>
                     )}
                   </div>
@@ -475,13 +483,13 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                           </div>
                           <div className="text-[11px] text-slate-600">{l.details}</div>
                           <div className="text-[10px] text-slate-400">
-                            Auteur : {l.auteurNom} ({l.auteurRole})
+                            {L(lang, 'Auteur', 'Author')} : {l.auteurNom} ({l.auteurRole})
                           </div>
                         </div>
                       ))
                     ) : (
                       <div className="p-4 text-center text-slate-400">
-                        Journal d'audit intègre • Aucun incident ou altération.
+                        {L(lang, "Journal d'audit intègre • Aucun incident ou altération.", 'Audit log intact • No incidents or tampering.')}
                       </div>
                     )}
                   </div>
@@ -490,7 +498,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
             </div>
           ) : (
             <div className="p-12 text-center text-slate-400">
-              Sélectionnez un opérateur pour inspecter son dossier de preuves.
+              {L(lang, 'Sélectionnez un opérateur pour inspecter son dossier de preuves.', 'Select an operator to inspect their evidence vault.')}
             </div>
           )}
         </div>

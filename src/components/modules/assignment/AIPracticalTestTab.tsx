@@ -29,7 +29,7 @@ import {
   UserProfile,
   Workstation
 } from '../../../types';
-import { TRANSLATIONS } from '../../../i18n/translations';
+import { TRANSLATIONS, L } from '../../../i18n/translations';
 import { STANDARD_GESTURE_CRITERIA } from '../../../repositories/mockData';
 import { repositoryInstance } from '../../../repositories/storageRepository';
 
@@ -47,24 +47,33 @@ const WORKSHOP_SAMPLE_PHOTOS = [
   {
     id: 'sample-01',
     label: 'Insertion connecteur étanche 12 voies avec verrou TPA',
+    labelEn: '12-way sealed connector insertion with TPA lock',
     category: 'Insertion & Verrouillage',
+    categoryEn: 'Insertion & Locking',
     description: 'Encliquetage axial dans boîtier étanche compartiment moteur VW.',
+    descriptionEn: 'Axial click-lock seating inside VW engine-bay waterproof housing.',
     dataUri:
       'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><rect width="600" height="400" fill="%231e293b"/><text x="50%25" y="45%25" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="20" fill="%2338bdf8">LEONI BOUSKOURA - POSTE INSERTION</text><text x="50%25" y="55%25" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="14" fill="%2394a3b8">Échantillon atelier : Connecteur étanche 12 voies (Verrou TPA affleurant)</text></svg>'
   },
   {
     id: 'sample-02',
     label: 'Enrubannage régulier à 50% sur dérivation faisceau',
+    labelEn: 'Uniform 50% overlap taping on harness branch',
     category: 'Rubanage & Finition',
+    categoryEn: 'Taping & Finishing',
     description: 'Recouvrement feutrine anti-vibratile selon norme LEONI Wiring.',
+    descriptionEn: 'Anti-vibration fleece tape overlap per LEONI Wiring standard.',
     dataUri:
       'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><rect width="600" height="400" fill="%230f172a"/><text x="50%25" y="45%25" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="20" fill="%2334d399">LEONI BOUSKOURA - POSTE RUBANAGE</text><text x="50%25" y="55%25" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="14" fill="%2394a3b8">Échantillon atelier : Bandage feutrine régulier 50% sans pli</text></svg>'
   },
   {
     id: 'sample-03',
     label: 'Positionnement géométrique sur gabarit et clous de guidage',
+    labelEn: 'Dimensional routing on formboard and guide pins',
     category: 'Finition Géométrique',
+    categoryEn: 'Dimensional Finishing',
     description: 'Contrôle des tolérances ±2mm sur planche d’assemblage Planche de bord.',
+    descriptionEn: '±2 mm tolerance check on Dashboard harness assembly board.',
     dataUri:
       'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400"><rect width="600" height="400" fill="%23172554"/><text x="50%25" y="45%25" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="20" fill="%23fbbf24">LEONI BOUSKOURA - GABARIT GÉOMÉTRIQUE</text><text x="50%25" y="55%25" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="14" fill="%2394a3b8">Échantillon atelier : Contrôle tolérances dimensionnelles ±2mm</text></svg>'
   }
@@ -190,7 +199,13 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
       console.warn('Fallback analyse geste local:', err);
       // Fallback gracieux atelier
       setIsSimulatedResponse(true);
-      setAiSynthese('Observation assistée en mode atelier (déclic sonore confirmé, alignement axial régulier).');
+      setAiSynthese(
+        L(
+          lang,
+          'Observation assistée en mode atelier (déclic sonore confirmé, alignement axial régulier).',
+          'Shop-floor assisted observation (audible click confirmed, uniform axial alignment).'
+        )
+      );
       setAiNoteEstimee(17);
     } finally {
       setIsAnalyzing(false);
@@ -226,7 +241,11 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
       );
 
       setSavedSuccessMessage(
-        `Évaluation enregistrée avec succès pour ${currentRecruit.nom} ${currentRecruit.prenom}. Résultat : ${resultatFinal} (${formateurNote}/20). Dossier mis à jour.`
+        L(
+          lang,
+          `Évaluation enregistrée avec succès pour ${currentRecruit.nom} ${currentRecruit.prenom}. Résultat : ${resultatFinal} (${formateurNote}/20). Dossier mis à jour.`,
+          `Evaluation saved successfully for ${currentRecruit.nom} ${currentRecruit.prenom}. Result: ${resultatFinal === 'VALIDE' ? 'VALIDATED' : 'TO REVIEW'} (${formateurNote}/20). Record updated.`
+        )
       );
       await onRefreshParent();
     } finally {
@@ -250,7 +269,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
                   isAIActive ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
                 }`}
               >
-                {isAIActive ? 'Module Activé (DRH)' : 'Module Désactivé'}
+                {isAIActive ? L(lang, 'Module Activé (DRH)', 'Module Enabled (HR)') : L(lang, 'Module Désactivé', 'Module Disabled')}
               </span>
             </div>
             <p className="text-xs text-slate-500">
@@ -274,7 +293,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
               onClick={() => setSavedSuccessMessage(null)}
               className="font-bold text-emerald-700 hover:text-emerald-900 min-h-[40px] px-2"
             >
-              Fermer
+              {t.close}
             </button>
           </div>
         )}
@@ -283,7 +302,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
       {/* Sélecteurs de contexte : Opérateur & Poste */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-1.5">
-          <label className="text-xs font-bold text-slate-700">Opérateur à évaluer</label>
+          <label className="text-xs font-bold text-slate-700">{L(lang, 'Opérateur à évaluer', 'Operator to evaluate')}</label>
           <select
             value={selectedRecruitId}
             onChange={(e) => setSelectedRecruitId(e.target.value)}
@@ -291,14 +310,14 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
           >
             {recruits.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.nom} {r.prenom} (CIN: {r.cin}) - {r.ecoleJoursValides}/5j École {r.ecoleValidee ? '✓' : ''}
+                {r.nom} {r.prenom} ({t.cin}: {r.cin}) - {r.ecoleJoursValides}/5{L(lang, 'j École', 'd School')} {r.ecoleValidee ? '✓' : ''}
               </option>
             ))}
           </select>
         </div>
 
         <div className="space-y-1.5">
-          <label className="text-xs font-bold text-slate-700">Poste d'évaluation cible</label>
+          <label className="text-xs font-bold text-slate-700">{L(lang, "Poste d'évaluation cible", 'Target evaluation workstation')}</label>
           <select
             value={selectedWorkstationId}
             onChange={(e) => setSelectedWorkstationId(e.target.value)}
@@ -306,7 +325,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
           >
             {workstations.map((w) => (
               <option key={w.id} value={w.id}>
-                {w.code} - {w.intituleFr} ({w.typologie === 'CRITIQUE' ? 'Poste Critique' : 'Poste Initial'})
+                {w.code} - {lang === 'ar' ? w.intituleAr : w.intituleFr} ({w.typologie === 'CRITIQUE' ? t.workstationCritical : t.workstationInitial})
               </option>
             ))}
           </select>
@@ -322,14 +341,18 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
               <span>{t.uploadGestureMedia}</span>
             </h3>
             <p className="text-xs text-slate-500">
-              Prenez une photo sur tablette, importez un fichier ou choisissez un échantillon atelier standard.
+              {L(
+                lang,
+                'Prenez une photo sur tablette, importez un fichier ou choisissez un échantillon atelier standard.',
+                'Take a photo on tablet, upload a file, or select a standard shop-floor sample.'
+              )}
             </p>
           </div>
 
           <div className="flex items-center gap-2">
             <label className="min-h-[44px] px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center gap-2 cursor-pointer shadow-2xs">
               <Upload className="w-4 h-4 text-slate-500" />
-              <span>Charger photo</span>
+              <span>{L(lang, 'Charger photo', 'Upload photo')}</span>
               <input type="file" accept="image/*" capture="environment" onChange={handleFileUpload} className="hidden" />
             </label>
 
@@ -340,7 +363,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
               className="min-h-[44px] px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs flex items-center gap-2 cursor-pointer shadow-2xs transition-colors"
             >
               <Sparkles className="w-4 h-4" />
-              <span>{isAnalyzing ? 'Analyse Gemini en cours...' : t.analyzeWithAI}</span>
+              <span>{isAnalyzing ? L(lang, 'Analyse Gemini en cours...', 'Gemini analysis running...') : t.analyzeWithAI}</span>
             </button>
           </div>
         </div>
@@ -361,11 +384,11 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
                 }`}
               >
                 <div className="flex items-center justify-between text-[10px] font-mono font-bold text-indigo-700 mb-1">
-                  <span>{sample.category}</span>
-                  {isSelected && <span className="bg-indigo-600 text-white px-1.5 py-0.2 rounded">Sélectionné</span>}
+                  <span>{lang === 'en' ? sample.categoryEn : sample.category}</span>
+                  {isSelected && <span className="bg-indigo-600 text-white px-1.5 py-0.2 rounded">{L(lang, 'Sélectionné', 'Selected')}</span>}
                 </div>
-                <div className="font-bold text-xs text-slate-800 line-clamp-1">{sample.label}</div>
-                <div className="text-[11px] text-slate-500 mt-1 line-clamp-2">{sample.description}</div>
+                <div className="font-bold text-xs text-slate-800 line-clamp-1">{lang === 'en' ? sample.labelEn : sample.label}</div>
+                <div className="text-[11px] text-slate-500 mt-1 line-clamp-2">{lang === 'en' ? sample.descriptionEn : sample.description}</div>
               </div>
             );
           })}
@@ -375,7 +398,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
         <div className="bg-slate-900 rounded-xl p-3 flex items-center justify-center min-h-[160px] overflow-hidden">
           <img
             src={uploadedImageUri || WORKSHOP_SAMPLE_PHOTOS.find((s) => s.id === selectedSample)?.dataUri}
-            alt="Média geste opératoire"
+            alt={L(lang, 'Média geste opératoire', 'Operational gesture media')}
             className="max-h-60 rounded-lg object-contain"
           />
         </div>
@@ -387,18 +410,18 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-indigo-900 flex items-center gap-1.5 uppercase tracking-wider">
               <Sparkles className="w-4 h-4 text-indigo-600" />
-              <span>Synthèse de l’observation IA (Gemini 3.8 Flash)</span>
+              <span>{L(lang, 'Synthèse de l’observation IA', 'AI Observation Summary')}</span>
             </span>
 
             <div className="flex items-center gap-2">
               {isSimulatedResponse && (
                 <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full border border-amber-200">
-                  Mode Simulation Atelier
+                  {L(lang, 'Mode Simulation Atelier', 'Shop-Floor Simulation Mode')}
                 </span>
               )}
               {aiNoteEstimee !== null && (
                 <span className="text-xs font-bold font-mono text-indigo-800 bg-white px-2.5 py-1 rounded-lg border border-indigo-200">
-                  Note suggérée : {aiNoteEstimee}/20
+                  {L(lang, 'Note suggérée', 'Suggested score')} : {aiNoteEstimee}/20
                 </span>
               )}
             </div>
@@ -415,14 +438,18 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
         <div className="p-4 sm:p-5 bg-slate-50 flex items-center justify-between">
           <div className="space-y-0.5">
             <h3 className="font-bold text-sm text-slate-900">
-              Grille d’évaluation du geste (Norme Usine LEONI)
+              {L(lang, 'Grille d’évaluation du geste (Norme Usine LEONI)', 'Gesture Evaluation Grid (LEONI Plant Standard)')}
             </h3>
             <p className="text-xs text-slate-500">
-              Le formateur valide ou corrige chaque point. Aucun critère critique ne peut rester NOK pour valider le poste.
+              {L(
+                lang,
+                'Le formateur valide ou corrige chaque point. Aucun critère critique ne peut rester NOK pour valider le poste.',
+                'The trainer validates or overrides each point. No critical criterion may remain NOK to validate the workstation.'
+              )}
             </p>
           </div>
           <span className="text-xs font-mono font-bold text-slate-600">
-            {criteria.filter((c) => c.statutFormateur === 'OK').length}/{criteria.length} conformes
+            {criteria.filter((c) => c.statutFormateur === 'OK').length}/{criteria.length} {L(lang, 'conformes', 'compliant')}
           </span>
         </div>
 
@@ -443,7 +470,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
                     </span>
                     {crit.estCritique && (
                       <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200">
-                        Critère Éliminatoire
+                        {L(lang, 'Critère Éliminatoire', 'Eliminatory Criterion')}
                       </span>
                     )}
                   </div>
@@ -458,7 +485,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
                   {crit.suggestionIA && (
                     <div className="bg-indigo-50 border border-indigo-200 px-2.5 py-1.5 rounded-xl text-center space-y-0.5">
                       <span className="text-[9px] uppercase font-extrabold text-indigo-700 block">
-                        Suggestion IA
+                        {L(lang, 'Suggestion IA', 'AI Suggestion')}
                       </span>
                       <span
                         className={`text-xs font-bold font-mono px-2 py-0.5 rounded ${
@@ -514,7 +541,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
                 {crit.observationIA && (
                   <div className="bg-indigo-50/70 p-2.5 rounded-xl border border-indigo-100 text-indigo-900">
                     <span className="font-bold text-[10px] uppercase text-indigo-700 block">
-                      Observation IA :
+                      {L(lang, 'Observation IA :', 'AI Observation:')}
                     </span>
                     <span>{crit.observationIA}</span>
                   </div>
@@ -534,7 +561,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
                         )
                       )
                     }
-                    placeholder="Préciser l’observation terrain..."
+                    placeholder={L(lang, 'Préciser l’observation terrain...', 'Enter field observation...')}
                     className="w-full mt-1 bg-white px-2 py-1 rounded border border-slate-300 text-xs text-slate-800"
                   />
                 </div>
@@ -547,12 +574,12 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
       {/* Note finale et validation formateur */}
       <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
         <h3 className="font-bold text-sm text-slate-900">
-          Validation formateur & Clôture de l'évaluation
+          {L(lang, "Validation formateur & Clôture de l'évaluation", 'Trainer Validation & Evaluation Sign-off')}
         </h3>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-1">
-            <label className="text-xs font-bold text-slate-700">Note pratique finale accordée</label>
+            <label className="text-xs font-bold text-slate-700">{L(lang, 'Note pratique finale accordée', 'Final practical score awarded')}</label>
             <div className="flex items-center gap-2">
               <input
                 type="number"
@@ -568,7 +595,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
           </div>
 
           <div className="sm:col-span-2 space-y-1">
-            <label className="text-xs font-bold text-slate-700">Commentaire formateur sur la fiche recrue</label>
+            <label className="text-xs font-bold text-slate-700">{L(lang, 'Commentaire formateur sur la fiche recrue', 'Trainer comment on recruit record')}</label>
             <input
               type="text"
               value={formateurComment}
@@ -586,7 +613,7 @@ export const AIPracticalTestTab: React.FC<AIPracticalTestTabProps> = ({
             className="min-h-[48px] px-6 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm flex items-center gap-2 cursor-pointer shadow-2xs transition-colors"
           >
             <Save className="w-4 h-4" />
-            <span>{isSaving ? 'Enregistrement...' : t.savePracticalEvaluation}</span>
+            <span>{isSaving ? L(lang, 'Enregistrement...', 'Saving...') : t.savePracticalEvaluation}</span>
           </button>
         </div>
       </div>

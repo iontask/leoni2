@@ -13,7 +13,15 @@
 import { describe, it, expect } from 'vitest';
 import { PokaYokeEngine } from '../engine/pokaYoke';
 import { MetricsEngine } from '../engine/metrics';
-import { maskCIN, formatDateDisplay } from '../i18n/translations';
+import {
+  maskCIN,
+  formatDateDisplay,
+  TRANSLATIONS,
+  L,
+  getStatusLabel,
+  getRoleLabel,
+  getTypologyLabel
+} from '../i18n/translations';
 import { Recruit, SystemParameter, UserProfile, Workstation } from '../types';
 import { CarreMagiqueSheet } from '../types/carreMagique';
 
@@ -630,4 +638,73 @@ describe('10. Validation Saisie Rapide Recrue (Tablette Atelier)', () => {
     expect(currentStep).toBe(1);
   });
 });
+
+describe('11. Localisation Anglaise (i18n EN & Poka-Yoke EN)', () => {
+  it('garantit la parité complète des clés entre TRANSLATIONS.fr et TRANSLATIONS.en', () => {
+    const frKeys = Object.keys(TRANSLATIONS.fr).sort();
+    const enKeys = Object.keys(TRANSLATIONS.en).sort();
+    expect(enKeys).toEqual(frKeys);
+
+    for (const key of enKeys) {
+      const value = (TRANSLATIONS.en as Record<string, string>)[key];
+      expect(typeof value).toBe('string');
+      expect(value.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it('résout correctement L(), getStatusLabel, getRoleLabel et getTypologyLabel en anglais', () => {
+    expect(L('en', 'Bonjour', 'Hello', 'مرحبا')).toBe('Hello');
+    expect(L('fr', 'Bonjour', 'Hello', 'مرحبا')).toBe('Bonjour');
+    expect(L('ar', 'Bonjour', 'Hello', 'مرحبا')).toBe('مرحبا');
+
+    expect(getStatusLabel('QUALIFIE_AUTONOME', 'en')).not.toBe(
+      getStatusLabel('QUALIFIE_AUTONOME', 'fr')
+    );
+    expect(getRoleLabel('FORMATEUR_TERRAIN', 'en')).toBeTruthy();
+    expect(getTypologyLabel('PLANCHE_ASSEMBLAGE', 'en')).toBeTruthy();
+  });
+
+  it('fournit un messageBlocageEn non vide sur les règles bloquantes Poka-Yoke', () => {
+    const recruitIncomplete: Recruit = {
+      id: 'rec-en-1',
+      cin: 'BK554433',
+      nom: 'Test',
+      prenom: 'English',
+      dateNaissance: '2000-03-10',
+      telephone: '+212600000000',
+      siteId: 'site-bsk',
+      dateEntree: '2026-10-20',
+      statut: 'EN_ECOLE',
+      ecoleJoursValides: 2,
+      ecoleValidee: false,
+      joursSuiviCompletes: 0,
+      carreMagiquePointsConformes: 0,
+      testPratiqueValide: false,
+      qualifiee: false,
+      visaQualite: false,
+      visaProduction: false
+    };
+
+    const mockTrainer: UserProfile = {
+      id: 'usr-en-1',
+      matricule: 'LEO-TRN-EN',
+      nom: 'Trainer',
+      prenom: 'Alex',
+      role: 'FORMATEUR_TERRAIN',
+      siteId: 'site-bsk',
+      email: 'alex@leoni.com'
+    };
+
+    const res = PokaYokeEngine.evaluate('AFFECTATION_POSTE', {
+      recruit: recruitIncomplete,
+      currentUser: mockTrainer,
+      parameters: []
+    });
+
+    expect(res.autorise).toBe(false);
+    expect(res.messageBlocageEn).toBeTruthy();
+    expect(res.messageBlocageEn!.length).toBeGreaterThan(10);
+  });
+});
+
 

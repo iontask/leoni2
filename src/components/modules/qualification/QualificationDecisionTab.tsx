@@ -25,7 +25,7 @@ import {
   QualificationDecisionRecord,
   ValidationRightsRule
 } from '../../../types/qualification';
-import { TRANSLATIONS, formatDateDisplay, getTypologyLabel } from '../../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel } from '../../../i18n/translations';
 import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
 import { QualificationEngine } from '../../../engine/qualificationEngine';
 import { repositoryInstance } from '../../../repositories/storageRepository';
@@ -128,7 +128,7 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
   if (!selectedRecruit) {
     return (
       <div className="bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-500">
-        Aucun candidat soumis à qualification pour le moment.
+        {L(lang, 'Aucun candidat soumis à qualification pour le moment.', 'No candidates currently eligible for qualification.')}
       </div>
     );
   }
@@ -160,13 +160,13 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
 
   // Blocking criteria check
   const blockingCriteriaList = [
-    { num: 15, lib: 'Applique l’autocontrôle (Phase 2, 0.08)' },
-    { num: 16, lib: 'Comprend les points critiques à contrôler (Phase 2, 0.08)' },
-    { num: 17, lib: 'Connaît les défauts récurrents du segment et réclamations (Phase 2, 0.08)' },
-    { num: 18, lib: 'Atteinte objectif qualité 10 jours, zéro défaut (Phase 2, 0.10)' },
-    { num: 20, lib: 'Arrêt au premier défaut et TNC (Phase 2, 0.08)' },
-    { num: 26, lib: 'Maintient le zéro défaut jusqu’au J28 (Phase 3, 0.05)' },
-    { num: 29, lib: 'Test de vigilance pour validation finale (Phase 3, 0.08)' }
+    { num: 15, lib: L(lang, 'Applique l’autocontrôle (Phase 2, 0.08)', 'Applies self-inspection (Phase 2, 0.08)') },
+    { num: 16, lib: L(lang, 'Comprend les points critiques à contrôler (Phase 2, 0.08)', 'Understands critical inspection points (Phase 2, 0.08)') },
+    { num: 17, lib: L(lang, 'Connaît les défauts récurrents du segment et réclamations (Phase 2, 0.08)', 'Knows recurring segment defects & claims (Phase 2, 0.08)') },
+    { num: 18, lib: L(lang, 'Atteinte objectif qualité 10 jours, zéro défaut (Phase 2, 0.10)', 'Meets 10-day zero-defect quality target (Phase 2, 0.10)') },
+    { num: 20, lib: L(lang, 'Arrêt au premier défaut et TNC (Phase 2, 0.08)', 'Stops at first defect & TNC protocol (Phase 2, 0.08)') },
+    { num: 26, lib: L(lang, 'Maintient le zéro défaut jusqu’au J28 (Phase 3, 0.05)', 'Maintains zero defects through Day 28 (Phase 3, 0.05)') },
+    { num: 29, lib: L(lang, 'Test de vigilance pour validation finale (Phase 3, 0.08)', 'Vigilance test for final validation (Phase 3, 0.08)') }
   ];
 
   // Calculate score estimate
@@ -192,10 +192,10 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
         currentUser,
         `Visa Qualité apposé avec code d’authentification pour ${selectedRecruit.nom} ${selectedRecruit.prenom}`
       );
-      setActionNotice('Visa Qualité validé et certifié avec succès.');
+      setActionNotice(L(lang, 'Visa Qualité validé et certifié avec succès.', 'Quality sign-off validated and certified successfully.'));
       await onRefreshParent();
     } catch (e: any) {
-      alert(e.message || 'Erreur lors de la signature Qualité');
+      setActionNotice(e.message || L(lang, 'Erreur lors de la signature Qualité', 'Error during Quality sign-off'));
     } finally {
       setIsSigningQuality(false);
     }
@@ -216,10 +216,10 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
         currentUser,
         `Visa Production (RFM) apposé pour ${selectedRecruit.nom} ${selectedRecruit.prenom}`
       );
-      setActionNotice('Visa Fabrication / RFM validé et certifié avec succès.');
+      setActionNotice(L(lang, 'Visa Fabrication / RFM validé et certifié avec succès.', 'Production / RFM sign-off validated and certified successfully.'));
       await onRefreshParent();
     } catch (e: any) {
-      alert(e.message || 'Erreur lors de la signature RFM');
+      setActionNotice(e.message || L(lang, 'Erreur lors de la signature RFM', 'Error during Production sign-off'));
     } finally {
       setIsSigningProd(false);
     }
@@ -228,8 +228,12 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
   // Execute Final Qualification Decision
   const handleExecuteDecision = async () => {
     if (!prereqCheck.canQualify && !hasDerogation && selectedDecision === 'AUTONOME') {
-      alert(
-        'Blocage Poka-Yoke : Les prérequis opérationnels ou les critères bloquants ne sont pas tous validés. Une dérogation formelle est requise pour habiliter cet opérateur.'
+      setActionNotice(
+        L(
+          lang,
+          'Blocage Poka-Yoke : Les prérequis opérationnels ou les critères bloquants ne sont pas tous validés. Une dérogation formelle est requise pour habiliter cet opérateur.',
+          'Poka-Yoke Lock: Operational prerequisites or blocking criteria are not all validated. A formal waiver is required to qualify this operator.'
+        )
       );
       return;
     }
@@ -282,10 +286,10 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
 
       await repositoryInstance.saveQualificationDecision(record, currentUser);
       setExistingDecision(record);
-      setActionNotice(`Décision « ${selectedDecision} » appliquée avec succès.`);
+      setActionNotice(L(lang, `Décision « ${selectedDecision} » appliquée avec succès.`, `Decision "${selectedDecision}" applied successfully.`));
       await onRefreshParent();
     } catch (e: any) {
-      alert(e.message || 'Erreur lors de l’enregistrement de la décision.');
+      setActionNotice(e.message || L(lang, 'Erreur lors de l’enregistrement de la décision.', 'Error while saving decision.'));
     } finally {
       setIsFinalizing(false);
     }
@@ -293,12 +297,12 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
 
   const handleApplyDerogation = () => {
     if (!derogationMotif.trim()) {
-      alert('Veuillez saisir un motif obligatoire pour la dérogation.');
+      setActionNotice(L(lang, 'Veuillez saisir un motif obligatoire pour la dérogation.', 'Please enter a mandatory justification for the waiver.'));
       return;
     }
     setHasDerogation(true);
     setShowDerogationModal(false);
-    setActionNotice(`Dérogation exceptionnelle activée (${derogationDays} jours).`);
+    setActionNotice(L(lang, `Dérogation exceptionnelle activée (${derogationDays} jours).`, `Exceptional waiver activated (${derogationDays} days).`));
   };
 
   return (
@@ -307,10 +311,10 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
         <div className="flex items-center justify-between mb-3">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-            Sélection de la recrue en phase de qualification ({candidates.length})
+            {L(lang, 'Sélection de la recrue en phase de qualification', 'Select recruit in qualification phase')} ({candidates.length})
           </span>
           <span className="text-xs text-slate-400">
-            Filtré : Suivi ≥ 18 jours, Autonome ou Prolongation
+            {L(lang, 'Filtré : Suivi ≥ 18 jours, Autonome ou Prolongation', 'Filtered: Follow-up ≥ 18 days, Autonomous, or Extension')}
           </span>
         </div>
 
@@ -334,9 +338,9 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                 <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mt-0.5">
                   <span className="font-mono">{cand.cin}</span>
                   <span>•</span>
-                  <span>{cand.joursSuiviCompletes}/28j</span>
+                  <span>{cand.joursSuiviCompletes}/28{L(lang, 'j', 'd')}</span>
                   {cand.statut === 'QUALIFIE_AUTONOME' && (
-                    <span className="text-emerald-700 font-bold">✓ Autonome</span>
+                    <span className="text-emerald-700 font-bold">✓ {L(lang, 'Autonome', 'Autonomous')}</span>
                   )}
                 </div>
               </button>
@@ -377,13 +381,13 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                     : 'bg-blue-100 text-blue-800 border border-blue-200'
                 }`}
               >
-                Poste {selectedRecruit.workstationNature || 'INITIAL'}
+                {selectedRecruit.workstationNature === 'CRITIQUE' ? t.workstationCritical : t.workstationInitial}
               </span>
             </div>
             <div className="text-xs text-slate-500 font-mono flex flex-wrap items-center gap-3">
-              <span>CIN : {selectedRecruit.cin}</span>
+              <span>{t.cin} : {selectedRecruit.cin}</span>
               <span>•</span>
-              <span>Matricule : {selectedRecruit.matricule || `L-OPR-${selectedRecruit.cin.slice(-4)}`}</span>
+              <span>{L(lang, 'Matricule', 'Employee ID')} : {selectedRecruit.matricule || `L-OPR-${selectedRecruit.cin.slice(-4)}`}</span>
               <span>•</span>
               <span className="font-sans font-semibold text-slate-800">
                 {getTypologyLabel(selectedRecruit.typologiePoste, lang)}
@@ -398,7 +402,7 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
               className="min-h-[44px] px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4 text-blue-600" />
-              <span>Passeport PDF</span>
+              <span>{L(lang, 'Passeport PDF', 'Passport PDF')}</span>
             </button>
             <button
               type="button"
@@ -406,7 +410,7 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
               className="min-h-[44px] px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <ChevronRight className="w-4 h-4 text-slate-500" />
-              <span>Dossier Complet</span>
+              <span>{L(lang, 'Dossier Complet', 'Full Record')}</span>
             </button>
           </div>
         </div>
@@ -417,7 +421,7 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
           <div className="space-y-4">
             <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-blue-700" />
-              Contrôle Poka-Yoke des 3 Prérequis Opérationnels
+              {L(lang, 'Contrôle Poka-Yoke des 3 Prérequis Opérationnels', 'Poka-Yoke Check of 3 Operational Prerequisites')}
             </h3>
 
             <div className="space-y-2 text-xs">
@@ -436,14 +440,14 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                     <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
                   )}
                   <div>
-                    <div className="font-bold">1. Visa Formateur Terrain (Carré Magique)</div>
+                    <div className="font-bold">{L(lang, '1. Visa Formateur Terrain (Carré Magique)', '1. Field Trainer Sign-off (Magic Square)')}</div>
                     <div className="text-[11px] text-slate-500">
-                      Vérification de l’application des standards et de l’autocontrôle.
+                      {L(lang, 'Vérification de l’application des standards et de l’autocontrôle.', 'Verification of work-standard compliance and self-inspection.')}
                     </div>
                   </div>
                 </div>
                 <span className="font-mono font-bold text-xs">
-                  {prereqCheck.formateurOk ? 'CONFORME' : 'MANQUANT'}
+                  {prereqCheck.formateurOk ? L(lang, 'CONFORME', 'COMPLIANT') : L(lang, 'MANQUANT', 'MISSING')}
                 </span>
               </div>
 
@@ -462,14 +466,14 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                     <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
                   )}
                   <div>
-                    <div className="font-bold">2. Auditeur Qualité Ligne (AQL ≥ 98%)</div>
+                    <div className="font-bold">{L(lang, '2. Auditeur Qualité Ligne (AQL ≥ 98%)', '2. Line Quality Auditor (AQL ≥ 98%)')}</div>
                     <div className="text-[11px] text-slate-500">
-                      Taux actuel : <strong className="font-mono">{selectedRecruit.tauxRespectAQL || 98}%</strong>
+                      {L(lang, 'Taux actuel', 'Current rate')} : <strong className="font-mono">{selectedRecruit.tauxRespectAQL || 98}%</strong>
                     </div>
                   </div>
                 </div>
                 <span className="font-mono font-bold text-xs">
-                  {prereqCheck.aqlOk ? 'CONFORME' : 'NON ATTEINT'}
+                  {prereqCheck.aqlOk ? L(lang, 'CONFORME', 'COMPLIANT') : L(lang, 'NON ATTEINT', 'NOT MET')}
                 </span>
               </div>
 
@@ -488,14 +492,14 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                     <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
                   )}
                   <div>
-                    <div className="font-bold">3. Accord Chef d'Équipe (Shift Leader)</div>
+                    <div className="font-bold">{L(lang, "3. Accord Chef d'Équipe (Shift Leader)", '3. Shift Leader Approval')}</div>
                     <div className="text-[11px] text-slate-500">
-                      Réf : {selectedRecruit.shiftLeaderId || 'Rachid Amrani'}
+                      {L(lang, 'Réf', 'Ref')} : {selectedRecruit.shiftLeaderId || 'Rachid Amrani'}
                     </div>
                   </div>
                 </div>
                 <span className="font-mono font-bold text-xs">
-                  {prereqCheck.shiftLeaderOk ? 'CONFORME' : 'EN ATTENTE'}
+                  {prereqCheck.shiftLeaderOk ? L(lang, 'CONFORME', 'COMPLIANT') : L(lang, 'EN ATTENTE', 'PENDING')}
                 </span>
               </div>
             </div>
@@ -503,7 +507,7 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
             {/* Critères bloquants du Carré Magique */}
             <div className="mt-4 border border-slate-200 rounded-xl p-3 bg-slate-50">
               <div className="flex items-center justify-between text-xs font-bold text-slate-800 mb-2">
-                <span>7 Critères Bloquants Carré Magique (15, 16, 17, 18, 20, 26, 29)</span>
+                <span>{L(lang, '7 Critères Bloquants Carré Magique (15, 16, 17, 18, 20, 26, 29)', '7 Magic Square Blocking Criteria (15, 16, 17, 18, 20, 26, 29)')}</span>
                 <span className="text-emerald-700 flex items-center gap-1 font-mono text-[11px]">
                   <CheckCircle2 className="w-3.5 h-3.5" /> 100% OK
                 </span>
@@ -513,7 +517,7 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                   <div key={crit.num} className="flex items-center gap-1.5">
                     <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
                     <span className="truncate">
-                      <strong>N°{crit.num}</strong> : {crit.lib}
+                      <strong>{L(lang, 'N°', 'No.')}{crit.num}</strong> : {crit.lib}
                     </span>
                   </div>
                 ))}
@@ -525,10 +529,10 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
               <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                 <div>
-                  <strong className="block">Dérogation formelle active :</strong>
+                  <strong className="block">{L(lang, 'Dérogation formelle active :', 'Formal waiver active:')}</strong>
                   <span>{derogationMotif}</span>
                   <div className="text-[10px] text-amber-700 mt-0.5">
-                    Durée accordée : {derogationDays} jours • Validé par {currentUser.prenom} {currentUser.nom}
+                    {L(lang, 'Durée accordée', 'Granted duration')} : {derogationDays} {L(lang, 'jours', 'days')} • {L(lang, 'Validé par', 'Validated by')} {currentUser.prenom} {currentUser.nom}
                   </div>
                 </div>
               </div>
@@ -540,10 +544,10 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                 <Award className="w-4 h-4 text-emerald-700" />
-                Fiche de Décision Finale (4 Résultats Possibles)
+                {L(lang, 'Fiche de Décision Finale (4 Résultats Possibles)', 'Final Decision Sheet (4 Possible Outcomes)')}
               </h3>
               <div className="text-right">
-                <span className="text-xs text-slate-400 block">Score Global</span>
+                <span className="text-xs text-slate-400 block">{L(lang, 'Score Global', 'Overall Score')}</span>
                 <span className="text-base font-black font-mono text-emerald-800">
                   {scorePercent}% ({((scorePercent / 100)).toFixed(2)}/1.00)
                 </span>
@@ -563,13 +567,13 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                 }`}
               >
                 <div className="font-bold text-xs flex items-center justify-between">
-                  <span>Qualifié Autonome (U)</span>
+                  <span>{L(lang, 'Qualifié Autonome (U)', 'Qualified Autonomous (U)')}</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
                     ≥ 90%
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">
-                  Déverrouille cadence 100% et poste solo.
+                  {L(lang, 'Déverrouille cadence 100% et poste solo.', 'Unlocks 100% takt rate and solo station operation.')}
                 </div>
               </button>
 
@@ -584,13 +588,13 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                 }`}
               >
                 <div className="font-bold text-xs flex items-center justify-between">
-                  <span>Suivi Renforcé</span>
+                  <span>{L(lang, 'Suivi Renforcé', 'Reinforced Follow-up')}</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-bold">
                     80 - 89%
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">
-                  Habilité avec tutorat de ligne pendant 14j.
+                  {L(lang, 'Habilité avec tutorat de ligne pendant 14j.', 'Authorized with line mentoring for 14 days.')}
                 </div>
               </button>
 
@@ -605,13 +609,13 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                 }`}
               >
                 <div className="font-bold text-xs flex items-center justify-between">
-                  <span>Formation Ciblée</span>
+                  <span>{L(lang, 'Formation Ciblée', 'Targeted Retraining')}</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
                     70 - 79%
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">
-                  Remise à niveau sur points défaillants (+7j).
+                  {L(lang, 'Remise à niveau sur points défaillants (+7j).', 'Refresher on weak points (+7d).')}
                 </div>
               </button>
 
@@ -626,13 +630,13 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                 }`}
               >
                 <div className="font-bold text-xs flex items-center justify-between">
-                  <span>Non Validé (Prolongation)</span>
+                  <span>{L(lang, 'Non Validé (Prolongation)', 'Not Validated (Extension)')}</span>
                   <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">
                     &lt; 70%
                   </span>
                 </div>
                 <div className="text-[11px] text-slate-500 mt-1">
-                  Maintien des verrous et nouveau cycle (+14j).
+                  {L(lang, 'Maintien des verrous et nouveau cycle (+14j).', 'Keep locks active and start new cycle (+14d).')}
                 </div>
               </button>
             </div>
@@ -642,21 +646,21 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
               <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2 text-xs">
                 <div className="font-bold text-amber-900 flex items-center gap-1.5">
                   <Clock className="w-4 h-4 text-amber-700" />
-                  Paramétrage de la prolongation de formation
+                  {L(lang, 'Paramétrage de la prolongation de formation', 'Training extension configuration')}
                 </div>
                 <div className="flex items-center gap-3">
-                  <label className="text-slate-600">Durée accordée :</label>
+                  <label className="text-slate-600">{L(lang, 'Durée accordée :', 'Granted duration:')}</label>
                   <select
                     value={prolongationDays}
                     onChange={(e) => setProlongationDays(Number(e.target.value))}
                     className="min-h-[44px] px-3 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-xs"
                   >
-                    <option value={7}>+7 jours (Formation ciblée)</option>
-                    <option value={14}>+14 jours (Prolongation standard)</option>
-                    <option value={21}>+21 jours (Cas exceptionnel)</option>
+                    <option value={7}>{L(lang, '+7 jours (Formation ciblée)', '+7 days (Targeted retraining)')}</option>
+                    <option value={14}>{L(lang, '+14 jours (Prolongation standard)', '+14 days (Standard extension)')}</option>
+                    <option value={21}>{L(lang, '+21 jours (Cas exceptionnel)', '+21 days (Exceptional case)')}</option>
                   </select>
                   <span className="text-slate-500">
-                    Nouvelle fin :{' '}
+                    {L(lang, 'Nouvelle fin :', 'New end date:')}{' '}
                     <strong className="font-mono text-slate-800">
                       {formatDateDisplay(
                         new Date(Date.now() + prolongationDays * 24 * 60 * 60 * 1000).toISOString()
@@ -670,12 +674,12 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
             {/* Observations / Justification */}
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-700 block">
-                Observations de la commission de qualification :
+                {L(lang, 'Observations de la commission de qualification :', 'Qualification board observations:')}
               </label>
               <textarea
                 value={observations}
                 onChange={(e) => setObservations(e.target.value)}
-                placeholder="Consigner les observations techniques, points de vigilance ou justifications..."
+                placeholder={L(lang, 'Consigner les observations techniques, points de vigilance ou justifications...', 'Record technical observations, vigilance points, or justifications...')}
                 className="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-blue-500 h-16 resize-none"
               />
             </div>
@@ -683,18 +687,18 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
             {/* Double Visas Officiels (Qualité + Production) */}
             <div className="border-t border-slate-200 pt-4 space-y-3">
               <span className="text-xs font-bold uppercase text-slate-600 block">
-                Double Visa d'Habilitation Industrielle
+                {L(lang, "Double Visa d'Habilitation Industrielle", 'Dual Industrial Certification Sign-off')}
               </span>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Visa Qualité */}
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
                   <div>
-                    <div className="text-xs font-bold text-slate-900">Visa Qualité Usine</div>
+                    <div className="text-xs font-bold text-slate-900">{L(lang, 'Visa Qualité Usine', 'Plant Quality Sign-off')}</div>
                     <div className="text-[11px] text-slate-500">
                       {selectedRecruit.visaQualite
-                        ? `Signé par ${selectedRecruit.visaQualitePar}`
-                        : 'En attente signature Qualité'}
+                        ? `${L(lang, 'Signé par', 'Signed by')} ${selectedRecruit.visaQualitePar}`
+                        : L(lang, 'En attente signature Qualité', 'Awaiting Quality signature')}
                     </div>
                   </div>
                   <button
@@ -710,18 +714,18 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>{selectedRecruit.visaQualite ? 'Signé' : 'Viser'}</span>
+                    <span>{selectedRecruit.visaQualite ? L(lang, 'Signé', 'Signed') : L(lang, 'Viser', 'Sign')}</span>
                   </button>
                 </div>
 
                 {/* Visa RFM */}
                 <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
                   <div>
-                    <div className="text-xs font-bold text-slate-900">Visa Prod. (RFM)</div>
+                    <div className="text-xs font-bold text-slate-900">{L(lang, 'Visa Prod. (RFM)', 'Prod. Sign-off (RFM)')}</div>
                     <div className="text-[11px] text-slate-500">
                       {selectedRecruit.visaProduction
-                        ? `Signé par ${selectedRecruit.visaProductionPar}`
-                        : 'En attente signature RFM'}
+                        ? `${L(lang, 'Signé par', 'Signed by')} ${selectedRecruit.visaProductionPar}`
+                        : L(lang, 'En attente signature RFM', 'Awaiting RFM signature')}
                     </div>
                   </div>
                   <button
@@ -737,7 +741,7 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>{selectedRecruit.visaProduction ? 'Signé' : 'Viser'}</span>
+                    <span>{selectedRecruit.visaProduction ? L(lang, 'Signé', 'Signed') : L(lang, 'Viser', 'Sign')}</span>
                   </button>
                 </div>
               </div>
@@ -752,7 +756,7 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                   className="min-h-[48px] px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Unlock className="w-4 h-4 text-amber-700" />
-                  <span>Accorder Dérogation Formelle</span>
+                  <span>{L(lang, 'Accorder Dérogation Formelle', 'Grant Formal Waiver')}</span>
                 </button>
               )}
 
@@ -765,7 +769,7 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                 >
                   <Award className="w-4 h-4" />
                   <span>
-                    {isFinalizing ? 'Enregistrement...' : `Appliquer la Décision : ${selectedDecision}`}
+                    {isFinalizing ? L(lang, 'Enregistrement...', 'Saving...') : `${L(lang, 'Appliquer la Décision', 'Apply Decision')} : ${selectedDecision}`}
                   </span>
                 </button>
               </div>
@@ -781,7 +785,7 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                 <Unlock className="w-5 h-5 text-amber-600" />
-                Dérogation Formelle Habilitée
+                {L(lang, 'Dérogation Formelle Habilitée', 'Authorized Formal Waiver')}
               </h3>
               <button
                 type="button"
@@ -793,34 +797,38 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
             </div>
 
             <p className="text-xs text-slate-600">
-              Conformément aux règles LEONI, une dérogation lève temporairement le verrou de qualification sous l’entière responsabilité du signataire habilité.
+              {L(
+                lang,
+                'Conformément aux règles LEONI, une dérogation lève temporairement le verrou de qualification sous l’entière responsabilité du signataire habilité.',
+                'Per LEONI rules, a waiver temporarily lifts the qualification lock under the full responsibility of the authorized signatory.'
+              )}
             </p>
 
             <div className="space-y-3 text-xs">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
-                  Motif formel obligatoire :
+                  {L(lang, 'Motif formel obligatoire :', 'Mandatory formal justification:')}
                 </label>
                 <textarea
                   value={derogationMotif}
                   onChange={(e) => setDerogationMotif(e.target.value)}
-                  placeholder="Ex : Réévaluation programmée, besoin critique ligne PSA, accord exceptionnel du RFM..."
+                  placeholder={L(lang, 'Ex : Réévaluation programmée, besoin critique ligne PSA, accord exceptionnel du RFM...', 'E.g.: Scheduled re-evaluation, critical PSA line need, exceptional RFM approval...')}
                   className="w-full text-xs p-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-amber-500 h-20 resize-none"
                 />
               </div>
 
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
-                  Durée maximale de la dérogation (jours) :
+                  {L(lang, 'Durée maximale de la dérogation (jours) :', 'Maximum waiver duration (days):')}
                 </label>
                 <select
                   value={derogationDays}
                   onChange={(e) => setDerogationDays(Number(e.target.value))}
                   className="min-h-[44px] w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-xs"
                 >
-                  <option value={7}>7 jours (Standard Poste Critique)</option>
-                  <option value={14}>14 jours (Standard Poste Initial)</option>
-                  <option value={21}>21 jours (Dérogation exceptionnelle)</option>
+                  <option value={7}>{L(lang, '7 jours (Standard Poste Critique)', '7 days (Critical Workstation Standard)')}</option>
+                  <option value={14}>{L(lang, '14 jours (Standard Poste Initial)', '14 days (Initial Workstation Standard)')}</option>
+                  <option value={21}>{L(lang, '21 jours (Dérogation exceptionnelle)', '21 days (Exceptional Waiver)')}</option>
                 </select>
               </div>
             </div>
@@ -831,14 +839,14 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
                 onClick={() => setShowDerogationModal(false)}
                 className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
               >
-                Annuler
+                {t.cancel}
               </button>
               <button
                 type="button"
                 onClick={handleApplyDerogation}
                 className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
               >
-                Valider la Dérogation & Lever le Verrou
+                {L(lang, 'Valider la Dérogation & Lever le Verrou', 'Validate Waiver & Lift Lock')}
               </button>
             </div>
           </div>

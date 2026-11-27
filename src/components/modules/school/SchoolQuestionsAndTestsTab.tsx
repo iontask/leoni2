@@ -22,7 +22,7 @@ import {
   TestSection,
   UserProfile
 } from '../../../types';
-import { TRANSLATIONS } from '../../../i18n/translations';
+import { TRANSLATIONS, L } from '../../../i18n/translations';
 
 interface SchoolQuestionsAndTestsTabProps {
   questions: Question[];
@@ -87,13 +87,13 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
   const getThemeLabel = (theme: QuestionTheme) => {
     switch (theme) {
       case 'THEORIE_CABLERIE':
-        return 'Théorie Câblerie';
+        return L(lang, 'Théorie Câblerie', 'Wire Harness Theory', 'نظري الكابلات');
       case 'GESTE_QUALITE':
-        return 'Geste Qualité';
+        return L(lang, 'Geste Qualité', 'Quality Technique', 'حركات الجودة');
       case 'SECURITE_5S':
-        return 'Sécurité & 5S';
+        return L(lang, 'Sécurité & 5S', 'Safety & 5S', 'السلامة و5S');
       case 'TEST_LOGIQUE_PRESELECTION':
-        return 'Test Logique (Banque)';
+        return L(lang, 'Test Logique (Banque)', 'Logic Test (Bank)', 'اختبار المنطق');
     }
   };
 
@@ -186,10 +186,15 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
         <div>
           <h2 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
             <HelpCircle className="w-5 h-5 text-blue-700" />
-            {lang === 'ar' ? 'بنك الأسئلة والمصفوفات الاختبارية' : 'Banque de questions & Évaluations standardisées'}
+            {L(lang, 'Banque de questions & Évaluations standardisées', 'Question Bank & Standardized Assessments', 'بنك الأسئلة والمصفوفات الاختبارية')}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Questions classées par thème : QCM, remise en ordre, étiquetage d’image, réponse courte et grille pratique OK/NOK.
+            {L(
+              lang,
+              'Questions classées par thème : QCM, remise en ordre, étiquetage d’image, réponse courte et grille pratique OK/NOK.',
+              'Topic-indexed questions: MCQ, ordering, image labeling, short answer, and practical OK/NOK checklists.',
+              'أسئلة مصنفة حسب الموضوع: اختيار متعدد، ترتيب، وسم صور، إجابة قصيرة وشبكة تطبيقية OK/NOK.'
+            )}
           </p>
         </div>
 
@@ -201,7 +206,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
               className="min-h-[44px] px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-2xs"
             >
               <PlusCircle className="w-4 h-4 text-blue-700" />
-              <span>Ajouter une question</span>
+              <span>{L(lang, 'Ajouter une question', 'Add Question', 'إضافة سؤال')}</span>
             </button>
             <button
               type="button"
@@ -209,7 +214,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
               className="min-h-[44px] px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
             >
               <Sparkles className="w-4 h-4 text-amber-300" />
-              <span>Générateur de test (&lt; 5 min)</span>
+              <span>{t.generateTestTitle}</span>
             </button>
           </div>
         )}
@@ -237,29 +242,29 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
               </h3>
               <div className="text-xs text-slate-600 flex flex-wrap gap-3 pt-1">
                 <span>
-                  Sections : <strong>{tst.sections.length}</strong>
+                  {L(lang, 'Sections :', 'Sections:', 'الأقسام:')} <strong>{tst.sections.length}</strong>
                 </span>
                 <span>
-                  Questions :{' '}
+                  {L(lang, 'Questions :', 'Questions:', 'الأسئلة:')}{' '}
                   <strong>
                     {tst.sections.reduce((acc, s) => acc + s.questionIds.length, 0)}
                   </strong>
                 </span>
                 <span>
-                  Note de passage : <strong className="text-blue-700">{tst.notePassageSur20}/20</strong>
+                  {L(lang, 'Note de passage :', 'Passing score:', 'عتبة النجاح:')} <strong className="text-blue-700">{tst.notePassageSur20}/20</strong>
                 </span>
                 <span>
-                  Ordre aléatoire :{' '}
-                  <strong>{tst.tirageAleatoire ? 'Oui' : 'Non (Fixe formateur)'}</strong>
+                  {L(lang, 'Ordre aléatoire :', 'Random order:', 'ترتيب عشوائي:')}{' '}
+                  <strong>{tst.tirageAleatoire ? L(lang, 'Oui', 'Yes', 'نعم') : L(lang, 'Non (Fixe formateur)', 'No (Fixed by trainer)', 'لا (ثابت)')}</strong>
                 </span>
               </div>
             </div>
 
             <div className="pt-3 border-t border-slate-100 mt-3 flex items-center justify-between text-xs">
-              <span className="text-slate-400 font-mono">Max tentatives : {tst.maxTentatives}</span>
+              <span className="text-slate-400 font-mono">{L(lang, 'Max tentatives :', 'Max attempts:', 'أقصى محاولات:')} {tst.maxTentatives}</span>
               <span className="text-emerald-700 font-bold flex items-center gap-1">
                 <CheckCircle2 className="w-4 h-4" />
-                Opérationnel
+                {L(lang, 'Opérationnel', 'Active', 'جاهز')}
               </span>
             </div>
           </div>
@@ -275,7 +280,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher une question par mot-clé (DIN, sertissage, toufix, 5S)..."
+              placeholder={L(lang, 'Rechercher une question par mot-clé (DIN, sertissage, toufix, 5S)...', 'Search questions by keyword (DIN, crimping, toufix, 5S)...', 'ابحث عن سؤال بكلمة مفتاحية...')}
               className="w-full min-h-[44px] pl-10 pr-3 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white"
             />
           </div>
@@ -286,11 +291,11 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
               onChange={(e) => setSelectedTheme(e.target.value as any)}
               className="min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs text-slate-800 bg-white"
             >
-              <option value="ALL">Tous les thèmes</option>
-              <option value="THEORIE_CABLERIE">Théorie Câblerie</option>
-              <option value="GESTE_QUALITE">Geste Qualité</option>
-              <option value="SECURITE_5S">Sécurité & 5S</option>
-              <option value="TEST_LOGIQUE_PRESELECTION">Test Logique (Banque)</option>
+              <option value="ALL">{L(lang, 'Tous les thèmes', 'All Topics', 'جميع المواضيع')}</option>
+              <option value="THEORIE_CABLERIE">{L(lang, 'Théorie Câblerie', 'Wire Harness Theory', 'نظري الكابلات')}</option>
+              <option value="GESTE_QUALITE">{L(lang, 'Geste Qualité', 'Quality Technique', 'حركات الجودة')}</option>
+              <option value="SECURITE_5S">{L(lang, 'Sécurité & 5S', 'Safety & 5S', 'السلامة و5S')}</option>
+              <option value="TEST_LOGIQUE_PRESELECTION">{L(lang, 'Test Logique (Banque)', 'Logic Test (Bank)', 'اختبار المنطق')}</option>
             </select>
 
             <select
@@ -298,19 +303,19 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
               onChange={(e) => setSelectedType(e.target.value as any)}
               className="min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs text-slate-800 bg-white"
             >
-              <option value="ALL">Tous les types de questions</option>
-              <option value="QCM_UNIQUE">QCM Unique</option>
-              <option value="QCM_MULTIPLE">QCM Multiple</option>
-              <option value="REMISE_EN_ORDRE">Remise en ordre</option>
-              <option value="ETIQUETAGE_IMAGE">Étiquetage Image</option>
-              <option value="REPONSE_COURTE">Réponse courte</option>
-              <option value="GRILLE_PRATIQUE_OK_NOK">Grille pratique OK/NOK</option>
+              <option value="ALL">{L(lang, 'Tous les types de questions', 'All Question Types', 'جميع أنواع الأسئلة')}</option>
+              <option value="QCM_UNIQUE">{L(lang, 'QCM Unique', 'Single Choice MCQ', 'اختيار وحيد')}</option>
+              <option value="QCM_MULTIPLE">{L(lang, 'QCM Multiple', 'Multiple Choice MCQ', 'اختيار متعدد')}</option>
+              <option value="REMISE_EN_ORDRE">{L(lang, 'Remise en ordre', 'Ordering', 'إعادة الترتيب')}</option>
+              <option value="ETIQUETAGE_IMAGE">{L(lang, 'Étiquetage Image', 'Image Labeling', 'وسم الصور')}</option>
+              <option value="REPONSE_COURTE">{L(lang, 'Réponse courte', 'Short Answer', 'إجابة قصيرة')}</option>
+              <option value="GRILLE_PRATIQUE_OK_NOK">{L(lang, 'Grille pratique OK/NOK', 'Practical Checklist OK/NOK', 'شبكة OK/NOK')}</option>
             </select>
           </div>
         </div>
 
         <div className="text-xs text-slate-500 font-mono">
-          {filteredQuestions.length} question(s) répertoriée(s) dans la banque.
+          {filteredQuestions.length} {L(lang, 'question(s) répertoriée(s) dans la banque.', 'question(s) indexed in the bank.', 'سؤال مسجل في البنك.')}
         </div>
       </div>
 
@@ -382,13 +387,13 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
 
             {q.reponseTexteAttendue && (
               <div className="text-xs text-slate-600 font-mono">
-                Réponse attendue : <strong className="text-blue-700">{q.reponseTexteAttendue}</strong>
+                {L(lang, 'Réponse attendue :', 'Expected answer:', 'الإجابة المتوقعة:')} <strong className="text-blue-700">{q.reponseTexteAttendue}</strong>
               </div>
             )}
 
             {q.explicationFr && (
               <div className="text-xs text-slate-500 italic pt-1 border-t border-slate-100">
-                💡 Règle atelier : {q.explicationFr}
+                💡 {L(lang, 'Règle atelier :', 'Shopfloor rule:', 'قاعدة الورشة:')} {q.explicationFr}
               </div>
             )}
           </div>
@@ -403,10 +408,10 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
               <div>
                 <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-amber-500" />
-                  Générateur d’évaluation rapide (&lt; 5 min)
+                  {t.generateTestTitle}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Sélectionnez les questions de la banque et paramétrez le seuil de passage.
+                  {L(lang, 'Sélectionnez les questions de la banque et paramétrez le seuil de passage.', 'Select questions from the bank and configure the passing score.', 'اختر أسئلة من البنك وحدد عتبة النجاح.')}
                 </p>
               </div>
               <button
@@ -421,7 +426,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
             <form onSubmit={handleCreateTestSubmit} className="p-5 overflow-y-auto space-y-4 text-xs">
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                  Titre du test (Français)
+                  {L(lang, 'Titre du test', 'Assessment Title', 'عنوان الاختبار')}
                 </label>
                 <input
                   type="text"
@@ -435,7 +440,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    Note de passage (/20)
+                    {L(lang, 'Note de passage (/20)', 'Passing Score (/20)', 'عتبة النجاح (/20)')}
                   </label>
                   <input
                     type="number"
@@ -445,12 +450,12 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
                     onChange={(e) => setTestPassingGrade(Number(e.target.value))}
                     className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs font-bold font-mono text-blue-700"
                   />
-                  <span className="text-[10px] text-slate-400">Défaut standard: 14/20</span>
+                  <span className="text-[10px] text-slate-400">{L(lang, 'Défaut standard: 14/20', 'Standard default: 14/20', 'الافتراضي: 14/20')}</span>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    Durée globale (minutes)
+                    {L(lang, 'Durée globale (minutes)', 'Total Duration (min)', 'المدة الإجمالية (دقيقة)')}
                   </label>
                   <input
                     type="number"
@@ -464,7 +469,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
 
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    Max tentatives
+                    {L(lang, 'Max tentatives', 'Max Attempts', 'أقصى محاولات')}
                   </label>
                   <input
                     type="number"
@@ -487,7 +492,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
                   className="w-4 h-4 rounded text-blue-600"
                 />
                 <label htmlFor="randomOrderToggle" className="text-xs font-semibold text-slate-700">
-                  Tirage aléatoire des questions (optionnel, désactivé par défaut selon cadrage)
+                  {L(lang, 'Tirage aléatoire des questions (optionnel, désactivé par défaut selon cadrage)', 'Randomize question order (optional, off by default)', 'ترتيب عشوائي للأسئلة (اختياري)')}
                 </label>
               </div>
 
@@ -495,7 +500,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
               <div className="pt-2">
                 <div className="flex items-center justify-between mb-2">
                   <span className="font-bold text-slate-800 text-xs">
-                    Questions incluses ({selectedQuestionIdsForTest.length} sélectionnée(s)) :
+                    {L(lang, 'Questions incluses', 'Included Questions', 'الأسئلة المدرجة')} ({selectedQuestionIdsForTest.length} {L(lang, 'sélectionnée(s)', 'selected', 'محددة')}) :
                   </span>
                   <button
                     type="button"
@@ -509,8 +514,8 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
                     className="text-blue-700 hover:underline font-semibold"
                   >
                     {selectedQuestionIdsForTest.length === questions.length
-                      ? 'Tout désélectionner'
-                      : 'Tout sélectionner'}
+                      ? L(lang, 'Tout désélectionner', 'Deselect All', 'إلغاء الكل')
+                      : L(lang, 'Tout sélectionner', 'Select All', 'تحديد الكل')}
                   </button>
                 </div>
 
@@ -557,7 +562,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
                   disabled={selectedQuestionIdsForTest.length === 0}
                   className="min-h-[44px] px-5 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:bg-slate-200 text-white font-bold cursor-pointer"
                 >
-                  Générer et publier le test
+                  {L(lang, 'Générer et publier le test', 'Generate & Publish Test', 'إنشاء ونشر الاختبار')}
                 </button>
               </div>
             </form>
@@ -571,7 +576,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
           <div className="bg-white rounded-2xl max-w-xl w-full shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]">
             <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <h3 className="font-bold text-sm text-slate-900">
-                Ajouter une question à la banque LEONI
+                {L(lang, 'Ajouter une question à la banque LEONI', 'Add Question to LEONI Bank', 'إضافة سؤال إلى بنك ليوني')}
               </h3>
               <button
                 type="button"
@@ -586,54 +591,54 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    Thème
+                    {L(lang, 'Thème', 'Topic', 'الموضوع')}
                   </label>
                   <select
                     value={newQTheme}
                     onChange={(e) => setNewQTheme(e.target.value as any)}
                     className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs"
                   >
-                    <option value="THEORIE_CABLERIE">Théorie Câblerie</option>
-                    <option value="GESTE_QUALITE">Geste Qualité</option>
-                    <option value="SECURITE_5S">Sécurité & 5S</option>
-                    <option value="TEST_LOGIQUE_PRESELECTION">Test Logique (Présélection)</option>
+                    <option value="THEORIE_CABLERIE">{L(lang, 'Théorie Câblerie', 'Wire Harness Theory', 'نظري الكابلات')}</option>
+                    <option value="GESTE_QUALITE">{L(lang, 'Geste Qualité', 'Quality Technique', 'حركات الجودة')}</option>
+                    <option value="SECURITE_5S">{L(lang, 'Sécurité & 5S', 'Safety & 5S', 'السلامة و5S')}</option>
+                    <option value="TEST_LOGIQUE_PRESELECTION">{L(lang, 'Test Logique (Présélection)', 'Logic Test (Screening)', 'اختبار المنطق')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    Type de question
+                    {L(lang, 'Type de question', 'Question Type', 'نوع السؤال')}
                   </label>
                   <select
                     value={newQType}
                     onChange={(e) => setNewQType(e.target.value as any)}
                     className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs"
                   >
-                    <option value="QCM_UNIQUE">QCM Unique</option>
-                    <option value="QCM_MULTIPLE">QCM Multiple</option>
-                    <option value="REPONSE_COURTE">Réponse courte</option>
-                    <option value="GRILLE_PRATIQUE_OK_NOK">Grille pratique OK/NOK</option>
+                    <option value="QCM_UNIQUE">{L(lang, 'QCM Unique', 'Single Choice MCQ', 'اختيار وحيد')}</option>
+                    <option value="QCM_MULTIPLE">{L(lang, 'QCM Multiple', 'Multiple Choice MCQ', 'اختيار متعدد')}</option>
+                    <option value="REPONSE_COURTE">{L(lang, 'Réponse courte', 'Short Answer', 'إجابة قصيرة')}</option>
+                    <option value="GRILLE_PRATIQUE_OK_NOK">{L(lang, 'Grille pratique OK/NOK', 'Practical OK/NOK', 'شبكة OK/NOK')}</option>
                   </select>
                 </div>
               </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                  Intitulé de la question (Français)
+                  {L(lang, 'Intitulé de la question', 'Question Text', 'نص السؤال')}
                 </label>
                 <textarea
                   required
                   rows={2}
                   value={newQTextFr}
                   onChange={(e) => setNewQTextFr(e.target.value)}
-                  placeholder="Ex: Quelle est la fonction du verrou secondaire TPA ?"
+                  placeholder={L(lang, 'Ex: Quelle est la fonction du verrou secondaire TPA ?', 'E.g. What is the function of the secondary TPA lock?', 'مثال: ما هي وظيفة القفل الثانوي TPA؟')}
                   className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                  Options de réponses (une par ligne)
+                  {L(lang, 'Options de réponses (une par ligne)', 'Answer Options (one per line)', 'خيارات الإجابة (واحد لكل سطر)')}
                 </label>
                 <textarea
                   rows={3}
@@ -646,7 +651,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    Index bonne réponse (0 pour la 1ère)
+                    {L(lang, 'Index bonne réponse (0 pour la 1ère)', 'Correct Answer Index (0 for 1st)', 'رقم الإجابة الصحيحة (0 للأولى)')}
                   </label>
                   <input
                     type="number"
@@ -660,7 +665,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
 
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    Points attribués
+                    {L(lang, 'Points attribués', 'Assigned Points', 'النقاط المخصصة')}
                   </label>
                   <input
                     type="number"
@@ -675,13 +680,13 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
 
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                  Explication règle qualité / Poka-Yoke
+                  {L(lang, 'Explication règle qualité / Poka-Yoke', 'Quality Rule / Poka-Yoke Explanation', 'شرح قاعدة الجودة / بوكا-يوكي')}
                 </label>
                 <input
                   type="text"
                   value={newQExplanation}
                   onChange={(e) => setNewQExplanation(e.target.value)}
-                  placeholder="Justification métier LEONI..."
+                  placeholder={L(lang, 'Justification métier LEONI...', 'LEONI shopfloor justification...', 'التبرير المهني ليوني...')}
                   className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs"
                 />
               </div>
@@ -698,7 +703,7 @@ export const SchoolQuestionsAndTestsTab: React.FC<SchoolQuestionsAndTestsTabProp
                   type="submit"
                   className="min-h-[44px] px-5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold cursor-pointer"
                 >
-                  Enregistrer la question
+                  {L(lang, 'Enregistrer la question', 'Save Question', 'حفظ السؤال')}
                 </button>
               </div>
             </form>

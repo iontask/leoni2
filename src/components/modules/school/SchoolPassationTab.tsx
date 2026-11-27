@@ -23,7 +23,7 @@ import {
   TestAttempt,
   UserProfile
 } from '../../../types';
-import { TRANSLATIONS } from '../../../i18n/translations';
+import { TRANSLATIONS, L } from '../../../i18n/translations';
 
 interface SchoolPassationTabProps {
   tests: SchoolTest[];
@@ -181,7 +181,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <div>
             <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-              Évaluation active
+              {L(lang, 'Évaluation active', 'Active Assessment', 'الاختبار النشط')}
             </label>
             <select
               value={selectedTestId}
@@ -195,7 +195,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
             >
               {tests.map((tst) => (
                 <option key={tst.id} value={tst.id}>
-                  {tst.titreFr} (Seuil: {tst.notePassageSur20}/20)
+                  {lang === 'ar' ? tst.titreAr : tst.titreFr} ({L(lang, 'Seuil:', 'Pass:', 'العتبة:')} {tst.notePassageSur20}/20)
                 </option>
               ))}
             </select>
@@ -203,7 +203,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
 
           <div>
             <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-              Recrue examinée
+              {L(lang, 'Recrue examinée', 'Examined Recruit', 'المستفيد الممتحن')}
             </label>
             <select
               value={selectedRecruitId}
@@ -224,7 +224,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
           {/* Sélecteur des 3 modes de passation */}
           <div className="sm:col-span-2 lg:col-span-1">
             <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-              Mode de passation
+              {L(lang, 'Mode de passation', 'Delivery Mode', 'طريقة الإجراء')}
             </label>
             <div className="flex bg-slate-100 p-1 rounded-xl">
               <button
@@ -240,7 +240,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                 }`}
               >
                 <Tablet className="w-4 h-4" />
-                <span>Tablette</span>
+                <span>{L(lang, 'Tablette', 'Tablet', 'لوحة')}</span>
               </button>
 
               <button
@@ -253,7 +253,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                 }`}
               >
                 <Printer className="w-4 h-4" />
-                <span>Papier PDF</span>
+                <span>{L(lang, 'Papier PDF', 'Paper PDF', 'نسخة ورقية')}</span>
               </button>
 
               <button
@@ -269,7 +269,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                 }`}
               >
                 <Edit3 className="w-4 h-4" />
-                <span>Saisie Formateur</span>
+                <span>{L(lang, 'Saisie Formateur', 'Trainer Entry', 'تنقيط سريع')}</span>
               </button>
             </div>
           </div>
@@ -295,7 +295,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                 </div>
                 <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-slate-700 bg-white px-3 py-1.5 rounded-lg border border-slate-200">
                   <Clock className="w-4 h-4 text-blue-700" />
-                  <span>30:00 restant</span>
+                  <span>30:00 {L(lang, 'restant', 'remaining', 'متبقي')}</span>
                 </div>
               </div>
 
@@ -316,7 +316,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                     {lang === 'ar' ? currentQ.intituleAr : currentQ.intituleFr}
                   </h2>
                   <p className="text-xs text-slate-500 mt-1 font-mono">
-                    Type d’épreuve : {currentQ.type}
+                    {L(lang, 'Type d’épreuve :', 'Question type:', 'نوع السؤال:')} {currentQ.type}
                   </p>
                 </div>
 
@@ -377,7 +377,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                 {currentQ.type === 'REPONSE_COURTE' && (
                   <div className="space-y-2">
                     <label className="block text-xs font-bold uppercase text-slate-500">
-                      Votre réponse écrite :
+                      {L(lang, 'Votre réponse écrite :', 'Your written answer:', 'إجابتك المكتوبة:')}
                     </label>
                     <input
                       type="text"
@@ -385,7 +385,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                       onChange={(e) =>
                         setUserAnswers({ ...userAnswers, [currentQ.id]: e.target.value })
                       }
-                      placeholder="Tapez le sigle ou la réponse exacte..."
+                      placeholder={L(lang, 'Tapez le sigle ou la réponse exacte...', 'Enter exact acronym or answer...', 'أدخل الإجابة الدقيقة...')}
                       className="w-full min-h-[52px] px-4 rounded-xl border border-slate-300 text-sm font-semibold uppercase font-mono"
                     />
                   </div>
@@ -401,7 +401,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                   className="min-h-[48px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <ChevronLeft className="w-4 h-4" />
-                  <span>Précédent</span>
+                  <span>{t.previous}</span>
                 </button>
 
                 {currentQuestionIndex < testQuestions.length - 1 ? (
@@ -410,7 +410,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                     onClick={() => setCurrentQuestionIndex((prev) => prev + 1)}
                     className="min-h-[48px] px-6 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer shadow-xs"
                   >
-                    <span>Suivant</span>
+                    <span>{t.next}</span>
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 ) : (
@@ -443,21 +443,21 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
               <div>
                 <h3 className="text-xl font-bold text-slate-900">
                   {lastSubmissionResult?.estReussi
-                    ? 'Épreuve validée avec succès !'
-                    : 'Note insuffisante au test initial'}
+                    ? L(lang, 'Épreuve validée avec succès !', 'Assessment passed successfully!', 'تم اجتياز الاختبار بنجاح!')
+                    : L(lang, 'Note insuffisante au test initial', 'Score below passing threshold', 'النقطة غير كافية للنجاح')}
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  Recrue : {activeRecruit.nom} {activeRecruit.prenom} (CIN: {activeRecruit.cin})
+                  {L(lang, 'Recrue :', 'Recruit:', 'المستفيد:')} {activeRecruit.nom} {activeRecruit.prenom} (CIN: {activeRecruit.cin})
                 </p>
               </div>
 
               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 max-w-sm mx-auto space-y-2">
-                <div className="text-xs text-slate-500">Note obtenue à l'épreuve :</div>
+                <div className="text-xs text-slate-500">{L(lang, 'Note obtenue à l’épreuve :', 'Score achieved:', 'النقطة المحصل عليها:')}</div>
                 <div className="text-3xl font-black font-mono text-blue-700">
                   {lastSubmissionResult?.noteSur20} / 20
                 </div>
                 <div className="text-xs text-slate-400">
-                  Seuil de passage requis : {activeTest.notePassageSur20}/20
+                  {L(lang, 'Seuil de passage requis :', 'Required passing score:', 'عتبة النجاح المطلوبة:')} {activeTest.notePassageSur20}/20
                 </div>
               </div>
 
@@ -471,7 +471,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                   }}
                   className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50"
                 >
-                  Recommencer le test
+                  {L(lang, 'Recommencer le test', 'Retake Assessment', 'إعادة الاختبار')}
                 </button>
               </div>
             </div>
@@ -491,7 +491,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
               className="min-h-[44px] px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs"
             >
               <Printer className="w-4 h-4" />
-              <span>Imprimer le test & grille de réponses</span>
+              <span>{L(lang, 'Imprimer le test & grille de réponses', 'Print Exam & Answer Sheet', 'طباعة الاختبار وشبكة الإجابات')}</span>
             </button>
           </div>
 
@@ -500,24 +500,24 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
             <div className="border-b-2 border-slate-800 pb-4 flex items-center justify-between">
               <div>
                 <div className="text-2xl font-black tracking-tight text-blue-900">
-                  LEONI MAROC
+                  LEONI MOROCCO
                 </div>
                 <div className="text-xs font-bold text-slate-600 uppercase tracking-wider">
-                  École de Formation Initiale Câblerie Automobile
+                  {L(lang, 'École de Formation Initiale Câblerie Automobile', 'Initial Automotive Wire Harness Training School', 'مدرسة التكوين الأولي لصناعة الكابلات')}
                 </div>
               </div>
               <div className="text-right text-xs font-mono">
-                <div>Document : <strong>LEO-ECL-TST-01</strong></div>
-                <div>Durée : <strong>{activeTest.dureeGlobaleMinutes} min</strong></div>
-                <div>Seuil requis : <strong>{activeTest.notePassageSur20}/20</strong></div>
+                <div>{L(lang, 'Document :', 'Document:', 'الوثيقة:')} <strong>LEO-ECL-TST-01</strong></div>
+                <div>{L(lang, 'Durée :', 'Duration:', 'المدة:')} <strong>{activeTest.dureeGlobaleMinutes} min</strong></div>
+                <div>{L(lang, 'Seuil requis :', 'Passing score:', 'العتبة:')} <strong>{activeTest.notePassageSur20}/20</strong></div>
               </div>
             </div>
 
             {/* Cartouche candidat */}
             <div className="p-3 bg-slate-50 border border-slate-300 rounded-xl grid grid-cols-3 gap-3 text-xs font-mono">
-              <div>Nom & Prénom : <strong>__________________________</strong></div>
-              <div>CIN : <strong>__________________________</strong></div>
-              <div>Date : <strong>____ / ____ / 2026</strong></div>
+              <div>{t.fullName} : <strong>__________________________</strong></div>
+              <div>{t.cin} : <strong>__________________________</strong></div>
+              <div>{L(lang, 'Date :', 'Date:', 'التاريخ:')} <strong>____ / ____ / 2026</strong></div>
             </div>
 
             {/* Questions imprimées */}
@@ -554,7 +554,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
             {/* Grille de réponses détachable (Feuille OMR) */}
             <div className="border-t-2 border-dashed border-slate-400 pt-6 space-y-3">
               <div className="text-center font-bold uppercase text-xs tracking-wider text-slate-800">
-                ✂ GRILLE DE RÉPONSES DÉTACHABLE - À REMETTRE AU FORMATEUR ÉCOLE
+                ✂ {L(lang, 'GRILLE DE RÉPONSES DÉTACHABLE - À REMETTRE AU FORMATEUR ÉCOLE', 'DETACHABLE ANSWER SHEET — HAND IN TO SCHOOL TRAINER', 'شبكة الإجابات القابلة للفصل — تُسلم لمدرب المدرسة')}
               </div>
               <div className="grid grid-cols-5 sm:grid-cols-10 gap-2 font-mono text-xs text-center">
                 {testQuestions.map((_, idx) => (
@@ -580,17 +580,17 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
             <div>
               <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
                 <Edit3 className="w-4 h-4 text-blue-700" />
-                Saisie express formateur pour test papier
+                {L(lang, 'Saisie express formateur pour test papier', 'Trainer Express Grading for Paper Exam', 'الإدخال السريع لنتائج الاختبار الورقي')}
               </h3>
               <p className="text-xs text-slate-500">
-                Pointez les réponses ou entrez directement la note globale (/20).
+                {L(lang, 'Pointez les réponses ou entrez directement la note globale (/20).', 'Mark individual answers or enter the overall score directly (/20).', 'حدد الإجابات أو أدخل النقطة الإجمالية مباشرة (/20).')}
               </p>
             </div>
 
             {/* Entrée directe note globale */}
             <div className="flex items-center gap-2 bg-blue-50 p-2 rounded-xl border border-blue-200">
               <span className="text-xs font-bold text-blue-900 whitespace-nowrap">
-                Note globale directe :
+                {L(lang, 'Note globale directe :', 'Direct overall score:', 'النقطة الإجمالية:')}
               </span>
               <input
                 type="number"
@@ -611,16 +611,16 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
               <thead className="bg-slate-50 border-y border-slate-200 font-mono uppercase text-slate-500">
                 <tr>
                   <th className="p-3">#</th>
-                  <th className="p-3">Question</th>
-                  <th className="p-3">Saisie rapide réponse</th>
-                  <th className="p-3 text-right">Points</th>
+                  <th className="p-3">{L(lang, 'Question', 'Question', 'السؤال')}</th>
+                  <th className="p-3">{L(lang, 'Saisie rapide réponse', 'Quick Answer Entry', 'إدخال الإجابة')}</th>
+                  <th className="p-3 text-right">{L(lang, 'Points', 'Points', 'النقاط')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-mono">
                 {testQuestions.map((q, idx) => (
                   <tr key={q.id} className="hover:bg-slate-50">
                     <td className="p-3 font-bold text-slate-700">Q{idx + 1}</td>
-                    <td className="p-3 font-sans max-w-xs truncate">{q.intituleFr}</td>
+                    <td className="p-3 font-sans max-w-xs truncate">{lang === 'ar' ? q.intituleAr : q.intituleFr}</td>
                     <td className="p-3">
                       {q.optionsFr ? (
                         <div className="flex gap-1.5">
@@ -642,7 +642,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                       ) : (
                         <input
                           type="text"
-                          placeholder="Note pt"
+                          placeholder={L(lang, 'Note pt', 'Score', 'النقطة')}
                           value={quickShortScores[q.id] ?? ''}
                           onChange={(e) =>
                             setQuickShortScores({
@@ -668,7 +668,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
               className="min-h-[48px] px-6 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-xs active:scale-95"
             >
               <Save className="w-4 h-4" />
-              <span>Enregistrer la notation formateur</span>
+              <span>{L(lang, 'Enregistrer la notation formateur', 'Save Trainer Grading', 'حفظ تنقيط المدرب')}</span>
             </button>
           </div>
         </div>
@@ -678,10 +678,10 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
           <span className="text-xs font-bold text-slate-800">
-            Historique des tentatives & résultats certifiés
+            {L(lang, 'Historique des tentatives & résultats certifiés', 'Attempt History & Certified Scores', 'سجل المحاولات والنتائج المعتمدة')}
           </span>
           <span className="text-xs text-slate-500 font-mono">
-            {attempts.length} passage(s) enregistré(s)
+            {attempts.length} {L(lang, 'passage(s) enregistré(s)', 'attempt(s) recorded', 'محاولة مسجلة')}
           </span>
         </div>
 
@@ -695,7 +695,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                     {recruit ? `${recruit.nom} ${recruit.prenom}` : att.recrueId}
                   </div>
                   <div className="text-[11px] text-slate-400 font-mono">
-                    Date : {att.datePassage.slice(0, 10)} • Mode : {att.mode}
+                    {L(lang, 'Date :', 'Date:', 'التاريخ:')} {att.datePassage.slice(0, 10)} • {L(lang, 'Mode :', 'Mode:', 'الطريقة:')} {att.mode}
                   </div>
                 </div>
 
@@ -710,7 +710,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                         : 'bg-rose-100 text-rose-800'
                     }`}
                   >
-                    {att.estReussi ? 'Admis' : 'Échec'}
+                    {att.estReussi ? L(lang, 'Admis', 'Passed', 'ناجح') : L(lang, 'Échec', 'Failed', 'راسب')}
                   </span>
                 </div>
               </div>

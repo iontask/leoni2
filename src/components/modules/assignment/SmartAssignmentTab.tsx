@@ -29,7 +29,7 @@ import {
   UserProfile,
   Workstation
 } from '../../../types';
-import { TRANSLATIONS, formatDateDisplay } from '../../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel } from '../../../i18n/translations';
 import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
 import { repositoryInstance } from '../../../repositories/storageRepository';
 import { PokaYokeEngine } from '../../../engine/pokaYoke';
@@ -193,12 +193,18 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
             <span>{t.tabSmartAssignment}</span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Moteur de matching multi-critères : croise les notes de l’école (théorie, pratique), l’assiduité, les aptitudes requises et les besoins ouverts.
+            {L(
+              lang,
+              'Moteur de matching multi-critères : croise les notes de l’école (théorie, pratique), l’assiduité, les aptitudes requises et les besoins ouverts.',
+              'Multi-criteria matching engine: cross-checks school scores (theory, practical), attendance, required skills, and open production needs.'
+            )}
           </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs font-mono font-bold text-slate-600 bg-slate-100 px-3 py-2 rounded-xl">
-          <span>{candidateRecruits.length} opérateurs candidats</span>
+          <span>
+            {candidateRecruits.length} {L(lang, 'opérateurs candidats', 'candidate operators')}
+          </span>
         </div>
       </div>
 
@@ -241,23 +247,25 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
                               : 'bg-emerald-100 text-emerald-800'
                           }`}
                         >
-                          Poste {recruit.workstationNature}
+                          {recruit.workstationNature === 'CRITIQUE'
+                            ? L(lang, 'Critique', 'Critical', 'حرج')
+                            : L(lang, 'Initial', 'Initial', 'أولي')}
                         </span>
                       )}
                     </div>
 
                     <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2 font-mono">
-                      <span>CIN: {recruit.cin}</span>
+                      <span>{t.cin}: {recruit.cin}</span>
                       <span>•</span>
-                      <span>Assiduité: {recruit.ecoleJoursValides}/5j {isSchoolOk ? '✓' : '⚠️'}</span>
+                      <span>{L(lang, 'Assiduité', 'Attendance')}: {recruit.ecoleJoursValides}/5{L(lang, 'j', 'd')} {isSchoolOk ? '✓' : '⚠️'}</span>
                       <span>•</span>
-                      <span>Théorie: {recruit.ecoleScoreTheorie ?? '-'} / 20</span>
+                      <span>{L(lang, 'Théorie', 'Theory')}: {recruit.ecoleScoreTheorie ?? '-'} / 20</span>
                       <span>•</span>
-                      <span>Pratique: {recruit.ecoleScorePratique ?? '-'} / 20</span>
+                      <span>{L(lang, 'Pratique', 'Practical')}: {recruit.ecoleScorePratique ?? '-'} / 20</span>
                       {recruit.segmentPrevisionnel && (
                         <>
                           <span>•</span>
-                          <span className="text-indigo-600 font-semibold">Cible: {recruit.segmentPrevisionnel}</span>
+                          <span className="text-indigo-600 font-semibold">{L(lang, 'Cible', 'Target')}: {recruit.segmentPrevisionnel}</span>
                         </>
                       )}
                     </div>
@@ -268,16 +276,16 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
                   {rejections.length > 0 && (
                     <span className="text-[11px] font-bold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 flex items-center gap-1">
                       <History className="w-3.5 h-3.5 text-amber-600" />
-                      <span>{rejections.length} refus consigné(s)</span>
+                      <span>{rejections.length} {L(lang, 'refus consigné(s)', 'logged rejection(s)')}</span>
                     </span>
                   )}
 
                   <div className="text-right">
                     <span className="text-xs font-bold text-blue-700 block">
-                      {suggestions.length} postes analysés
+                      {suggestions.length} {L(lang, 'postes analysés', 'workstations analyzed')}
                     </span>
                     <span className="text-[11px] text-slate-400">
-                      {isExpanded ? 'Masquer suggestions' : 'Voir suggestions'}
+                      {isExpanded ? L(lang, 'Masquer suggestions', 'Hide suggestions') : L(lang, 'Voir suggestions', 'View suggestions')}
                     </span>
                   </div>
 
@@ -295,14 +303,14 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
                     <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-2">
                       <div className="flex items-center gap-1.5 text-xs font-bold text-amber-900">
                         <History className="w-4 h-4 text-amber-600" />
-                        <span>Historique des suggestions refusées pour cette recrue</span>
+                        <span>{L(lang, 'Historique des suggestions refusées pour cette recrue', 'History of rejected suggestions for this recruit')}</span>
                       </div>
                       <div className="space-y-1.5">
                         {rejections.map((rej) => (
                           <div key={rej.id} className="text-xs text-amber-800 bg-white/80 p-2 rounded-lg border border-amber-100">
                             <div className="flex items-center justify-between font-mono text-[11px]">
                               <span className="font-bold">{rej.workstationIntitule}</span>
-                              <span>{formatDateDisplay(rej.dateRefus)} par {rej.refuseParNom}</span>
+                              <span>{formatDateDisplay(rej.dateRefus)} {L(lang, 'par', 'by')} {rej.refuseParNom}</span>
                             </div>
                             <div className="text-[11px] mt-0.5 text-slate-700 italic">
                               « {rej.motifRefus} »
@@ -317,10 +325,10 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        Postes compatibles & Justifications algorithmiques
+                        {L(lang, 'Postes compatibles & Justifications algorithmiques', 'Compatible Workstations & Matching Rationale')}
                       </span>
                       <span className="text-[11px] text-slate-400">
-                        La décision humaine est obligatoire et auditée
+                        {L(lang, 'La décision humaine est obligatoire et auditée', 'Human decision is mandatory and audited')}
                       </span>
                     </div>
 
@@ -355,21 +363,21 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
                                         : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                                     }`}
                                   >
-                                    {isCritical ? 'Poste Critique' : 'Poste Initial'}
+                                    {isCritical ? t.workstationCritical : t.workstationInitial}
                                   </span>
                                   {isCurrentPost && (
                                     <span className="text-[10px] font-bold bg-blue-100 text-blue-800 px-2 py-0.5 rounded-full">
-                                      Poste Actuel
+                                      {L(lang, 'Poste Actuel', 'Current Station')}
                                     </span>
                                   )}
                                 </div>
 
                                 <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
-                                  <span>Segment : {ws.segment}</span>
+                                  <span>{L(lang, 'Segment', 'Segment')} : {ws.segment}</span>
                                   <span>•</span>
-                                  <span>Ligne : {ws.ligne}</span>
+                                  <span>{L(lang, 'Ligne', 'Line')} : {ws.ligne}</span>
                                   <span>•</span>
-                                  <span>Formateur : {ws.formateurReferentNom}</span>
+                                  <span>{L(lang, 'Formateur', 'Trainer')} : {ws.formateurReferentNom}</span>
                                 </div>
                               </div>
 
@@ -380,7 +388,7 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
                                     {sugg.scoreCompatibilite}%
                                   </div>
                                   <span className="text-[10px] text-slate-400 font-semibold uppercase">
-                                    Compatibilité
+                                    {L(lang, 'Compatibilité', 'Compatibility')}
                                   </span>
                                 </div>
 
@@ -417,7 +425,7 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
                                 <div className="mt-2 bg-rose-50 border border-rose-200 p-2 rounded-lg text-rose-800 text-[11px] space-y-1">
                                   <span className="font-bold flex items-center gap-1">
                                     <Lock className="w-3.5 h-3.5 text-rose-600" />
-                                    <span>Points bloquants (Verrou Poka-Yoke) :</span>
+                                    <span>{L(lang, 'Points bloquants (Verrou Poka-Yoke) :', 'Blocking points (Poka-Yoke Lock):')}</span>
                                   </span>
                                   <ul className="list-disc pl-4 space-y-0.5">
                                     {(lang === 'ar' ? sugg.pointsBloquantsAr : sugg.pointsBloquantsFr)?.map((pb, pbi) => (
@@ -431,7 +439,7 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
                             {/* Actions d'affectation ou de refus avec motif */}
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                               <div className="text-[11px] text-slate-400 font-mono">
-                                Prérequis : Assiduité {ws.prerequis.assiduiteMinJours}j • Note min {ws.prerequis.noteEcoleMin}/20
+                                {L(lang, 'Prérequis', 'Prerequisites')} : {L(lang, 'Assiduité', 'Attendance')} {ws.prerequis.assiduiteMinJours}{L(lang, 'j', 'd')} • {L(lang, 'Note min', 'Min score')} {ws.prerequis.noteEcoleMin}/20
                               </div>
 
                               <div className="flex items-center gap-2">
@@ -457,12 +465,12 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
                                   {!sugg.prerequisConformes ? (
                                     <>
                                       <Lock className="w-4 h-4 text-rose-600" />
-                                      <span>Verrou Poka-Yoke (Dérogation)</span>
+                                      <span>{L(lang, 'Verrou Poka-Yoke (Dérogation)', 'Poka-Yoke Lock (Waiver)')}</span>
                                     </>
                                   ) : (
                                     <>
                                       <CheckCircle2 className="w-4 h-4" />
-                                      <span>{isCurrentPost ? 'Confirmer le poste' : t.confirmAssignment}</span>
+                                      <span>{isCurrentPost ? L(lang, 'Confirmer le poste', 'Confirm workstation') : t.confirmAssignment}</span>
                                     </>
                                   )}
                                 </button>
@@ -499,12 +507,16 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
             </div>
 
             <div className="bg-amber-50 p-3.5 rounded-xl border border-amber-200 text-xs text-amber-900 space-y-1">
-              <span className="font-bold block">Consignation de la décision formateur :</span>
+              <span className="font-bold block">{L(lang, 'Consignation de la décision formateur :', 'Trainer decision log:')}</span>
               <p>
-                Vous refusez l’affectation de <strong>{rejectionModal.recruit.nom} {rejectionModal.recruit.prenom}</strong> au poste <strong>{rejectionModal.workstation.code} ({rejectionModal.workstation.intituleFr})</strong>.
+                {L(lang, 'Vous refusez l’affectation de', 'You are rejecting the assignment of')} <strong>{rejectionModal.recruit.nom} {rejectionModal.recruit.prenom}</strong> {L(lang, 'au poste', 'to workstation')} <strong>{rejectionModal.workstation.code} ({rejectionModal.workstation.intituleFr})</strong>.
               </p>
               <p className="text-[11px] text-amber-800">
-                Le motif saisi sera audité et conservé dans l’historique permanent de la recrue.
+                {L(
+                  lang,
+                  'Le motif saisi sera audité et conservé dans l’historique permanent de la recrue.',
+                  'The reason entered will be audited and kept in the recruit’s permanent history.'
+                )}
               </p>
             </div>
 
@@ -515,7 +527,11 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
               <textarea
                 value={rejectionModal.motif}
                 onChange={(e) => setRejectionModal((prev) => ({ ...prev, motif: e.target.value }))}
-                placeholder="Ex : Réorientation vers poste initial insertion pour consolidation du geste..."
+                placeholder={L(
+                  lang,
+                  'Ex : Réorientation vers poste initial insertion pour consolidation du geste...',
+                  'E.g.: Redirect to initial insertion station to consolidate gesture precision...'
+                )}
                 rows={3}
                 className="w-full p-3 rounded-xl border border-slate-300 text-xs sm:text-sm focus:border-amber-600 focus:outline-hidden"
                 required
@@ -524,14 +540,24 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
 
             {/* Suggestions rapides de motifs standards LEONI */}
             <div className="space-y-1">
-              <span className="text-[10px] font-bold uppercase text-slate-400 block">Motifs fréquents atelier :</span>
+              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                {L(lang, 'Motifs fréquents atelier :', 'Common shop-floor reasons:')}
+              </span>
               <div className="flex flex-wrap gap-1.5">
-                {[
-                  'Consolidation du geste sur poste initial requise',
-                  'Dextérité fine supérieure orientée vers insertion',
-                  'Préférence pour équilibrage effectif Segment Habitacle',
-                  'Aptitude visuelle testée plus adaptée au contrôle géométrique'
-                ].map((sugMotif, idx) => (
+                {(lang === 'en'
+                  ? [
+                      'Gesture consolidation required on initial workstation',
+                      'High fine dexterity better suited for insertion station',
+                      'Headcount balancing preference for Cabin Segment',
+                      'Visual aptitude better aligned with dimensional control'
+                    ]
+                  : [
+                      'Consolidation du geste sur poste initial requise',
+                      'Dextérité fine supérieure orientée vers insertion',
+                      'Préférence pour équilibrage effectif Segment Habitacle',
+                      'Aptitude visuelle testée plus adaptée au contrôle géométrique'
+                    ]
+                ).map((sugMotif, idx) => (
                   <button
                     key={idx}
                     type="button"
@@ -550,7 +576,7 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
                 onClick={() => setRejectionModal({ isOpen: false, recruit: null, workstation: null, motif: '' })}
                 className="min-h-[48px] px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-xs font-semibold cursor-pointer"
               >
-                Annuler
+                {t.cancel}
               </button>
               <button
                 type="button"
@@ -558,7 +584,7 @@ export const SmartAssignmentTab: React.FC<SmartAssignmentTabProps> = ({
                 disabled={!rejectionModal.motif.trim() || isSubmitting}
                 className="min-h-[48px] px-5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs sm:text-sm cursor-pointer shadow-2xs disabled:opacity-50"
               >
-                {isSubmitting ? 'Consignation...' : 'Confirmer le refus'}
+                {isSubmitting ? L(lang, 'Consignation...', 'Logging...') : L(lang, 'Confirmer le refus', 'Confirm rejection')}
               </button>
             </div>
           </div>

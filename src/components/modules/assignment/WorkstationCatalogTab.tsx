@@ -26,7 +26,7 @@ import {
   Workstation,
   WorkstationNature
 } from '../../../types';
-import { TRANSLATIONS } from '../../../i18n/translations';
+import { TRANSLATIONS, L } from '../../../i18n/translations';
 
 interface WorkstationCatalogTabProps {
   workstations: Workstation[];
@@ -112,7 +112,11 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
               <span>{t.tabCatalogue}</span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Distinction industrielle stricte : Postes Initiaux (débutants) vs Postes Critiques (exigence IATF, assiduité 100%, note ≥ 16/20).
+              {L(
+                lang,
+                'Distinction industrielle stricte : Postes Initiaux (débutants) vs Postes Critiques (exigence IATF, assiduité 100%, note ≥ 16/20).',
+                'Strict industrial classification: Initial Workstations (beginners) vs Critical Workstations (IATF requirement, 100% attendance, score ≥ 16/20).'
+              )}
             </p>
           </div>
 
@@ -134,7 +138,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Rechercher par poste, code, aptitude..."
+              placeholder={L(lang, 'Rechercher par poste, code, aptitude...', 'Search by workstation, code, or skill...')}
               className="w-full min-h-[44px] pl-9 pr-3 rounded-xl border border-slate-300 text-xs sm:text-sm focus:border-blue-600 focus:outline-hidden"
             />
           </div>
@@ -148,7 +152,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
                 filterNature === 'ALL' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Tous ({workstations.length})
+              {L(lang, 'Tous', 'All')} ({workstations.length})
             </button>
             <button
               type="button"
@@ -158,7 +162,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
               }`}
             >
               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Initiaux ({workstations.filter((w) => w.typologie === 'INITIAL').length})</span>
+              <span>{L(lang, 'Initiaux', 'Initial')} ({workstations.filter((w) => w.typologie === 'INITIAL').length})</span>
             </button>
             <button
               type="button"
@@ -168,7 +172,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
               }`}
             >
               <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
-              <span>Critiques ({workstations.filter((w) => w.typologie === 'CRITIQUE').length})</span>
+              <span>{L(lang, 'Critiques', 'Critical')} ({workstations.filter((w) => w.typologie === 'CRITIQUE').length})</span>
             </button>
           </div>
 
@@ -178,10 +182,10 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
             onChange={(e) => setSelectedSegment(e.target.value)}
             className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 text-xs font-medium bg-white text-slate-700 focus:border-blue-600 focus:outline-hidden"
           >
-            <option value="ALL">Tous les segments atelier</option>
+            <option value="ALL">{L(lang, 'Tous les segments atelier', 'All shop-floor segments')}</option>
             {segments.map((seg) => (
               <option key={seg} value={seg}>
-                Segment {seg}
+                {L(lang, 'Segment', 'Segment')} {seg}
               </option>
             ))}
           </select>
@@ -194,11 +198,11 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
           <div className="flex items-center gap-2.5">
             <Target className="w-5 h-5 text-amber-400" />
             <h3 className="font-bold text-sm sm:text-base tracking-tight">
-              {t.productionNeedsTitle} ({productionNeeds.filter((n) => n.statut !== 'POURVU' && n.statut !== 'CLOTURE').length} ouverts)
+              {t.productionNeedsTitle} ({productionNeeds.filter((n) => n.statut !== 'POURVU' && n.statut !== 'CLOTURE').length} {L(lang, 'ouverts', 'open')})
             </h3>
           </div>
           <span className="text-xs text-blue-200">
-            Objectif : pourvoir en priorité les lignes d’assemblage à J5 de l’école
+            {L(lang, 'Objectif : pourvoir en priorité les lignes d’assemblage à J5 de l’école', 'Goal: prioritize staffing assembly lines at School Day 5')}
           </span>
         </div>
 
@@ -224,7 +228,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
                         : 'bg-emerald-500/30 text-emerald-200 border border-emerald-400/30'
                     }`}
                   >
-                    {need.priorite}
+                    {need.priorite === 'CRITIQUE' ? L(lang, 'CRITIQUE', 'CRITICAL') : need.priorite === 'URGENTE' ? L(lang, 'URGENTE', 'URGENT') : L(lang, 'NORMALE', 'NORMAL')}
                   </span>
                 </div>
 
@@ -235,7 +239,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
                 <div className="text-[11px] text-blue-200 flex items-center justify-between">
                   <span>{need.segment} • {need.ligne}</span>
                   <span className="font-mono text-white font-bold">
-                    {need.quantitePourvue}/{need.quantiteDemandee} pourvu(s)
+                    {need.quantitePourvue}/{need.quantiteDemandee} {L(lang, 'pourvu(s)', 'filled')}
                   </span>
                 </div>
 
@@ -310,7 +314,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
                 {activeNeed && (
                   <div className="text-right shrink-0">
                     <span className="text-[10px] font-bold text-amber-700 bg-amber-50 px-2 py-1 rounded-md border border-amber-200 block">
-                      Besoin ouvert ({activeNeed.quantiteDemandee - activeNeed.quantitePourvue})
+                      {L(lang, 'Besoin ouvert', 'Open need')} ({activeNeed.quantiteDemandee - activeNeed.quantitePourvue})
                     </span>
                   </div>
                 )}
@@ -319,11 +323,11 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
               {/* Localisation & Formateur référent */}
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 grid grid-cols-2 gap-2 text-xs">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Segment & Ligne</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">{L(lang, 'Segment & Ligne', 'Segment & Line')}</span>
                   <span className="font-bold text-slate-800">{ws.segment} - {ws.ligne}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block">Formateur production</span>
+                  <span className="text-[10px] uppercase font-bold text-slate-400 block">{L(lang, 'Formateur production', 'Production trainer')}</span>
                   <span className="font-semibold text-slate-700 flex items-center gap-1">
                     <UserCheck className="w-3.5 h-3.5 text-blue-600" />
                     <span className="truncate">{ws.formateurReferentNom}</span>
@@ -334,7 +338,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
               {/* Aptitudes requises */}
               <div className="space-y-1.5">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
-                  Aptitudes requises
+                  {L(lang, 'Aptitudes requises', 'Required skills')}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {(lang === 'ar' ? ws.aptitudesRequisesAr : ws.aptitudesRequisesFr).map((apt, idx) => (
@@ -353,14 +357,14 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
                 <div className="flex items-center gap-3 text-slate-600">
                   <span className="flex items-center gap-1 font-mono">
                     <Clock className="w-3.5 h-3.5 text-slate-400" />
-                    <span>Assiduité: {ws.prerequis.assiduiteMinJours}j (100%)</span>
+                    <span>{L(lang, 'Assiduité', 'Attendance')}: {ws.prerequis.assiduiteMinJours}{L(lang, 'j', 'd')} (100%)</span>
                   </span>
                   <span className="font-mono font-bold text-blue-700">
-                    Note min: {ws.prerequis.noteEcoleMin}/20
+                    {L(lang, 'Note min', 'Min score')}: {ws.prerequis.noteEcoleMin}/20
                   </span>
                   {ws.prerequis.diplomeExige && (
                     <span className="text-amber-800 font-semibold bg-amber-50 px-1.5 py-0.5 rounded text-[10px]">
-                      Diplôme exigé
+                      {L(lang, 'Diplôme exigé', 'Diploma required')}
                     </span>
                   )}
                 </div>
@@ -371,7 +375,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
                     onClick={() => onSelectWorkstationForAssignment(ws)}
                     className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
                   >
-                    <span>Voir candidats</span>
+                    <span>{L(lang, 'Voir candidats', 'View candidates')}</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 )}
@@ -401,7 +405,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
 
             <form onSubmit={handleCreateNeedSubmit} className="space-y-4 text-xs sm:text-sm">
               <div className="space-y-1">
-                <label className="font-bold text-slate-700">Poste ciblé du catalogue</label>
+                <label className="font-bold text-slate-700">{L(lang, 'Poste ciblé du catalogue', 'Target catalog workstation')}</label>
                 <select
                   value={needWsId}
                   onChange={(e) => setNeedWsId(e.target.value)}
@@ -409,7 +413,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
                 >
                   {workstations.map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.code} - {w.intituleFr} ({w.typologie === 'CRITIQUE' ? 'Critique' : 'Initial'}) - {w.segment}
+                      {w.code} - {lang === 'ar' ? w.intituleAr : w.intituleFr} ({w.typologie === 'CRITIQUE' ? L(lang, 'Critique', 'Critical') : L(lang, 'Initial', 'Initial')}) - {w.segment}
                     </option>
                   ))}
                 </select>
@@ -417,7 +421,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">Quantité demandée</label>
+                  <label className="font-bold text-slate-700">{L(lang, 'Quantité demandée', 'Requested headcount')}</label>
                   <input
                     type="number"
                     min="1"
@@ -430,7 +434,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <label className="font-bold text-slate-700">Date cible atelier</label>
+                  <label className="font-bold text-slate-700">{L(lang, 'Date cible atelier', 'Shop-floor target date')}</label>
                   <input
                     type="date"
                     value={needDate}
@@ -442,7 +446,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold text-slate-700">Niveau de priorité production</label>
+                <label className="font-bold text-slate-700">{L(lang, 'Niveau de priorité production', 'Production priority level')}</label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['NORMALE', 'URGENTE', 'CRITIQUE'] as const).map((prio) => (
                     <button
@@ -459,7 +463,7 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
                           : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                       }`}
                     >
-                      {prio}
+                      {prio === 'CRITIQUE' ? L(lang, 'CRITIQUE', 'CRITICAL') : prio === 'URGENTE' ? L(lang, 'URGENTE', 'URGENT') : L(lang, 'NORMALE', 'NORMAL')}
                     </button>
                   ))}
                 </div>
@@ -471,14 +475,14 @@ export const WorkstationCatalogTab: React.FC<WorkstationCatalogTabProps> = ({
                   onClick={() => setIsNewNeedModalOpen(false)}
                   className="min-h-[48px] px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-xs font-semibold cursor-pointer"
                 >
-                  Annuler
+                  {t.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
                   className="min-h-[48px] px-5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs sm:text-sm cursor-pointer shadow-2xs"
                 >
-                  {isSubmitting ? 'Enregistrement...' : 'Créer le besoin'}
+                  {isSubmitting ? L(lang, 'Enregistrement...', 'Saving...') : L(lang, 'Créer le besoin', 'Create need')}
                 </button>
               </div>
             </form>

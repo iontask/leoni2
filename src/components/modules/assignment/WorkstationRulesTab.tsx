@@ -17,7 +17,7 @@ import {
   GraduationCap
 } from 'lucide-react';
 import { Language, SystemParameter, UserProfile, Workstation } from '../../../types';
-import { TRANSLATIONS } from '../../../i18n/translations';
+import { TRANSLATIONS, L } from '../../../i18n/translations';
 
 interface WorkstationRulesTabProps {
   workstations: Workstation[];
@@ -58,7 +58,11 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
           </h2>
         </div>
         <p className="text-xs text-slate-500">
-          Principe Poka-Yoke LEONI : La réussite aux examens généraux de l’école de câblage ne donne pas accès d’office aux postes critiques. Chaque typologie impose des seuils d’assiduité, d’aptitude gestuelle et de note minimale infranchissables sans dérogation habilitée.
+          {L(
+            lang,
+            'Principe Poka-Yoke LEONI : La réussite aux examens généraux de l’école de câblage ne donne pas accès d’office aux postes critiques. Chaque typologie impose des seuils d’assiduité, d’aptitude gestuelle et de note minimale infranchissables sans dérogation habilitée.',
+            'LEONI Poka-Yoke principle: Passing general wiring-school exams does not automatically unlock critical workstations. Each station type enforces strict attendance, gesture aptitude, and minimum score thresholds that cannot be bypassed without an authorized waiver.'
+          )}
         </p>
       </div>
 
@@ -69,13 +73,13 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
             <Clock className="w-4 h-4" />
           </div>
           <span className="text-[10px] uppercase font-bold text-slate-400 block">
-            Assiduité École
+            {L(lang, 'Assiduité École', 'School Attendance')}
           </span>
           <div className="text-xl font-extrabold text-slate-900 font-mono">
-            {assiduiteMin}% ({dureeEcole}/{dureeEcole} jours)
+            {assiduiteMin}% ({dureeEcole}/{dureeEcole} {L(lang, 'jours', 'days')})
           </div>
           <p className="text-[11px] text-slate-500">
-            Zéro absence non justifiée pendant le cycle initial de formation.
+            {L(lang, 'Zéro absence non justifiée pendant le cycle initial de formation.', 'Zero unexcused absences during the initial training cycle.')}
           </p>
         </div>
 
@@ -84,13 +88,13 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
             <GraduationCap className="w-4 h-4" />
           </div>
           <span className="text-[10px] uppercase font-bold text-slate-400 block">
-            Note Minimale Requise
+            {L(lang, 'Note Minimale Requise', 'Minimum Required Score')}
           </span>
           <div className="text-xl font-extrabold text-emerald-700 font-mono">
             {noteCritiqueMin} / 20
           </div>
           <p className="text-[11px] text-slate-500">
-            Examen théorique et pratique de l’école de câblage LEONI.
+            {L(lang, 'Examen théorique et pratique de l’école de câblage LEONI.', 'LEONI wiring school theoretical and practical exam.')}
           </p>
         </div>
 
@@ -99,13 +103,13 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
             <FileCheck className="w-4 h-4" />
           </div>
           <span className="text-[10px] uppercase font-bold text-slate-400 block">
-            Test Pratique de Geste
+            {L(lang, 'Test Pratique de Geste', 'Practical Gesture Test')}
           </span>
           <div className="text-xl font-extrabold text-indigo-700 font-mono">
-            100% Validé
+            {L(lang, '100% Validé', '100% Validated')}
           </div>
           <p className="text-[11px] text-slate-500">
-            Tous les critères éliminatoires (clic, TPA, pull-test) au vert.
+            {L(lang, 'Tous les critères éliminatoires (clic, TPA, pull-test) au vert.', 'All eliminatory criteria (click, TPA, pull-test) passed.')}
           </p>
         </div>
 
@@ -114,13 +118,13 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
             <Lock className="w-4 h-4" />
           </div>
           <span className="text-[10px] uppercase font-bold text-slate-400 block">
-            Dérogation Exceptionnelle
+            {L(lang, 'Dérogation Exceptionnelle', 'Exceptional Waiver')}
           </span>
           <div className="text-xl font-extrabold text-rose-700 font-mono">
-            Auditée & Signée
+            {L(lang, 'Auditée & Signée', 'Audited & Signed')}
           </div>
           <p className="text-[11px] text-slate-500">
-            Réservée aux RFM, Référent Learning, Qualité ou Administrateur.
+            {L(lang, 'Réservée aux RFM, Référent Learning, Qualité ou Administrateur.', 'Restricted to Production Manager, Learning Lead, Quality, or Admin.')}
           </p>
         </div>
       </div>
@@ -129,10 +133,10 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
           <h3 className="font-bold text-sm text-slate-900">
-            Matrice d’accessibilité par typologie de poste
+            {L(lang, 'Matrice d’accessibilité par typologie de poste', 'Eligibility Matrix by Workstation Typology')}
           </h3>
           <span className="text-xs text-slate-500">
-            Standard de qualification atelier LEONI Maroc
+            {L(lang, 'Standard de qualification atelier LEONI Maroc', 'LEONI Morocco shop-floor qualification standard')}
           </span>
         </div>
 
@@ -140,13 +144,13 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-100/70 text-slate-600 font-bold uppercase text-[10px] tracking-wider border-b border-slate-200">
               <tr>
-                <th className="p-3.5">Poste & Code</th>
-                <th className="p-3.5">Typologie</th>
-                <th className="p-3.5">Profil éligible</th>
-                <th className="p-3.5">Seuil École</th>
-                <th className="p-3.5">Diplôme Technique</th>
-                <th className="p-3.5">Test Geste Qualité</th>
-                <th className="p-3.5">Verrou Poka-Yoke</th>
+                <th className="p-3.5">{L(lang, 'Poste & Code', 'Workstation & Code')}</th>
+                <th className="p-3.5">{L(lang, 'Typologie', 'Typology')}</th>
+                <th className="p-3.5">{L(lang, 'Profil éligible', 'Eligible Profile')}</th>
+                <th className="p-3.5">{L(lang, 'Seuil École', 'School Threshold')}</th>
+                <th className="p-3.5">{L(lang, 'Diplôme Technique', 'Technical Diploma')}</th>
+                <th className="p-3.5">{L(lang, 'Test Geste Qualité', 'Quality Gesture Test')}</th>
+                <th className="p-3.5">{L(lang, 'Verrou Poka-Yoke', 'Poka-Yoke Lock')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700 font-medium">
@@ -157,7 +161,7 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
                   <tr key={ws.id} className="hover:bg-slate-50 transition-colors">
                     <td className="p-3.5 font-bold text-slate-900">
                       <div className="font-mono text-xs text-blue-700">{ws.code}</div>
-                      <div>{ws.intituleFr}</div>
+                      <div>{lang === 'ar' ? ws.intituleAr : ws.intituleFr}</div>
                       <div className="text-[11px] text-slate-400 font-normal">{ws.segment} - {ws.ligne}</div>
                     </td>
 
@@ -169,18 +173,18 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
                             : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
                         }`}
                       >
-                        {isCritique ? 'Poste Critique' : 'Poste Initial'}
+                        {isCritique ? t.workstationCritical : t.workstationInitial}
                       </span>
                     </td>
 
                     <td className="p-3.5">
                       {isCritique ? (
                         <span className="font-semibold text-rose-900">
-                          Opérateur expérimenté ou profil technique validé
+                          {L(lang, 'Opérateur expérimenté ou profil technique validé', 'Experienced operator or validated technical profile')}
                         </span>
                       ) : (
                         <span className="font-semibold text-emerald-900">
-                          Débutant autorisé dès J5 école
+                          {L(lang, 'Débutant autorisé dès J5 école', 'Beginner authorized from School Day 5')}
                         </span>
                       )}
                     </td>
@@ -194,20 +198,20 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
                     <td className="p-3.5">
                       {ws.prerequis.diplomeExige ? (
                         <span className="text-amber-800 font-bold bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
-                          Exigé
+                          {L(lang, 'Exigé', 'Required')}
                         </span>
                       ) : (
-                        <span className="text-slate-400">Non obligatoire</span>
+                        <span className="text-slate-400">{L(lang, 'Non obligatoire', 'Optional')}</span>
                       )}
                     </td>
 
                     <td className="p-3.5">
                       {ws.prerequis.testGesteReussiExige ? (
                         <span className="text-indigo-800 font-bold bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">
-                          Requis 100%
+                          {L(lang, 'Requis 100%', '100% Required')}
                         </span>
                       ) : (
-                        <span className="text-slate-400">Recommandé</span>
+                        <span className="text-slate-400">{L(lang, 'Recommandé', 'Recommended')}</span>
                       )}
                     </td>
 
@@ -215,12 +219,12 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
                       {isCritique ? (
                         <div className="flex items-center gap-1 text-rose-700 font-bold">
                           <Lock className="w-3.5 h-3.5" />
-                          <span>Bloquant sans prérequis</span>
+                          <span>{L(lang, 'Bloquant sans prérequis', 'Blocking without prerequisites')}</span>
                         </div>
                       ) : (
                         <div className="flex items-center gap-1 text-emerald-700 font-semibold">
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Accessible</span>
+                          <span>{L(lang, 'Accessible', 'Accessible')}</span>
                         </div>
                       )}
                     </td>
@@ -237,33 +241,49 @@ export const WorkstationRulesTab: React.FC<WorkstationRulesTabProps> = ({
         <div className="flex items-center gap-2">
           <Layers className="w-5 h-5 text-amber-400" />
           <h3 className="font-bold text-sm sm:text-base">
-            Protocole de dérogation exceptionnelle pour poste critique
+            {L(lang, 'Protocole de dérogation exceptionnelle pour poste critique', 'Exceptional Waiver Protocol for Critical Workstations')}
           </h3>
         </div>
 
         <p className="text-xs text-slate-300 leading-relaxed">
-          Lorsqu'une recrue ne satisfait pas l'ensemble des critères d'un poste critique mais présente des aptitudes spécifiques identifiées par l'encadrement :
+          {L(
+            lang,
+            "Lorsqu'une recrue ne satisfait pas l'ensemble des critères d'un poste critique mais présente des aptitudes spécifiques identifiées par l'encadrement :",
+            'When a recruit does not meet all criteria for a critical workstation but demonstrates specific aptitudes identified by management:'
+          )}
         </p>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1 text-xs">
           <div className="bg-white/10 p-3 rounded-xl border border-white/10 space-y-1">
-            <span className="font-bold text-amber-300 block">1. Déclenchement du Verrou</span>
+            <span className="font-bold text-amber-300 block">{L(lang, '1. Déclenchement du Verrou', '1. Lock Activation')}</span>
             <span className="text-slate-300">
-              Le système bloque automatiquement l'affectation et affiche la raison exacte du blocage (note insuffisante, assiduité incomplète).
+              {L(
+                lang,
+                "Le système bloque automatiquement l'affectation et affiche la raison exacte du blocage (note insuffisante, assiduité incomplète).",
+                'The system automatically blocks the assignment and displays the exact blocking reason (insufficient score, incomplete attendance).'
+              )}
             </span>
           </div>
 
           <div className="bg-white/10 p-3 rounded-xl border border-white/10 space-y-1">
-            <span className="font-bold text-amber-300 block">2. Habilitation Exécutive</span>
+            <span className="font-bold text-amber-300 block">{L(lang, '2. Habilitation Exécutive', '2. Executive Authorization')}</span>
             <span className="text-slate-300">
-              Seuls le RFM (Responsable Fabrication), le Référent Learning, le Responsable Qualité ou l'Administrateur peuvent lever le verrou.
+              {L(
+                lang,
+                "Seuls le RFM (Responsable Fabrication), le Référent Learning, le Responsable Qualité ou l'Administrateur peuvent lever le verrou.",
+                'Only the Production Manager (RFM), Learning Lead, Quality Manager, or Administrator can lift the lock.'
+              )}
             </span>
           </div>
 
           <div className="bg-white/10 p-3 rounded-xl border border-white/10 space-y-1">
-            <span className="font-bold text-amber-300 block">3. Audit Immuable</span>
+            <span className="font-bold text-amber-300 block">{L(lang, '3. Audit Immuable', '3. Immutable Audit')}</span>
             <span className="text-slate-300">
-              Un motif circonstancié est obligatoire et enregistré de façon permanente dans le journal d'audit IATF 16949 et sur la fiche recrue.
+              {L(
+                lang,
+                "Un motif circonstancié est obligatoire et enregistré de façon permanente dans le journal d'audit IATF 16949 et sur la fiche recrue.",
+                'A detailed justification is mandatory and permanently logged in the IATF 16949 audit trail and on the recruit record.'
+              )}
             </span>
           </div>
         </div>

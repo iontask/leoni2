@@ -7,7 +7,7 @@
 import React, { useState } from 'react';
 import { ShieldAlert, AlertOctagon, CheckCircle2, X } from 'lucide-react';
 import { PokaYokeRuleResult, UserProfile, Language } from '../../types';
-import { TRANSLATIONS, getRoleLabel } from '../../i18n/translations';
+import { TRANSLATIONS, getRoleLabel, L } from '../../i18n/translations';
 import { PokaYokeEngine } from '../../engine/pokaYoke';
 
 interface PokaYokeModalProps {
@@ -42,9 +42,12 @@ export const PokaYokeModal: React.FC<PokaYokeModalProps> = ({
     e.preventDefault();
     if (!motif || motif.trim().length < 8) {
       setErrorMsg(
-        lang === 'ar'
-          ? 'سبب الاستثناء إلزامي ويجب أن يوضح المبرر الصناعي بدقة (8 أحرف على الأقل).'
-          : 'Le motif de dérogation est obligatoire et doit être circonstancié (au moins 8 caractères).'
+        L(
+          lang,
+          'Le motif de dérogation est obligatoire et doit être circonstancié (au moins 8 caractères).',
+          'A detailed waiver justification is mandatory (at least 8 characters).',
+          'سبب الاستثناء إلزامي ويجب أن يوضح المبرر الصناعي بدقة (8 أحرف على الأقل).'
+        )
       );
       return;
     }
@@ -57,7 +60,11 @@ export const PokaYokeModal: React.FC<PokaYokeModalProps> = ({
         setMotif('');
         onClose();
       } catch (err: unknown) {
-        setErrorMsg(err instanceof Error ? err.message : 'Erreur lors de la dérogation.');
+        setErrorMsg(
+          err instanceof Error
+            ? err.message
+            : L(lang, 'Erreur lors de la dérogation.', 'Error while processing waiver.', 'خطأ أثناء تسجيل الاستثناء.')
+        );
       } finally {
         setLoading(false);
       }
@@ -96,7 +103,11 @@ export const PokaYokeModal: React.FC<PokaYokeModalProps> = ({
           <div className="p-4 rounded-lg bg-rose-100/60 border border-rose-200 text-sm font-medium text-rose-950 flex gap-3 items-start">
             <AlertOctagon className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              {lang === 'ar' ? result.messageBlocageAr : result.messageBlocage}
+              {lang === 'ar'
+                ? result.messageBlocageAr
+                : lang === 'en'
+                ? result.messageBlocageEn || result.messageBlocage
+                : result.messageBlocage}
             </p>
           </div>
 
@@ -158,7 +169,7 @@ export const PokaYokeModal: React.FC<PokaYokeModalProps> = ({
                   className="min-h-[48px] px-6 py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white font-semibold flex items-center gap-2 shadow-xs focus:outline-hidden disabled:opacity-50"
                 >
                   <CheckCircle2 className="w-5 h-5" />
-                  <span>{loading ? 'Enregistrement...' : t.pokaYokeSignAndProceed}</span>
+                  <span>{loading ? L(lang, 'Enregistrement...', 'Saving...', 'جاري الحفظ...') : t.pokaYokeSignAndProceed}</span>
                 </button>
               </div>
             </form>
@@ -167,7 +178,12 @@ export const PokaYokeModal: React.FC<PokaYokeModalProps> = ({
           {/* Rôle non habilité */}
           {result.derogationPossible && !canDerogate && (
             <div className="p-4 bg-slate-100 rounded-lg text-xs text-slate-600 text-center">
-              Votre rôle actuel ({getRoleLabel(currentUser.role, lang)}) ne dispose pas des droits nécessaires pour déroger à cette règle.
+              {L(
+                lang,
+                `Votre rôle actuel (${getRoleLabel(currentUser.role, lang)}) ne dispose pas des droits nécessaires pour déroger à cette règle.`,
+                `Your current role (${getRoleLabel(currentUser.role, lang)}) does not have permission to grant a waiver for this rule.`,
+                `دورك الحالي (${getRoleLabel(currentUser.role, lang)}) لا يملك الصلاحيات اللازمة لمنح استثناء لهذه القاعدة.`
+              )}
             </div>
           )}
 

@@ -228,7 +228,242 @@ export const TRANSLATIONS = {
     retrogradeWarning: 'Règle Poka-Yoke : Si les critères R1 à R7 ne sont pas validés, retour immédiat au Niveau L',
     authorizedDerogation: 'Dérogation formelle habilitée',
     prolongationTitle: 'Prolongation de formation',
-    newTargetDate: 'Nouvelle date de fin'
+    newTargetDate: 'Nouvelle date de fin',
+    pilotSiteBadge: 'Site Pilote Maroc',
+    activeRoleLabel: 'Rôle actif',
+    resetDemoTitle: 'Réinitialiser les données d’exemple LEONI',
+    resetDemoConfirm: 'Réinitialiser toutes les données de démo au standard usine LEONI ?',
+    pilotTag: '(Pilote)'
+  },
+
+  en: {
+    // App & Header
+    appTitle: 'LEONI QualiTrack',
+    appSubtitle: 'Industrial Onboarding & Qualification Platform',
+    site: 'Plant Site',
+    userRole: 'Profile / Role',
+    connectedAs: 'Signed in as',
+    logout: 'Sign Out',
+    switchRole: 'Switch Profile',
+    language: 'Language',
+    searchPlaceholder: 'Search by National ID (CIN), name, employee ID, or group...',
+    allSites: 'All LEONI Sites',
+    filterBySite: 'Filter by Site',
+
+    // Modules navigation
+    navDossiers: 'Recruit Records',
+    navEcole: 'Training School (5d)',
+    navAffectation: 'Assignment & Tests',
+    navSuiviPoste: 'Workstation Follow-up (28d)',
+    navQualification: 'Qualification Validation',
+    navIndicateurs: 'KPI Dashboard',
+    navParametrage: 'Central Settings',
+    navAudit: 'Audit Trail',
+
+    // Statuts de qualification
+    status_EN_ECOLE: 'In Training School',
+    status_EN_APPRENTISSAGE_POSTE: 'On-the-Job Training',
+    status_QUALIFIE_AUTONOME: 'Qualified Autonomous (Production)',
+    status_NON_QUALIFIE_PROLONGATION: 'Not Qualified (Extended)',
+
+    // Typologies de poste
+    typology_PLANCHE_ASSEMBLAGE: 'Assembly Board',
+    typology_TOUFIX_CLIPSAGE: 'Toufix & Clipping',
+    typology_TEST_ELECTRIQUE_TNC: 'Electrical Test (TNC)',
+    typology_ENCLIQUETAGE_CONNECTEUR: 'Connector Latching',
+    typology_BANDAGE_RUBANAGE: 'Taping & Wrapping',
+    typology_SERTISSAGE_MANUEL: 'Manual Crimping & Inspection',
+
+    // Rôles
+    role_ADMINISTRATION: 'HR Administration',
+    role_FORMATEUR_ECOLE: 'School Trainer',
+    role_FORMATEUR_TERRAIN: 'Shopfloor Trainer',
+    role_AQL: 'Line Quality Auditor (AQL)',
+    role_SHIFT_LEADER: 'Shift Leader',
+    role_RESPONSABLE_PRODUCTION: 'Production Manager (RFM)',
+    role_QUALITE: 'Quality Manager',
+    role_REFERENT_LEARNING: 'Training & Learning Lead',
+    role_DRH_DIRECTION: 'HR Director & Management',
+    role_ADMIN: 'System Administrator',
+
+    // Vocabulaire atelier
+    cin: 'National ID (CIN)',
+    matricule: 'Employee ID',
+    fullName: 'Full Name',
+    birthDate: 'Date of Birth',
+    phone: 'Phone',
+    entryDate: 'Start Date',
+    group: 'School Group',
+    station: 'Workstation',
+    segment: 'Segment',
+    line: 'Line',
+    board: 'Board',
+    trainer: 'Trainer',
+    schoolDays: 'School Days',
+    postDays: 'Workstation Days',
+    carreMagique: 'Magic Square',
+    complianceAQL: 'AQL Compliance',
+    theoryScore: 'Theory Test',
+    practiceScore: 'Practical Test',
+    qualifVisa: 'Qualification Sign-off',
+    visaQuality: 'Quality Sign-off',
+    visaProd: 'Production Sign-off (RFM)',
+
+    // Actions & Boutons (cibles tactiles)
+    actions: 'Actions',
+    viewDetails: 'View Record',
+    edit: 'Edit',
+    validate: 'Validate',
+    refuse: 'Reject',
+    save: 'Save',
+    cancel: 'Cancel',
+    confirm: 'Confirm',
+    close: 'Close',
+    filter: 'Filter',
+    reset: 'Reset',
+    massImport: 'Bulk Import (CSV/Excel)',
+    newRecruit: 'New Recruit',
+    requestDerogation: 'Formal Waiver',
+    exportData: 'Export',
+    printPaperTest: 'Print Paper Version',
+
+    // Poka-Yoke & Sécurité
+    pokaYokeAlertTitle: 'Quality Interlock Rule (Poka-Yoke)',
+    pokaYokeLocked: 'Action blocked by quality rule',
+    pokaYokeDerogationTitle: 'Formal Waiver Request',
+    pokaYokeReasonPlaceholder: 'Mandatory industrial justification for waiver (audited)...',
+    pokaYokeAuthorizedRoles: 'Authorized roles for this waiver',
+    pokaYokeSignAndProceed: 'Sign Waiver & Override',
+    pokaYokeWarning: 'Every waiver is logged by name in the official LEONI audit trail.',
+
+    // Messages & Statuts
+    noDataFound: 'No recruits found matching these criteria.',
+    itemsCount: 'recruits displayed',
+    page: 'Page',
+    of: 'of',
+    previous: 'Previous',
+    next: 'Next',
+    rowsPerPage: 'Rows per page',
+    auditBadge: 'Audit & Traceability Active',
+    demoNote: 'Fictional demo dataset generated for LEONI Morocco pilot plant.',
+    multiSiteAlert: 'Warning: Prior history detected at another LEONI plant for this CIN.',
+
+    // Paramétrage
+    paramVersion: 'Version',
+    paramLastModified: 'Last Modified',
+    paramAuthor: 'Signed By',
+    paramReason: 'Change Justification',
+    paramSaveNewVersion: 'Save New Parameter Version',
+
+    // École de formation (Étape 3)
+    tabAttendance: 'Daily Attendance',
+    tabSupports: 'Materials & Library',
+    tabQuestions: 'Question Bank & Tests',
+    tabPassation: 'Exam & Grading',
+    tabDecision: 'Graduation & Contacts',
+    allPresentButton: 'Mark All Present (1 Click)',
+    allPresentSuccess: 'All recruits have been marked PRESENT successfully.',
+    markPresent: 'Present',
+    markLate: 'Late',
+    markAbsent: 'Absent',
+    markDropout: 'Dropout',
+    lateMinutes: 'Minutes Late',
+    absenceReason: 'Absence Reason',
+    attendanceRate: 'Attendance Rate',
+    consultTrainingDoc: 'View Material',
+    markAsConsulted: 'Mark as Reviewed',
+    alreadyConsulted: 'Reviewed',
+    generateTestTitle: 'Quick Test Generator (< 5 min)',
+    modeTablet: 'Tablet Exam',
+    modePaper: 'Printable Paper Version',
+    modeQuickGrading: 'Trainer Quick Entry',
+    answerGrid: 'Answer Grid',
+    submitExam: 'Submit Exam',
+    decisionAdmis: 'PASSED (Cleared for Production)',
+    decisionRevoir: 'RETAKE (Review Required)',
+    decisionNonAdmis: 'FAILED (Not Cleared)',
+    autoTransferNotice: 'Setting status to PASSED automatically transfers the record to Module 3 (Workstation Assignment).',
+    groupContacts: 'Group Contact Directory',
+    whatsappMessageTemplate: 'SMS / WhatsApp Call-in Template',
+    copyPhoneList: 'Copy Phone Numbers',
+
+    // Étape 4 : Affectation aux Postes selon Typologie & Tests
+    tabCatalogue: 'Workstations & Needs',
+    tabSmartAssignment: 'Smart Assignment (D5+)',
+    tabAIPracticalTest: 'AI-Assisted Practical Test',
+    tabWorkstationRules: 'Rules & Critical Stations',
+    workstationInitial: 'Entry Station (Beginner Friendly)',
+    workstationCritical: 'Critical Station (High Quality Risk)',
+    workstationPrerequisites: 'Station Access Prerequisites',
+    productionNeedsTitle: 'Open Production Needs',
+    addProductionNeed: 'New Production Need',
+    whyThisSuggestion: 'Why this suggestion?',
+    rejectSuggestion: 'Reject Suggestion',
+    rejectionReasonPrompt: 'Mandatory rejection reason',
+    confirmAssignment: 'Confirm Workstation Assignment',
+    aiAssistantBadge: 'AI Suggestion — Trainer Approval Required',
+    aiAssistantNotice: 'The AI assistant analyzes operator technique and provides objective observations. No AI output is recorded as a final decision without explicit trainer approval.',
+    uploadGestureMedia: 'Gesture Photo or Media',
+    analyzeWithAI: 'Analyze with AI Assistant',
+    observationFormateur: 'Trainer Observation / Override',
+    savePracticalEvaluation: 'Save Practical Evaluation',
+    criticalPostLockWarning: 'Critical Station Poka-Yoke Lock: Specific prerequisites (100% attendance, score ≥ 16/20, diploma, and gesture test) are mandatory.',
+
+    // Étape 4 Métier : 28 Jours de Suivi au Poste et Carré Magique
+    tabCarreMagiqueSheet: '28-Day Sheet & Magic Square',
+    tabTodayTrainer: 'Today’s Tasks (Trainer)',
+    tabExcelBenchmark: 'Excel Scoring Benchmark (Auto Check)',
+    reasonForFollowup: 'Follow-up Reason',
+    teamShift: 'Shift / Team',
+    workstationFamily: 'Station Family',
+    startDate: 'Follow-up Start Date',
+    qualityTarget: 'Quality Target (Q)',
+    productivityTarget: 'Productivity Target (P)',
+    targetMet: 'Met',
+    targetNotMet: 'Not Met',
+    defectsCount: 'Defect Count',
+    defectTypes: 'Defect Types',
+    defectTypesList: 'Shopfloor Defect Types',
+    consecutiveStreak: 'Consecutive Q&P Streak',
+    streakBanner: 'Active Consecutive Streak',
+    levelUAcquired: 'Level U Achieved (28 Consecutive Days)',
+    pokaYokeDefectAlert: 'Poka-Yoke Alert: Over 4 Defects/Day Threshold Exceeded',
+    pokaYokeDefectExplanation: 'The operator must repeat training after exceeding the daily defect limit.',
+    phase1Title: 'PHASE 1: Level I — Mastery within first 4 days (Total 0.24)',
+    phase2Title: 'PHASE 2: Level L — Mastery within first 10 days (Total 0.50)',
+    phase3Title: 'PHASE 3: Level U — Autonomy up to Day 28 (Total 0.26)',
+    requalifTitle: '90-DAY REQUALIFICATION — Closed Square (Total 1.00)',
+    blockingCriterionBadge: 'BLOCKING',
+    officialDecision: 'Final Decision Panel',
+    scoreSummary: 'Official Score Summary',
+    printOfficialCanvas: 'Print Official LEONI Template',
+    signWithPin: 'Sign with Personal PIN',
+    personalPinCode: 'Personal PIN Code',
+
+    // Étape 5 - Validation de la Qualification
+    qualifTabDecisions: 'Qualification Decision & Sheet',
+    qualifTabAuditVault: 'Audit Evidence Vault (< 2 min)',
+    qualifTabRequalif90J: '90-Day Requalification (Closed Square)',
+    qualifTabRights: 'Validation Rights & Matrix',
+    passportQualification: 'Qualification Passport',
+    decisionAutonome: 'Qualified Autonomous',
+    decisionSuiviRenforce: 'Approved with Reinforced Monitoring',
+    decisionFormationCiblee: 'Targeted Additional Training',
+    decisionNonValideProlongation: 'Not Approved — Training Extension',
+    operatorAuditDossier: 'Operator Audit Dossier',
+    searchAuditorPlaceholder: 'Search by CIN, Employee ID, Name, Line, or Station...',
+    auditProofCompleteness: 'Evidence Completeness Index',
+    auditSearchSpeed: 'Retrieval Time: < 10 seconds',
+    requalifCountdown: 'Countdown to Reassessment',
+    retrogradeWarning: 'Poka-Yoke Rule: If criteria R1–R7 are not validated, immediate downgrade to Level L',
+    authorizedDerogation: 'Authorized Formal Waiver',
+    prolongationTitle: 'Training Extension',
+    newTargetDate: 'New Target End Date',
+    pilotSiteBadge: 'Morocco Pilot Plant',
+    activeRoleLabel: 'Active Role',
+    resetDemoTitle: 'Reset LEONI sample demo data',
+    resetDemoConfirm: 'Reset all demo data to LEONI plant defaults?',
+    pilotTag: '(Pilot)'
   },
 
   ar: {
@@ -237,7 +472,7 @@ export const TRANSLATIONS = {
     appSubtitle: 'المنصة الصناعية للتأهيل والإدماج - لوني المغرب',
     site: 'الموقع الصناعي',
     userRole: 'الملف / الدور',
-    connectedAs: 'متصل بصوت',
+    connectedAs: 'متصل بصفة',
     logout: 'تسجيل الخروج',
     switchRole: 'تغيير الملف',
     language: 'اللغة',
@@ -453,25 +688,102 @@ export const TRANSLATIONS = {
     retrogradeWarning: 'قاعدة بوكا-يوكي : إذا لم يتم استيفاء معايير R1-R7، يتم الرجوع الفوري إلى المستوى L',
     authorizedDerogation: 'ترخيص استثنائي رسمي',
     prolongationTitle: 'تمديد فترة التكوين',
-    newTargetDate: 'تاريخ الانتهاء الجديد'
+    newTargetDate: 'تاريخ الانتهاء الجديد',
+    pilotSiteBadge: 'الموقع النموذجي المغرب',
+    activeRoleLabel: 'الدور النشط',
+    resetDemoTitle: 'إعادة ضبط بيانات العرض النموذجية ليوني',
+    resetDemoConfirm: 'إعادة ضبط جميع بيانات العرض إلى المعيار الرسمي لمصنع ليوني؟',
+    pilotTag: '(نموذجي)'
   }
 };
 
+/**
+ * Helper concis de sélection de chaîne trilingue (FR / EN / AR)
+ */
+export function L(lang: import('../types').Language, fr: string, en: string, ar?: string): string {
+  if (lang === 'en') return en;
+  if (lang === 'ar') return ar ?? fr;
+  return fr;
+}
 
-export function getStatusLabel(status: RecruitStatus, lang: 'fr' | 'ar' = 'fr'): string {
+export function getStatusLabel(status: RecruitStatus, lang: import('../types').Language = 'fr'): string {
   const key = `status_${status}` as keyof typeof TRANSLATIONS['fr'];
-  return TRANSLATIONS[lang][key] || status;
+  return TRANSLATIONS[lang]?.[key] || status;
 }
 
-export function getRoleLabel(role: UserRole, lang: 'fr' | 'ar' = 'fr'): string {
+export function getRoleLabel(role: UserRole, lang: import('../types').Language = 'fr'): string {
   const key = `role_${role}` as keyof typeof TRANSLATIONS['fr'];
-  return TRANSLATIONS[lang][key] || role;
+  return TRANSLATIONS[lang]?.[key] || role;
 }
 
-export function getTypologyLabel(typology?: StationTypology, lang: 'fr' | 'ar' = 'fr'): string {
-  if (!typology) return lang === 'ar' ? 'غير محدد' : 'Non assigné';
+export function getTypologyLabel(typology?: StationTypology, lang: import('../types').Language = 'fr'): string {
+  if (!typology) return L(lang, 'Non assigné', 'Unassigned', 'غير محدد');
   const key = `typology_${typology}` as keyof typeof TRANSLATIONS['fr'];
-  return TRANSLATIONS[lang][key] || typology;
+  return TRANSLATIONS[lang]?.[key] || typology;
+}
+
+/**
+ * Traduction métier des libellés de données de référence en mode Anglais
+ */
+const DOC_LABEL_EN: Record<string, string> = {
+  DOC_CNI: 'National ID Card (CNI — Front/Back)',
+  DOC_CASIER: 'Criminal Record Certificate / Anthropometric Sheet',
+  DOC_DIPLOME: 'Diploma or Schooling Certificate',
+  DOC_ADRESSE: 'Proof of Residence',
+  DOC_TRANSPORT: 'LEONI Shuttle Transport Form',
+  DOC_REGLEMENT: 'Signed Internal Rules & 5S Safety Charter',
+  DOC_PHOTO: 'ID Photos (x2)',
+  DOC_MEDICAL: 'Occupational Medical Fitness Certificate'
+};
+
+const PARAM_DESC_EN: Record<string, string> = {
+  DUREE_ECOLE_JOURS: 'Mandatory initial training duration at the wire harness school.',
+  DUREE_POSTE_JOURS: 'Mandatory duration of on-the-job workstation follow-up and coaching.',
+  SEUIL_REUSSITE_ECOLE: 'Minimum passing score required at the end of school evaluation (/20).',
+  SEUIL_CARRE_MAGIQUE_POINTS: 'Minimum compliant points required on the 16-point Magic Square checklist.',
+  NOTE_MIN_POSTE_CRITIQUE: 'Minimum school test score required for critical workstation access (/20).',
+  SEUIL_DEFAUTS_JOUR_PROLONGATION: 'Maximum daily defects threshold triggering mandatory training extension (Poka-Yoke).',
+  CONTROLE_AGE_LEGAL_MINIMUM: 'Minimum legal working age enforced at factory onboarding (years).',
+  EXTRACTION_AUTO_CNI_ACTIVE: 'Enable real OCR.space + Gemini AI automatic extraction for Moroccan CNI.',
+  DELAI_REQUALIFICATION_JOURS: 'Standard interval before 90-day Closed Square requalification assessment.'
+};
+
+const PARAM_UNIT_EN: Record<string, string> = {
+  jours: 'days',
+  points: 'pts',
+  ans: 'years',
+  'défauts/jour': 'defects/day'
+};
+
+export function getDocRequirementLabel(
+  req: { code: string; libelleFr: string; libelleAr?: string },
+  lang: import('../types').Language
+): string {
+  if (lang === 'ar') return req.libelleAr || req.libelleFr;
+  if (lang === 'en') return DOC_LABEL_EN[req.code] || req.libelleFr;
+  return req.libelleFr;
+}
+
+export function getParamDescription(
+  param: { cle: string; description: string },
+  lang: import('../types').Language
+): string {
+  if (lang === 'en') return PARAM_DESC_EN[param.cle] || param.description;
+  return param.description;
+}
+
+export function getParamUnit(unite: string | undefined, lang: import('../types').Language): string {
+  if (!unite) return '';
+  if (lang === 'en') return PARAM_UNIT_EN[unite.toLowerCase()] || unite;
+  return unite;
+}
+
+export function getSiteDisplayName(siteName: string, lang: import('../types').Language): string {
+  if (lang !== 'en') return siteName;
+  return siteName
+    .replace('Câblage Moteur & Habitacle', 'Engine & Cockpit Harnesses')
+    .replace('Faisceaux Haute Tension & Batterie', 'High-Voltage & Battery Harnesses')
+    .replace('Systèmes & Connectique Spéciale', 'Special Connector Systems');
 }
 
 /**

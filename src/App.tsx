@@ -38,11 +38,19 @@ import { TabletRecruitForm } from './components/common/TabletRecruitForm';
 import { MatchingReviewModal } from './components/common/MatchingReviewModal';
 import { SAPLiaisonModal } from './components/common/SAPLiaisonModal';
 import { PokaYokeEngine } from './engine/pokaYoke';
-import { TRANSLATIONS } from './i18n/translations';
+import { TRANSLATIONS, getSiteDisplayName } from './i18n/translations';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 export default function App() {
-  const [lang, setLang] = useState<Language>('fr');
+  const [lang, setLang] = useState<Language>(() => {
+    try {
+      const saved = localStorage.getItem('leoni_lang');
+      if (saved === 'fr' || saved === 'en' || saved === 'ar') return saved;
+    } catch {
+      // ignore
+    }
+    return 'fr';
+  });
   const [activeModule, setActiveModule] = useState<AppModule>('DOSSIERS');
 
   // Sites & Utilisateurs
@@ -106,10 +114,15 @@ export default function App() {
     loadInitialData();
   }, []);
 
-  // Synchronisation de la direction RTL/LTR
+  // Synchronisation de la direction RTL/LTR et persistance de la langue
   useEffect(() => {
     document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = lang;
+    try {
+      localStorage.setItem('leoni_lang', lang);
+    } catch {
+      // ignore
+    }
   }, [lang]);
 
   // Rechargement des recrues lorsque la pagination, la recherche, le site ou le statut change
@@ -264,12 +277,12 @@ export default function App() {
     await refreshAll();
   };
 
-  const handleToggleLang = () => {
-    setLang((prev) => (prev === 'fr' ? 'ar' : 'fr'));
+  const handleSelectLang = (newLang: Language) => {
+    setLang(newLang);
   };
 
   const handleResetDemo = () => {
-    if (window.confirm('Réinitialiser toutes les données de démo au standard usine LEONI ?')) {
+    if (window.confirm(TRANSLATIONS[lang].resetDemoConfirm)) {
       repositoryInstance.resetToDemoData();
       refreshAll();
     }
@@ -497,7 +510,7 @@ export default function App() {
           allUsers={users}
           onSelectUser={(u) => setCurrentUser(u)}
           lang={lang}
-          onToggleLang={handleToggleLang}
+          onSelectLang={handleSelectLang}
           onResetDemo={handleResetDemo}
         />
       )}
@@ -512,12 +525,12 @@ export default function App() {
             lang={lang}
             recruits={allRecruits}
             auditLogs={auditLogs}
-            currentSiteName={currentSite?.nom}
+            currentSiteName={currentSite ? getSiteDisplayName(currentSite.nom, lang) : undefined}
           />
         )}
 
         <main className="flex-1 p-3 sm:p-5 lg:p-6 overflow-x-hidden">
-          <ErrorBoundary moduleName={`Module ${activeModule}`}>
+          <ErrorBoundary moduleName={`Module ${activeModule}`} lang={lang}>
             {currentUser && activeModule === 'DOSSIERS' && (
             <RecruitsModule
               paginatedRecruits={paginatedRecruits}
@@ -624,7 +637,7 @@ export default function App() {
               recruits={allRecruits}
               parameters={parameters}
               currentUser={currentUser}
-              siteName={currentSite?.nom || 'LEONI Bouskoura'}
+              siteName={currentSite ? getSiteDisplayName(currentSite.nom, lang) : 'LEONI Bouskoura'}
               lang={lang}
               onSelectRecruit={(r) => {
                 setSelectedRecruit(r);

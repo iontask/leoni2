@@ -20,7 +20,7 @@ import {
   DepartureRecord,
   DrilldownTarget
 } from '../../../types/metrics';
-import { TRANSLATIONS, formatDateDisplay } from '../../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay } from '../../../i18n/translations';
 
 interface DirectionViewTabProps {
   data: ConsolidatedDashboardData;
@@ -62,10 +62,18 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
       <div>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Tableau de Bord Stratégique Direction & DRH — 5 Indicateurs Clés
+            {L(
+              lang,
+              'Tableau de Bord Stratégique Direction & DRH — 5 Indicateurs Clés',
+              'Executive & HR Strategic Dashboard — 5 Key Indicators'
+            )}
           </span>
           <span className="text-[11px] text-blue-600 font-semibold">
-            Cliquez sur un chiffre pour ouvrir la liste nominative
+            {L(
+              lang,
+              'Cliquez sur un chiffre pour ouvrir la liste nominative',
+              'Click any figure to open the named operator list'
+            )}
           </span>
         </div>
 
@@ -74,8 +82,16 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           <div
             onClick={() =>
               onOpenDrilldown({
-                titre: 'Personnes en formation à l’instant (Total École + Poste + Prolongation)',
-                description: 'Effectif total en cours d’apprentissage sur le site',
+                titre: L(
+                  lang,
+                  'Personnes en formation à l’instant (Total École + Poste + Prolongation)',
+                  'Operators Currently in Training (School + Station + Extension)'
+                ),
+                description: L(
+                  lang,
+                  'Effectif total en cours d’apprentissage sur le site',
+                  'Total active trainees on site'
+                ),
                 recrues: data.enFormationALInstant.recruesList,
                 valeurAffichee: data.enFormationALInstant.total
               })
@@ -84,7 +100,7 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           >
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-xs font-bold uppercase tracking-wider group-hover:text-blue-600">
-                En Formation (Instant)
+                {L(lang, 'En Formation (Instant)', 'In Training (Live)')}
               </span>
               <Users className="w-4 h-4 text-blue-600" />
             </div>
@@ -92,8 +108,13 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
               {data.enFormationALInstant.total}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>{data.enFormationALInstant.enEcole} école • {data.enFormationALInstant.enPoste} poste</span>
-              <span className="text-blue-600 font-semibold group-hover:underline">Liste →</span>
+              <span>
+                {data.enFormationALInstant.enEcole} {L(lang, 'école', 'school')} •{' '}
+                {data.enFormationALInstant.enPoste} {L(lang, 'poste', 'station')}
+              </span>
+              <span className="text-blue-600 font-semibold group-hover:underline">
+                {L(lang, 'Liste →', 'List →')}
+              </span>
             </p>
           </div>
 
@@ -101,8 +122,16 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           <div
             onClick={() =>
               onOpenDrilldown({
-                titre: 'Opérateurs admis à l’école de câblage (Validation à 5 jours)',
-                description: 'Note théorique et pratique validée pour le passage au poste',
+                titre: L(
+                  lang,
+                  'Opérateurs admis à l’école de câblage (Validation à 5 jours)',
+                  'Operators Graduated from Wiring School (5-Day Validation)'
+                ),
+                description: L(
+                  lang,
+                  'Note théorique et pratique validée pour le passage au poste',
+                  'Theory and practical scores validated for workstation transition'
+                ),
                 recrues: data.recruesValidees5J,
                 valeurAffichee: data.validations5JoursTotal
               })
@@ -111,7 +140,7 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           >
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-xs font-bold uppercase tracking-wider group-hover:text-sky-600">
-                Validations 5 Jours
+                {L(lang, 'Validations 5 Jours', '5-Day Approvals')}
               </span>
               <BookOpen className="w-4 h-4 text-sky-600" />
             </div>
@@ -119,8 +148,12 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
               {data.validations5JoursTotal}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>Note moy: {data.moyenneNoteTheorieSur20}/20</span>
-              <span className="text-sky-700 font-semibold group-hover:underline">Détail →</span>
+              <span>
+                {L(lang, 'Note moy:', 'Avg score:')} {data.moyenneNoteTheorieSur20}/20
+              </span>
+              <span className="text-sky-700 font-semibold group-hover:underline">
+                {L(lang, 'Détail →', 'Details →')}
+              </span>
             </p>
           </div>
 
@@ -128,8 +161,16 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           <div
             onClick={() =>
               onOpenDrilldown({
-                titre: 'Opérateurs qualifiés autonomes (Validation à 28 jours)',
-                description: 'Double visa Qualité et RFM apposé (Niveau U)',
+                titre: L(
+                  lang,
+                  'Opérateurs qualifiés autonomes (Validation à 28 jours)',
+                  'Qualified Autonomous Operators (28-Day Validation)'
+                ),
+                description: L(
+                  lang,
+                  'Double visa Qualité et RFM apposé (Niveau U)',
+                  'Dual Quality and Production sign-off completed (Level U)'
+                ),
                 recrues: data.recruesValidees28J,
                 valeurAffichee: data.validations28JoursTotal
               })
@@ -138,7 +179,7 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           >
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-xs font-bold uppercase tracking-wider group-hover:text-emerald-600">
-                Validations 28 Jours
+                {L(lang, 'Validations 28 Jours', '28-Day Approvals')}
               </span>
               <Award className="w-4 h-4 text-emerald-600" />
             </div>
@@ -146,8 +187,10 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
               {data.validations28JoursTotal}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>Opérateurs autonomes</span>
-              <span className="text-emerald-700 font-semibold group-hover:underline">Liste →</span>
+              <span>{L(lang, 'Opérateurs autonomes', 'Autonomous operators')}</span>
+              <span className="text-emerald-700 font-semibold group-hover:underline">
+                {L(lang, 'Liste →', 'List →')}
+              </span>
             </p>
           </div>
 
@@ -155,8 +198,16 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           <div
             onClick={() =>
               onOpenDrilldown({
-                titre: 'Désistements et départs pendant le parcours d’intégration',
-                description: 'Départs réels constatés par étape et par motif',
+                titre: L(
+                  lang,
+                  'Désistements et départs pendant le parcours d’intégration',
+                  'Withdrawals and Departures During Onboarding'
+                ),
+                description: L(
+                  lang,
+                  'Départs réels constatés par étape et par motif',
+                  'Actual departures recorded by stage and reason'
+                ),
                 recrues: [],
                 valeurAffichee: data.departsTotal
               })
@@ -165,7 +216,7 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           >
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-xs font-bold uppercase tracking-wider group-hover:text-rose-600">
-                Départs / Désistements
+                {L(lang, 'Départs / Désistements', 'Departures / Dropouts')}
               </span>
               <UserX className="w-4 h-4 text-rose-600" />
             </div>
@@ -173,8 +224,12 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
               {data.departsTotal}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>Taux réel : {tauxDepartReel}%</span>
-              <span className="text-rose-700 font-semibold group-hover:underline">Motifs →</span>
+              <span>
+                {L(lang, 'Taux réel :', 'Actual rate:')} {tauxDepartReel}%
+              </span>
+              <span className="text-rose-700 font-semibold group-hover:underline">
+                {L(lang, 'Motifs →', 'Reasons →')}
+              </span>
             </p>
           </div>
 
@@ -182,8 +237,16 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           <div
             onClick={() =>
               onOpenDrilldown({
-                titre: 'Enquête de satisfaction des opérateurs en intégration',
-                description: 'Retours recueillis en fin d’école et en fin de suivi 28 jours',
+                titre: L(
+                  lang,
+                  'Enquête de satisfaction des opérateurs en intégration',
+                  'Onboarding Operator Satisfaction Survey'
+                ),
+                description: L(
+                  lang,
+                  'Retours recueillis en fin d’école et en fin de suivi 28 jours',
+                  'Feedback collected at end of school and end of 28-day follow-up'
+                ),
                 recrues: recruits.slice(0, 5),
                 valeurAffichee: `${data.satisfactionGlobaleSur5}/5`
               })
@@ -192,7 +255,7 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           >
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-xs font-bold uppercase tracking-wider group-hover:text-blue-600">
-                Satisfaction Globale
+                {L(lang, 'Satisfaction Globale', 'Overall Satisfaction')}
               </span>
               <Smile className="w-4 h-4 text-blue-600" />
             </div>
@@ -201,7 +264,9 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
               <span>NPS : +{data.recommandationNPSMoyen * 10}</span>
-              <span className="text-blue-600 font-semibold group-hover:underline">Enquêtes →</span>
+              <span className="text-blue-600 font-semibold group-hover:underline">
+                {L(lang, 'Enquêtes →', 'Surveys →')}
+              </span>
             </p>
           </div>
         </div>
@@ -216,10 +281,14 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-sm text-slate-800 flex items-center gap-2">
                 <Layers className="w-4 h-4 text-blue-700" />
-                Entonnoir d’Intégration & Rétention Usine
+                {L(
+                  lang,
+                  'Entonnoir d’Intégration & Rétention Usine',
+                  'Plant Onboarding & Retention Funnel'
+                )}
               </h3>
               <span className="text-xs text-slate-500 font-mono">
-                Périmètre : {siteName}
+                {L(lang, 'Périmètre', 'Scope')}: {siteName}
               </span>
             </div>
 
@@ -227,8 +296,10 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
               {/* Étape 1 : Inscrits */}
               <div className="space-y-1">
                 <div className="flex justify-between text-xs font-bold text-slate-700">
-                  <span>1. Inscrits & Entrées en Formation</span>
-                  <span className="font-mono">{totalInscrits} recrues (100%)</span>
+                  <span>{L(lang, '1. Inscrits & Entrées en Formation', '1. Enrolled & Training Entries')}</span>
+                  <span className="font-mono">
+                    {totalInscrits} {L(lang, 'recrues', 'recruits')} (100%)
+                  </span>
                 </div>
                 <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden">
                   <div className="bg-blue-600 h-3 rounded-full" style={{ width: '100%' }} />
@@ -238,9 +309,9 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
               {/* Étape 2 : Validés École (5j) */}
               <div className="space-y-1">
                 <div className="flex justify-between text-xs font-bold text-slate-700">
-                  <span>2. Validations École (5 Jours)</span>
+                  <span>{L(lang, '2. Validations École (5 Jours)', '2. School Approvals (5 Days)')}</span>
                   <span className="font-mono text-sky-800">
-                    {data.validations5JoursTotal} admis (
+                    {data.validations5JoursTotal} {L(lang, 'admis', 'passed')} (
                     {totalInscrits > 0 ? Math.round((data.validations5JoursTotal / totalInscrits) * 100) : 0}%)
                   </span>
                 </div>
@@ -261,9 +332,9 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
               {/* Étape 3 : Affectés au poste */}
               <div className="space-y-1">
                 <div className="flex justify-between text-xs font-bold text-slate-700">
-                  <span>3. Affectations en Ligne Réalisées</span>
+                  <span>{L(lang, '3. Affectations en Ligne Réalisées', '3. Line Assignments Completed')}</span>
                   <span className="font-mono text-indigo-800">
-                    {data.affectationsTotal} affectés (
+                    {data.affectationsTotal} {L(lang, 'affectés', 'assigned')} (
                     {totalInscrits > 0 ? Math.round((data.affectationsTotal / totalInscrits) * 100) : 0}%)
                   </span>
                 </div>
@@ -284,9 +355,15 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
               {/* Étape 4 : Qualifiés Autonomes (28j) */}
               <div className="space-y-1">
                 <div className="flex justify-between text-xs font-bold text-slate-700">
-                  <span>4. Qualifiés Autonomes (28 Jours - Niveau U)</span>
+                  <span>
+                    {L(
+                      lang,
+                      '4. Qualifiés Autonomes (28 Jours - Niveau U)',
+                      '4. Qualified Autonomous (28 Days - Level U)'
+                    )}
+                  </span>
                   <span className="font-mono text-emerald-800">
-                    {data.validations28JoursTotal} autonomes (
+                    {data.validations28JoursTotal} {L(lang, 'autonomes', 'autonomous')} (
                     {totalInscrits > 0 ? Math.round((data.validations28JoursTotal / totalInscrits) * 100) : 0}%)
                   </span>
                 </div>
@@ -310,7 +387,11 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
             <h3 className="font-bold text-sm text-slate-800 flex items-center gap-2">
               <Calendar className="w-4 h-4 text-blue-700" />
-              Validations par Jour et par Groupe (5J vs 28J)
+              {L(
+                lang,
+                'Validations par Jour et par Groupe (5J vs 28J)',
+                'Approvals by Day and Group (5D vs 28D)'
+              )}
             </h3>
 
             <div className="divide-y divide-slate-100 overflow-x-auto">
@@ -329,10 +410,10 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
 
                   <div className="flex items-center gap-4">
                     <span className="text-sky-800 font-mono">
-                      <strong>{item.validations5J}</strong> adm. 5J
+                      <strong>{item.validations5J}</strong> {L(lang, 'adm. 5J', '5D pass')}
                     </span>
                     <span className="text-emerald-800 font-mono">
-                      <strong>{item.validations28J}</strong> qualif. 28J
+                      <strong>{item.validations28J}</strong> {L(lang, 'qualif. 28J', '28D qual.')}
                     </span>
                   </div>
                 </div>
@@ -348,14 +429,14 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-sm text-slate-800 flex items-center gap-2">
                 <UserX className="w-4 h-4 text-rose-600" />
-                Désistements et Départs ({data.departsTotal})
+                {L(lang, `Désistements et Départs (${data.departsTotal})`, `Withdrawals & Departures (${data.departsTotal})`)}
               </h3>
               <select
                 value={selectedGroupFilter}
                 onChange={(e) => setSelectedGroupFilter(e.target.value)}
                 className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 font-semibold"
               >
-                <option value="TOUS">Tous les groupes</option>
+                <option value="TOUS">{L(lang, 'Tous les groupes', 'All groups')}</option>
                 <option value="GRP-2026-A">GRP-2026-A</option>
                 <option value="GRP-2026-B">GRP-2026-B</option>
               </select>
@@ -377,11 +458,12 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
                   </div>
 
                   <div className="text-[11px] text-slate-600">
-                    Étape : <strong className="text-slate-800">{dep.etapeDepart}</strong> ({dep.joursPassesDansEtape} jours effectués)
+                    {L(lang, 'Étape', 'Stage')}: <strong className="text-slate-800">{dep.etapeDepart}</strong> (
+                    {dep.joursPassesDansEtape} {L(lang, 'jours effectués', 'days completed')})
                   </div>
 
                   <div className="text-[11px] text-rose-800 font-semibold">
-                    Motif : {dep.motifDepart}
+                    {L(lang, 'Motif', 'Reason')}: {dep.motifDepart}
                   </div>
 
                   {dep.commentaire && (
@@ -398,13 +480,23 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
           <div className="p-4 bg-amber-50 border border-amber-200 rounded-2xl text-xs text-amber-950 space-y-2">
             <div className="font-bold flex items-center gap-1.5 text-amber-900">
               <Info className="w-4 h-4 text-amber-700" />
-              Note Méthodologique Officielle LEONI
+              {L(lang, 'Note Méthodologique Officielle LEONI', 'Official LEONI Methodology Note')}
             </div>
             <p className="text-amber-800 leading-relaxed text-[11px]">
-              Les chiffres informels de turnover (8 à 9 %) et de difficultés de saisie (10 à 12 %) évoqués en réunion préliminaire ne constituent <strong>en aucun cas</strong> une référence contractuelle.
+              {L(
+                lang,
+                'Les chiffres informels de turnover (8 à 9 %) et de difficultés de saisie (10 à 12 %) évoqués en réunion préliminaire ne constituent en aucun cas une référence contractuelle.',
+                'Informal turnover figures (8–9%) and data-entry difficulty estimates (10–12%) mentioned in preliminary meetings are in no way a contractual benchmark.'
+              )}
             </p>
             <div className="bg-white/80 p-2.5 rounded-lg border border-amber-200 font-mono text-[10px] text-slate-800">
-              Taux calculé réel = (4 départs / 44 recrues) × 100 = <strong>{tauxDepartReel}%</strong> sur la période active d'intégration.
+              {L(
+                lang,
+                `Taux calculé réel = (${data.departsTotal} départs / ${totalInscrits} recrues) × 100 = `,
+                `Actual computed rate = (${data.departsTotal} departures / ${totalInscrits} recruits) × 100 = `
+              )}
+              <strong>{tauxDepartReel}%</strong>{' '}
+              {L(lang, "sur la période active d'intégration.", 'over the active onboarding period.')}
             </div>
           </div>
         </div>

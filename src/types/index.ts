@@ -448,6 +448,7 @@ export interface AuditLog {
 export interface PokaYokeRuleResult {
   autorise: boolean;
   messageBlocage?: string;
+  messageBlocageEn?: string;
   messageBlocageAr?: string;
   derogationPossible: boolean;
   rolesHabilitesDerogation: UserRole[];
@@ -501,7 +502,7 @@ export interface ISAPStagingArea {
   lastSyncTimestamp?: string;
 }
 
-export type Language = 'fr' | 'ar';
+export type Language = 'fr' | 'en' | 'ar';
 
 export * from './carreMagique';
 export * from './qualification';

@@ -18,7 +18,7 @@ import {
   SchoolGroup,
   UserProfile
 } from '../../../types';
-import { TRANSLATIONS } from '../../../i18n/translations';
+import { TRANSLATIONS, L } from '../../../i18n/translations';
 import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
 
 interface SchoolAttendanceTabProps {
@@ -84,7 +84,14 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
         pointeParMatricule: currentUser.matricule
       };
       await onRecordAttendance([newRec]);
-      setFeedbackMsg(`${recruit.prenom} pointé(e) PRÉSENT(E) (J${selectedDay})`);
+      setFeedbackMsg(
+        L(
+          lang,
+          `${recruit.prenom} pointé(e) PRÉSENT(E) (J${selectedDay})`,
+          `${recruit.prenom} marked PRESENT (D${selectedDay})`,
+          `تم تسجيل ${recruit.prenom} حاضراً (اليوم ${selectedDay})`
+        )
+      );
       setTimeout(() => setFeedbackMsg(null), 2500);
     } else {
       // Second geste : ouvrir modal de modification (retard, absence, abandon)
@@ -108,7 +115,14 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
       };
       await onRecordAttendance([record]);
       setActiveModalRecruit(null);
-      setFeedbackMsg(`Pointage enregistré pour ${activeModalRecruit.prenom} (${modalStatus})`);
+      setFeedbackMsg(
+        L(
+          lang,
+          `Pointage enregistré pour ${activeModalRecruit.prenom} (${modalStatus})`,
+          `Attendance saved for ${activeModalRecruit.prenom} (${modalStatus})`,
+          `تم حفظ الحضور لـ ${activeModalRecruit.prenom} (${modalStatus})`
+        )
+      );
       setTimeout(() => setFeedbackMsg(null), 2500);
     } finally {
       setIsSubmitting(false);
@@ -120,7 +134,14 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
     setIsSubmitting(true);
     try {
       await onMarkAllPresent(currentGroup.id, selectedDay);
-      setFeedbackMsg(`Succès : ${recruits.length} recrues pointées PRÉSENTES en 1 clic pour Jour ${selectedDay} !`);
+      setFeedbackMsg(
+        L(
+          lang,
+          `Succès : ${recruits.length} recrues pointées PRÉSENTES en 1 clic pour Jour ${selectedDay} !`,
+          `Success: ${recruits.length} recruits marked PRESENT in 1 click for Day ${selectedDay}!`,
+          `نجاح: تم تسجيل ${recruits.length} مستفيداً حاضرين بنقرة واحدة لليوم ${selectedDay}!`
+        )
+      );
       setTimeout(() => setFeedbackMsg(null), 3000);
     } finally {
       setIsSubmitting(false);
@@ -134,7 +155,7 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
         {/* Sélecteur de jour d'école */}
         <div className="flex items-center gap-2 overflow-x-auto pb-1 md:pb-0">
           <span className="text-xs font-extrabold uppercase tracking-wider text-slate-500 whitespace-nowrap">
-            {lang === 'ar' ? 'اليوم التكويني :' : 'Jour de formation :'}
+            {L(lang, 'Jour de formation :', 'Training Day:', 'اليوم التكويني :')}
           </span>
           <div className="flex bg-slate-100 p-1 rounded-xl">
             {daysArray.map((day) => (
@@ -148,9 +169,17 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <span>J{day}</span>
+                <span>{L(lang, `J${day}`, `D${day}`, `ي${day}`)}</span>
                 <span className="text-[10px] font-normal opacity-90">
-                  {day === 1 ? '5S/Init' : day === 2 ? 'Normes' : day === 3 ? 'Sertis.' : day === 4 ? 'Connect.' : 'Test Fin'}
+                  {day === 1
+                    ? L(lang, '5S/Init', '5S/Intro', '5S')
+                    : day === 2
+                    ? L(lang, 'Normes', 'Standards', 'معايير')
+                    : day === 3
+                    ? L(lang, 'Sertis.', 'Crimping', 'الكبس')
+                    : day === 4
+                    ? L(lang, 'Connect.', 'Connect.', 'موصلات')
+                    : L(lang, 'Test Fin', 'Final Test', 'اختبار')}
                 </span>
               </button>
             ))}
@@ -245,21 +274,27 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
         <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <span className="text-xs font-bold text-slate-700 flex items-center gap-2">
             <Calendar className="w-4 h-4 text-blue-700" />
-            {lang === 'ar'
-              ? `لائحة المستفيدين للفوج (${recruits.length}) - اليوم ${selectedDay}`
-              : `Pointage des recrues du groupe (${recruits.length}) - Jour ${selectedDay}`}
+            {L(
+              lang,
+              `Pointage des recrues du groupe (${recruits.length}) - Jour ${selectedDay}`,
+              `Group Attendance Roll (${recruits.length}) — Day ${selectedDay}`,
+              `لائحة المستفيدين للفوج (${recruits.length}) - اليوم ${selectedDay}`
+            )}
           </span>
           <span className="text-[11px] text-slate-500">
-            {lang === 'ar'
-              ? 'ضغطة واحدة = حاضر | ضغطة ثانية = تسجيل تأخر أو غياب'
-              : '1 tap = Présent | 2ème geste = Retard / Absence'}
+            {L(
+              lang,
+              '1 tap = Présent | 2ème geste = Retard / Absence',
+              '1 tap = Present | 2nd tap = Late / Absent',
+              'ضغطة واحدة = حاضر | ضغطة ثانية = تسجيل تأخر أو غياب'
+            )}
           </span>
         </div>
 
         <div className="divide-y divide-slate-100">
           {recruits.length === 0 ? (
             <div className="p-8 text-center text-slate-400 text-sm">
-              Aucune recrue dans ce groupe.
+              {L(lang, 'Aucune recrue dans ce groupe.', 'No recruits in this group.', 'لا يوجد مستفيدون في هذا الفوج.')}
             </div>
           ) : (
             recruits.map((recruit) => {
@@ -287,10 +322,10 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
                       <div className="flex items-center gap-2 text-xs text-slate-500 font-mono mt-0.5">
                         <span>CIN: {recruit.cin}</span>
                         <span>•</span>
-                        <span>Matr: {recruit.matricule || 'En attente SAP'}</span>
+                        <span>{L(lang, 'Matr:', 'ID:', 'الرقم:')} {recruit.matricule || L(lang, 'En attente SAP', 'Pending SAP', 'في انتظار SAP')}</span>
                         <span>•</span>
                         <span className="text-blue-700 font-semibold">
-                          Jours validés: {recruit.ecoleJoursValides || 0}/{totalDays}
+                          {L(lang, 'Jours validés:', 'Validated days:', 'الأيام المصادق عليها:')} {recruit.ecoleJoursValides || 0}/{totalDays}
                         </span>
                       </div>
                     </div>
@@ -314,7 +349,7 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
                           ? 'bg-rose-600 text-white shadow-xs hover:bg-rose-700'
                           : 'bg-slate-800 text-white'
                       }`}
-                      title="1 tap = Présent, tap à nouveau pour ajuster"
+                      title={L(lang, '1 tap = Présent, tap à nouveau pour ajuster', '1 tap = Present, tap again to adjust', 'ضغطة واحدة = حاضر، اضغط مجدداً للتعديل')}
                     >
                       {status === 'PRESENT' && <CheckCircle2 className="w-4 h-4" />}
                       {status === 'RETARD' && <Clock className="w-4 h-4" />}
@@ -323,11 +358,11 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
 
                       <span>
                         {!isRecorded
-                          ? 'À pointer'
+                          ? L(lang, 'À pointer', 'Mark', 'للتسجيل')
                           : status === 'PRESENT'
                           ? t.markPresent
                           : status === 'RETARD'
-                          ? `Retard (${record.retardMinutes || 15}m)`
+                          ? `${t.markLate} (${record.retardMinutes || 15}m)`
                           : status === 'ABSENT'
                           ? t.markAbsent
                           : t.markDropout}
@@ -343,7 +378,7 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
                           setModalStatus(record?.statut || 'RETARD');
                         }}
                         className="min-h-[48px] min-w-[48px] rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
-                        title="Détails du pointage (retard, absence)"
+                        title={L(lang, 'Détails du pointage (retard, absence)', 'Attendance details (late, absent)', 'تفاصيل الحضور')}
                       >
                         <Clock className="w-4 h-4" />
                       </button>
@@ -356,7 +391,7 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
                       className="min-h-[48px] px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 text-xs font-semibold flex items-center gap-1 cursor-pointer"
                     >
                       <Info className="w-4 h-4" />
-                      <span className="hidden sm:inline">Dossier</span>
+                      <span className="hidden sm:inline">{L(lang, 'Dossier', 'Record', 'الملف')}</span>
                     </button>
                   </div>
                 </div>
@@ -373,7 +408,7 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
             <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-sm text-slate-900">
-                  {lang === 'ar' ? 'تعديل نقطة الحضور' : 'Ajustement du pointage'} : J{selectedDay}
+                  {L(lang, 'Ajustement du pointage', 'Adjust Attendance', 'تعديل نقطة الحضور')} : {L(lang, `J${selectedDay}`, `D${selectedDay}`, `ي${selectedDay}`)}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {activeModalRecruit.nom} {activeModalRecruit.prenom} (CIN: {activeModalRecruit.cin})
@@ -392,7 +427,7 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
               {/* Choix du statut */}
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
-                  Statut
+                  {L(lang, 'Statut', 'Status', 'الحالة')}
                 </label>
                 <div className="grid grid-cols-2 gap-2">
                   {(['PRESENT', 'RETARD', 'ABSENT', 'ABANDON'] as AttendanceStatus[]).map((st) => (
@@ -460,11 +495,11 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
                     onChange={(e) => setMotifAbsence(e.target.value)}
                     className="w-full min-h-[48px] px-3 rounded-xl border border-slate-300 text-xs text-slate-900 bg-white"
                   >
-                    <option value="Transport navette retardé">Transport / Navette usine en retard</option>
-                    <option value="Certificat médical d’indisposition">Maladie / Certificat médical</option>
-                    <option value="Démarche administrative officielle">Démarche administrative (CNI/Casier)</option>
-                    <option value="Urgence familiale">Urgence familiale justifiée</option>
-                    <option value="Absence non justifiée">Absence non justifiée</option>
+                    <option value="Transport navette retardé">{L(lang, 'Transport / Navette usine en retard', 'Delayed plant shuttle / transport', 'تأخر حافلة المصنع')}</option>
+                    <option value="Certificat médical d’indisposition">{L(lang, 'Maladie / Certificat médical', 'Illness / Medical certificate', 'مرض / شهادة طبية')}</option>
+                    <option value="Démarche administrative officielle">{L(lang, 'Démarche administrative (CNI/Casier)', 'Official administrative errand (ID/Record)', 'إجراء إداري رسمي')}</option>
+                    <option value="Urgence familiale">{L(lang, 'Urgence familiale justifiée', 'Justified family emergency', 'ظرف عائلي طارئ')}</option>
+                    <option value="Absence non justifiée">{L(lang, 'Absence non justifiée', 'Unexcused absence', 'غياب غير مبرر')}</option>
                   </select>
                 </div>
               )}

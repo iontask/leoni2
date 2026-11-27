@@ -38,7 +38,7 @@ import {
   TrainingContent,
   UserProfile
 } from '../../types';
-import { TRANSLATIONS, formatDateDisplay } from '../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay } from '../../i18n/translations';
 import { repositoryInstance } from '../../repositories/storageRepository';
 import { SchoolAttendanceTab } from './school/SchoolAttendanceTab';
 import { SchoolSupportsTab } from './school/SchoolSupportsTab';
@@ -187,14 +187,19 @@ export const SchoolModule: React.FC<SchoolModuleProps> = ({
             {t.navEcole}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Cursus initial obligatoire de {currentGroup?.dureeJoursEcole || 5} jours : sécurité 5S, normes DIN, technologie de sertissage et encliquetage.
+            {L(
+              lang,
+              `Cursus initial obligatoire de ${currentGroup?.dureeJoursEcole || 5} jours : sécurité 5S, normes DIN, technologie de sertissage et encliquetage.`,
+              `Mandatory ${currentGroup?.dureeJoursEcole || 5}-day initial curriculum: 5S safety, DIN standards, crimping technology, and connector latching.`,
+              `برنامج تكويني أولي إلزامي لمدة ${currentGroup?.dureeJoursEcole || 5} أيام: السلامة 5S، معايير DIN، تقنية الكبس وتركيب الموصلات.`
+            )}
           </p>
         </div>
 
         {/* Sélecteur de groupe d'école */}
         <div className="flex items-center gap-2">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Session :
+            {L(lang, 'Session :', 'Session:', 'الفوج:')}
           </span>
           <div className="flex bg-slate-100 p-1 rounded-xl">
             {groups.map((grp) => (
@@ -224,10 +229,10 @@ export const SchoolModule: React.FC<SchoolModuleProps> = ({
             </div>
             <div>
               <h2 className="font-extrabold text-base text-sky-950">
-                Session {currentGroup.code} • LEONI Bouskoura
+                {L(lang, 'Session', 'Session', 'فوج')} {currentGroup.code} • LEONI Bouskoura
               </h2>
               <p className="text-xs text-sky-800">
-                Formateur École :{' '}
+                {L(lang, 'Formateur École :', 'School Trainer:', 'مدرب المدرسة:')}{' '}
                 <strong className="font-semibold">
                   {trainer ? `${trainer.prenom} ${trainer.nom}` : 'Hassan Berrada (L-TRN-201)'}
                 </strong>
@@ -239,25 +244,31 @@ export const SchoolModule: React.FC<SchoolModuleProps> = ({
             <div className="flex items-center gap-1.5 bg-white/90 px-3 py-1.5 rounded-lg border border-sky-200">
               <Calendar className="w-4 h-4 text-blue-700" />
               <span>
-                Début : <strong>{formatDateDisplay(currentGroup.dateDebut)}</strong>
+                {L(lang, 'Début :', 'Start:', 'البداية:')} <strong>{formatDateDisplay(currentGroup.dateDebut)}</strong>
               </span>
             </div>
             <div className="flex items-center gap-1.5 bg-white/90 px-3 py-1.5 rounded-lg border border-sky-200">
               <Clock className="w-4 h-4 text-blue-700" />
               <span>
-                Cursus : <strong>{currentGroup.dureeJoursEcole || 5} jours</strong>
+                {L(lang, 'Cursus :', 'Duration:', 'المدة:')}{' '}
+                <strong>{currentGroup.dureeJoursEcole || 5} {L(lang, 'jours', 'days', 'أيام')}</strong>
               </span>
             </div>
             <div className="flex items-center gap-1.5 bg-white/90 px-3 py-1.5 rounded-lg border border-sky-200">
               <Users className="w-4 h-4 text-blue-700" />
               <span>
-                Effectif : <strong>{groupRecruits.length} recrues</strong>
+                {L(lang, 'Effectif :', 'Headcount:', 'العدد:')}{' '}
+                <strong>{groupRecruits.length} {L(lang, 'recrues', 'recruits', 'مستفيد')}</strong>
               </span>
             </div>
             <div className="flex items-center gap-1.5 bg-white/90 px-3 py-1.5 rounded-lg border border-sky-200">
-              <span className="font-bold">Statut :</span>
+              <span className="font-bold">{L(lang, 'Statut :', 'Status:', 'الحالة:')}</span>
               <span className="uppercase text-[11px] font-mono px-2 py-0.5 rounded-sm bg-sky-200 text-sky-900 font-bold">
-                {currentGroup.statut}
+                {currentGroup.statut === 'EN_COURS'
+                  ? L(lang, 'EN COURS', 'ACTIVE', 'جارٍ')
+                  : currentGroup.statut === 'CLOTURE'
+                  ? L(lang, 'CLÔTURÉ', 'CLOSED', 'مغلق')
+                  : currentGroup.statut}
               </span>
             </div>
           </div>

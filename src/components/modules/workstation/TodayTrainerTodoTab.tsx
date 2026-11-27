@@ -20,7 +20,7 @@ import {
 import { Recruit, UserProfile, Language } from '../../../types';
 import { CarreMagiqueSheet, WorkstationDailyRecord } from '../../../types/carreMagique';
 import { CarreMagiqueEngine } from '../../../engine/carreMagiqueEngine';
-import { formatDateDisplay, maskCIN } from '../../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, maskCIN } from '../../../i18n/translations';
 
 interface TodayTrainerTodoTabProps {
   recruits: Recruit[];
@@ -39,6 +39,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
   onQuickRecordDay,
   sheetsByRecruitId
 }) => {
+  const t = TRANSLATIONS[lang];
   const [selectedQuickDayRecruit, setSelectedQuickDayRecruit] = useState<Recruit | null>(null);
   const [quickPunctuality, setQuickPunctuality] = useState<'A_L_HEURE' | 'RETARD' | 'ABSENT'>('A_L_HEURE');
   const [quickQ, setQuickQ] = useState(true);
@@ -108,19 +109,22 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
           </div>
           <div>
             <h3 className="font-bold text-sm text-slate-900">
-              {lang === 'ar' ? 'لوحة المهام اليومية للمؤطر الميداني' : 'Feuille de Route Quotidienne — Formateur Terrain'}
+              {L(lang, 'Feuille de Route Quotidienne — Formateur Terrain', 'Daily Roadmap — Field Trainer', 'لوحة المهام اليومية للمؤطر الميداني')}
             </h3>
             <p className="text-xs text-slate-600">
-              {lang === 'ar'
-                ? 'متابعة سريعة للحضور، أهداف Q&P والعيوب اليومية مع إقفال وقائي فوري عند تجاوز 4 عيوب.'
-                : 'Pointage rapide ponctualité, objectifs Q & P et saisie des défauts du jour avec Poka-Yoke si > 4 défauts.'}
+              {L(
+                lang,
+                'Pointage rapide ponctualité, objectifs Q & P et saisie des défauts du jour avec Poka-Yoke si > 4 défauts.',
+                'Quick attendance check, Q & P targets, and daily defect logging with Poka-Yoke lock if > 4 defects.',
+                'متابعة سريعة للحضور، أهداف Q&P والعيوب اليومية مع إقفال وقائي فوري عند تجاوز 4 عيوب.'
+              )}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2">
           <span className="text-xs font-mono font-bold px-3 py-1 bg-white border border-slate-200 rounded-lg text-slate-700 shadow-2xs">
-            {activeFollowupRecruits.length} {lang === 'ar' ? 'عامل في فترة التتبع' : 'opérateurs à suivre'}
+            {activeFollowupRecruits.length} {L(lang, 'opérateurs à suivre', 'operators to follow up', 'عامل في فترة التتبع')}
           </span>
         </div>
       </div>
@@ -129,7 +133,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {activeFollowupRecruits.length === 0 ? (
           <div className="col-span-full bg-white p-12 text-center rounded-2xl border border-slate-200 text-slate-400 text-sm">
-            Aucun opérateur en cours de suivi au poste actuellement.
+            {L(lang, 'Aucun opérateur en cours de suivi au poste actuellement.', 'No operators currently under workstation follow-up.')}
           </div>
         ) : (
           activeFollowupRecruits.map((recruit) => {
@@ -139,9 +143,9 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
             const hasAlertDefects = recruit.statut === 'NON_QUALIFIE_PROLONGATION' || evalResult?.estVerrouillePokaYoke;
 
             // Déterminer la phase active
-            let phaseActive = 'Phase 1 (J1-4)';
-            if (nextDay > 10) phaseActive = 'Phase 3 (J11-28)';
-            else if (nextDay > 4) phaseActive = 'Phase 2 (J5-10)';
+            let phaseActive = L(lang, 'Phase 1 (J1-4)', 'Phase 1 (D1-4)');
+            if (nextDay > 10) phaseActive = L(lang, 'Phase 3 (J11-28)', 'Phase 3 (D11-28)');
+            else if (nextDay > 4) phaseActive = L(lang, 'Phase 2 (J5-10)', 'Phase 2 (D5-10)');
 
             return (
               <div
@@ -160,18 +164,18 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                         </h4>
                         {recruit.estEnProlongation && (
                           <span className="bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-bold px-1.5 py-0.5 rounded-sm">
-                            Prolongation
+                            {L(lang, 'Prolongation', 'Extension')}
                           </span>
                         )}
                       </div>
                       <span className="text-xs font-mono text-slate-500">
-                        {recruit.matricule || maskCIN(recruit.cin, currentUser.role)} • {recruit.ligneAffectation || 'Ligne standard'}
+                        {recruit.matricule || maskCIN(recruit.cin, currentUser.role)} • {recruit.ligneAffectation || L(lang, 'Ligne standard', 'Standard line')}
                       </span>
                     </div>
 
                     <div className="text-right">
                       <span className="text-xs font-bold font-mono px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200">
-                        J{recruit.joursSuiviCompletes || 0}/28
+                        {L(lang, 'J', 'D')}{recruit.joursSuiviCompletes || 0}/28
                       </span>
                     </div>
                   </div>
@@ -179,7 +183,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                   {/* Progress Bar */}
                   <div className="mb-4">
                     <div className="flex justify-between text-[11px] mb-1 font-semibold text-slate-500">
-                      <span>Progression : {Math.round(((recruit.joursSuiviCompletes || 0) / 28) * 100)}%</span>
+                      <span>{L(lang, 'Progression', 'Progress')} : {Math.round(((recruit.joursSuiviCompletes || 0) / 28) * 100)}%</span>
                       <span className="font-mono text-slate-700">{phaseActive}</span>
                     </div>
                     <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
@@ -193,24 +197,26 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                   {/* Action Requise Aujourd'hui */}
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 mb-4 text-xs space-y-1.5">
                     <span className="font-bold text-slate-700 block text-[11px] uppercase tracking-wider">
-                      À faire aujourd’hui :
+                      {L(lang, 'À faire aujourd’hui :', 'To do today:')}
                     </span>
 
                     {hasAlertDefects ? (
                       <div className="flex items-start gap-1.5 text-rose-700 font-semibold text-[11px]">
                         <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-                        <span>Alerte Défauts : Refaire la formation obligatoire suite à dépassement du seuil.</span>
+                        <span>{L(lang, 'Alerte Défauts : Refaire la formation obligatoire suite à dépassement du seuil.', 'Defects Alert: Mandatory retraining required after exceeding threshold.')}</span>
                       </div>
                     ) : (
                       <div className="flex items-center gap-1.5 text-slate-600 text-[11px]">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>Pointer J{nextDay} : Vérifier ponctualité, conformité Q & P.</span>
+                        <span>{L(lang, `Pointer J${nextDay} : Vérifier ponctualité, conformité Q & P.`, `Log Day ${nextDay}: Check punctuality, Q & P compliance.`)}</span>
                       </div>
                     )}
 
                     <div className="flex items-center gap-1.5 text-slate-600 text-[11px]">
                       <Flame className="w-4 h-4 text-amber-500 shrink-0" />
-                      <span>Série Q&P consécutive : <strong>{evalResult?.serieQPConsecutive || 0} jours</strong></span>
+                      <span>
+                        {L(lang, 'Série Q&P consécutive', 'Consecutive Q&P streak')} : <strong>{evalResult?.serieQPConsecutive || 0} {L(lang, 'jours', 'days')}</strong>
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -223,16 +229,16 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                     className="flex-1 min-h-[48px] px-3 py-2 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-colors"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>Pointer J{nextDay}</span>
+                    <span>{L(lang, `Pointer J${nextDay}`, `Log D${nextDay}`)}</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => onSelectRecruit(recruit)}
                     className="min-h-[48px] px-3.5 py-2 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer transition-colors"
-                    title="Consulter la fiche Carré Magique complète"
+                    title={L(lang, 'Consulter la fiche Carré Magique complète', 'Open full Magic Square sheet')}
                   >
-                    <span>Fiche</span>
+                    <span>{L(lang, 'Fiche', 'Sheet')}</span>
                     <ChevronRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -249,10 +255,10 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-bold text-base text-slate-900">
-                  Pointage Rapide au Poste — J{Math.min(28, (selectedQuickDayRecruit.joursSuiviCompletes || 0) + 1)}
+                  {L(lang, 'Pointage Rapide au Poste — J', 'Quick Workstation Check-in — Day ')}{Math.min(28, (selectedQuickDayRecruit.joursSuiviCompletes || 0) + 1)}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Opérateur : <strong>{selectedQuickDayRecruit.nom} {selectedQuickDayRecruit.prenom}</strong> ({selectedQuickDayRecruit.matricule || selectedQuickDayRecruit.cin})
+                  {L(lang, 'Opérateur', 'Operator')} : <strong>{selectedQuickDayRecruit.nom} {selectedQuickDayRecruit.prenom}</strong> ({selectedQuickDayRecruit.matricule || selectedQuickDayRecruit.cin})
                 </p>
               </div>
 
@@ -270,7 +276,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
               {/* Ponctualité */}
               <div>
                 <label className="font-bold text-slate-700 block mb-1.5">
-                  1. Ponctualité de l’opérateur :
+                  {L(lang, '1. Ponctualité de l’opérateur :', '1. Operator punctuality:')}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['A_L_HEURE', 'RETARD', 'ABSENT'] as const).map((st) => (
@@ -284,7 +290,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
-                      {st === 'A_L_HEURE' ? 'À l’heure' : st === 'RETARD' ? 'En retard' : 'Absent'}
+                      {st === 'A_L_HEURE' ? L(lang, 'À l’heure', 'On time') : st === 'RETARD' ? L(lang, 'En retard', 'Late') : L(lang, 'Absent', 'Absent')}
                     </button>
                   ))}
                 </div>
@@ -293,7 +299,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
               {/* Objectifs Q & P */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60">
-                  <span className="font-bold text-slate-800 block mb-1">Objectif Qualité (Q) :</span>
+                  <span className="font-bold text-slate-800 block mb-1">{L(lang, 'Objectif Qualité (Q) :', 'Quality Target (Q):')}</span>
                   <button
                     type="button"
                     onClick={() => setQuickQ(!quickQ)}
@@ -304,12 +310,12 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                     }`}
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>{quickQ ? 'Atteint (OK)' : 'Non atteint (NOK)'}</span>
+                    <span>{quickQ ? L(lang, 'Atteint (OK)', 'Met (OK)') : L(lang, 'Non atteint (NOK)', 'Not met (NOK)')}</span>
                   </button>
                 </div>
 
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60">
-                  <span className="font-bold text-slate-800 block mb-1">Objectif Productivité (P) :</span>
+                  <span className="font-bold text-slate-800 block mb-1">{L(lang, 'Objectif Productivité (P) :', 'Productivity Target (P):')}</span>
                   <button
                     type="button"
                     onClick={() => setQuickP(!quickP)}
@@ -320,7 +326,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                     }`}
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>{quickP ? 'Atteint (OK)' : 'Non atteint (NOK)'}</span>
+                    <span>{quickP ? L(lang, 'Atteint (OK)', 'Met (OK)') : L(lang, 'Non atteint (NOK)', 'Not met (NOK)')}</span>
                   </button>
                 </div>
               </div>
@@ -328,10 +334,10 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
               {/* Défauts du jour & Poka-Yoke */}
               <div>
                 <label className="font-bold text-slate-700 block mb-1.5 flex items-center justify-between">
-                  <span>2. Nombre de défauts constatés aujourd’hui :</span>
+                  <span>{L(lang, '2. Nombre de défauts constatés aujourd’hui :', '2. Number of defects recorded today:')}</span>
                   {quickDefects > 4 && (
                     <span className="text-[11px] text-rose-700 font-bold bg-rose-100 px-2 py-0.5 rounded-sm">
-                      Alerte Poka-Yoke &gt; 4 !
+                      {L(lang, 'Alerte Poka-Yoke > 4 !', 'Poka-Yoke Alert > 4!')}
                     </span>
                   )}
                 </label>
@@ -352,13 +358,13 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                       onChange={(e) => setQuickDefectType(e.target.value)}
                       className="flex-1 min-h-[44px] px-3 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-amber-500 outline-hidden bg-white"
                     >
-                      <option value="DEF_01_INVERSION_VOIE">1. Inversion de fils / cavités</option>
-                      <option value="DEF_02_MAUVAIS_ENCLIQUETAGE">2. Mauvais encliquetage / terminal non verrouillé</option>
-                      <option value="DEF_03_MAUVAIS_SERTISSAGE">3. Mauvais sertissage / sous-sertissage</option>
-                      <option value="DEF_04_FIL_BLESSE">4. Fil blessé / dénudage non conforme</option>
-                      <option value="DEF_05_MAUVAISE_INSERTION_PUSH_PULL">5. Mauvaise insertion / échec Push-Pull</option>
-                      <option value="DEF_06_ENRUBANNAGE_DEFECTUEUX">6. Enrubannage défectueux / chevauchement incorrect</option>
-                      <option value="DEF_07_CONNECTEUR_ENDOMMAGE_TPA">7. Connecteur endommagé / TPA non verrouillé</option>
+                      <option value="DEF_01_INVERSION_VOIE">{L(lang, '1. Inversion de fils / cavités', '1. Wire / cavity inversion')}</option>
+                      <option value="DEF_02_MAUVAIS_ENCLIQUETAGE">{L(lang, '2. Mauvais encliquetage / terminal non verrouillé', '2. Bad click-lock / unlocked terminal')}</option>
+                      <option value="DEF_03_MAUVAIS_SERTISSAGE">{L(lang, '3. Mauvais sertissage / sous-sertissage', '3. Defective crimping / under-crimp')}</option>
+                      <option value="DEF_04_FIL_BLESSE">{L(lang, '4. Fil blessé / dénudage non conforme', '4. Damaged wire / non-compliant stripping')}</option>
+                      <option value="DEF_05_MAUVAISE_INSERTION_PUSH_PULL">{L(lang, '5. Mauvaise insertion / échec Push-Pull', '5. Bad insertion / Push-Pull failure')}</option>
+                      <option value="DEF_06_ENRUBANNAGE_DEFECTUEUX">{L(lang, '6. Enrubannage défectueux / chevauchement incorrect', '6. Defective taping / incorrect overlap')}</option>
+                      <option value="DEF_07_CONNECTEUR_ENDOMMAGE_TPA">{L(lang, '7. Connecteur endommagé / TPA non verrouillé', '7. Damaged connector / TPA unlocked')}</option>
                     </select>
                   )}
                 </div>
@@ -367,7 +373,11 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                   <div className="mt-2 p-2.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
                     <span>
-                      Règle Poka-Yoke stricte : Au-delà de 4 défauts journaliers, l’opérateur doit obligatoirement refaire la formation.
+                      {L(
+                        lang,
+                        'Règle Poka-Yoke stricte : Au-delà de 4 défauts journaliers, l’opérateur doit obligatoirement refaire la formation.',
+                        'Strict Poka-Yoke rule: Above 4 daily defects, the operator must undergo mandatory retraining.'
+                      )}
                     </span>
                   </div>
                 )}
@@ -381,7 +391,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                 onClick={() => setSelectedQuickDayRecruit(null)}
                 className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
               >
-                Annuler
+                {t.cancel}
               </button>
               <button
                 type="button"
@@ -389,7 +399,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                 disabled={isSubmitting}
                 className="min-h-[44px] px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors shadow-sm"
               >
-                {isSubmitting ? 'Enregistrement...' : 'Enregistrer le pointage du jour'}
+                {isSubmitting ? L(lang, 'Enregistrement...', 'Saving...') : L(lang, 'Enregistrer le pointage du jour', 'Save daily check-in')}
               </button>
             </div>
           </div>

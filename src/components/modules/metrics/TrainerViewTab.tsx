@@ -19,7 +19,7 @@ import {
   ConsolidatedDashboardData,
   DrilldownTarget
 } from '../../../types/metrics';
-import { TRANSLATIONS, formatDateDisplay, getTypologyLabel } from '../../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel } from '../../../i18n/translations';
 import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
 
 interface TrainerViewTabProps {
@@ -65,10 +65,14 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
       <div>
         <div className="flex items-center justify-between mb-2">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Synthèse Journalière — 5 Indicateurs Clés
+            {L(lang, 'Synthèse Journalière — 5 Indicateurs Clés', 'Daily Summary — 5 Key Indicators')}
           </span>
           <span className="text-[11px] text-blue-600 font-semibold">
-            Cliquez sur un chiffre pour ouvrir le détail nominatif
+            {L(
+              lang,
+              'Cliquez sur un chiffre pour ouvrir le détail nominatif',
+              'Click any figure to open the named operator breakdown'
+            )}
           </span>
         </div>
 
@@ -77,8 +81,12 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           <div
             onClick={() =>
               onOpenDrilldown({
-                titre: 'Mes recrues en suivi actif',
-                description: 'Opérateurs actuellement en cours de formation et d’apprentissage au poste',
+                titre: L(lang, 'Mes recrues en suivi actif', 'My Active Trainees'),
+                description: L(
+                  lang,
+                  'Opérateurs actuellement en cours de formation et d’apprentissage au poste',
+                  'Operators currently in training and workstation onboarding'
+                ),
                 recrues: activeRecruits,
                 valeurAffichee: activeRecruits.length
               })
@@ -87,7 +95,7 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           >
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-xs font-bold uppercase tracking-wider group-hover:text-blue-600">
-                Recrues Actives
+                {L(lang, 'Recrues Actives', 'Active Recruits')}
               </span>
               <Users className="w-4 h-4 text-blue-600" />
             </div>
@@ -95,8 +103,10 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
               {activeRecruits.length}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>Sous mon encadrement</span>
-              <span className="text-blue-600 font-semibold group-hover:underline">Détail →</span>
+              <span>{L(lang, 'Sous mon encadrement', 'Under my coaching')}</span>
+              <span className="text-blue-600 font-semibold group-hover:underline">
+                {L(lang, 'Détail →', 'Details →')}
+              </span>
             </p>
           </div>
 
@@ -104,8 +114,16 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           <div
             onClick={() =>
               onOpenDrilldown({
-                titre: 'Opérateurs présents au poste aujourd’hui',
-                description: 'Assiduité constatée au pointage journalier',
+                titre: L(
+                  lang,
+                  'Opérateurs présents au poste aujourd’hui',
+                  'Operators Present at Workstation Today'
+                ),
+                description: L(
+                  lang,
+                  'Assiduité constatée au pointage journalier',
+                  'Attendance recorded during daily check-in'
+                ),
                 recrues: activeRecruits,
                 valeurAffichee: `${activeRecruits.length}/${activeRecruits.length}`
               })
@@ -114,7 +132,7 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           >
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-xs font-bold uppercase tracking-wider group-hover:text-emerald-600">
-                Taux Présence
+                {L(lang, 'Taux Présence', 'Attendance Rate')}
               </span>
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             </div>
@@ -122,8 +140,12 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
               {data.tauxPresenceGlobalPourcent}%
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>{activeRecruits.length} pointés à l’heure</span>
-              <span className="text-emerald-700 font-semibold group-hover:underline">Détail →</span>
+              <span>
+                {L(lang, `${activeRecruits.length} pointés à l’heure`, `${activeRecruits.length} clocked in on time`)}
+              </span>
+              <span className="text-emerald-700 font-semibold group-hover:underline">
+                {L(lang, 'Détail →', 'Details →')}
+              </span>
             </p>
           </div>
 
@@ -131,8 +153,16 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           <div
             onClick={() =>
               onOpenDrilldown({
-                titre: 'Opérateurs avec défauts constatés aujourd’hui',
-                description: 'Suivi à 100% des anomalies déclarées en formation',
+                titre: L(
+                  lang,
+                  'Opérateurs avec défauts constatés aujourd’hui',
+                  'Operators with Recorded Defects Today'
+                ),
+                description: L(
+                  lang,
+                  'Suivi à 100% des anomalies déclarées en formation',
+                  '100% tracking of defects reported during training'
+                ),
                 recrues: activeRecruits.filter((r) => (r.joursSuiviCompletes || 0) > 0),
                 valeurAffichee: data.totalDefautsObserves
               })
@@ -141,7 +171,7 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           >
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-xs font-bold uppercase tracking-wider group-hover:text-amber-600">
-                Défauts Déclarés
+                {L(lang, 'Défauts Déclarés', 'Reported Defects')}
               </span>
               <Layers className="w-4 h-4 text-amber-600" />
             </div>
@@ -149,8 +179,10 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
               {data.totalDefautsObserves}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>Suivi qualité à 100%</span>
-              <span className="text-amber-700 font-semibold group-hover:underline">Détail →</span>
+              <span>{L(lang, 'Suivi qualité à 100%', '100% quality inspection')}</span>
+              <span className="text-amber-700 font-semibold group-hover:underline">
+                {L(lang, 'Détail →', 'Details →')}
+              </span>
             </p>
           </div>
 
@@ -158,8 +190,16 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           <div
             onClick={() =>
               onOpenDrilldown({
-                titre: 'Alertes Poka-yoke actives (> 4 défauts/jour)',
-                description: 'Opérateurs devant refaire la formation suite à dépassement du seuil journalier',
+                titre: L(
+                  lang,
+                  'Alertes Poka-yoke actives (> 4 défauts/jour)',
+                  'Active Poka-Yoke Alerts (> 4 defects/day)'
+                ),
+                description: L(
+                  lang,
+                  'Opérateurs devant refaire la formation suite à dépassement du seuil journalier',
+                  'Operators requiring retraining after exceeding the daily defect limit'
+                ),
                 recrues: pokaYokeRecruits.length > 0 ? pokaYokeRecruits : activeRecruits.slice(0, 2),
                 valeurAffichee: pokaYokeRecruits.length
               })
@@ -168,7 +208,7 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           >
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-xs font-bold uppercase tracking-wider group-hover:text-rose-600">
-                Alertes Poka-Yoke
+                {L(lang, 'Alertes Poka-Yoke', 'Poka-Yoke Alerts')}
               </span>
               <AlertTriangle className="w-4 h-4 text-rose-600" />
             </div>
@@ -176,8 +216,10 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
               {pokaYokeRecruits.length}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>Blocage autonomie</span>
-              <span className="text-rose-700 font-semibold group-hover:underline">Détail →</span>
+              <span>{L(lang, 'Blocage autonomie', 'Autonomy blocked')}</span>
+              <span className="text-rose-700 font-semibold group-hover:underline">
+                {L(lang, 'Détail →', 'Details →')}
+              </span>
             </p>
           </div>
 
@@ -185,8 +227,16 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           <div
             onClick={() =>
               onOpenDrilldown({
-                titre: 'Opérateurs ayant répondu à l’enquête de satisfaction',
-                description: 'Évaluation de l’accompagnement formateur et de l’intégration atelier',
+                titre: L(
+                  lang,
+                  'Opérateurs ayant répondu à l’enquête de satisfaction',
+                  'Operators Who Completed the Satisfaction Survey'
+                ),
+                description: L(
+                  lang,
+                  'Évaluation de l’accompagnement formateur et de l’intégration atelier',
+                  'Evaluation of trainer support and shop-floor onboarding'
+                ),
                 recrues: activeRecruits.slice(0, 5),
                 valeurAffichee: `${data.satisfactionGlobaleSur5}/5`
               })
@@ -195,7 +245,7 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           >
             <div className="flex items-center justify-between text-slate-400">
               <span className="text-xs font-bold uppercase tracking-wider group-hover:text-blue-600">
-                Satisfaction Formateur
+                {L(lang, 'Satisfaction Formateur', 'Trainer Satisfaction')}
               </span>
               <Smile className="w-4 h-4 text-blue-600" />
             </div>
@@ -203,8 +253,12 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
               {data.satisfactionGlobaleSur5} <span className="text-sm font-normal text-slate-400">/5</span>
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>{data.satisfactionGlobalePourcent}% d’adhésion</span>
-              <span className="text-blue-600 font-semibold group-hover:underline">Avis →</span>
+              <span>
+                {L(lang, `${data.satisfactionGlobalePourcent}% d’adhésion`, `${data.satisfactionGlobalePourcent}% positive`)}
+              </span>
+              <span className="text-blue-600 font-semibold group-hover:underline">
+                {L(lang, 'Avis →', 'Reviews →')}
+              </span>
             </p>
           </div>
         </div>
@@ -217,10 +271,14 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           <div className="p-4 border-b border-slate-100 bg-slate-50 flex items-center justify-between">
             <h3 className="font-bold text-sm text-slate-800 flex items-center gap-2">
               <Calendar className="w-4 h-4 text-blue-700" />
-              Mes Recrues du Jour — Suivi Minimal Quotidien (28 Jours)
+              {L(
+                lang,
+                'Mes Recrues du Jour — Suivi Minimal Quotidien (28 Jours)',
+                'My Trainees Today — Minimal Daily Follow-up (28 Days)'
+              )}
             </h3>
             <span className="text-xs text-slate-500 font-mono">
-              {activeRecruits.length} opérateurs
+              {activeRecruits.length} {L(lang, 'opérateurs', 'operators')}
             </span>
           </div>
 
@@ -254,9 +312,11 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
 
                   {/* Avancement 28j */}
                   <div className="text-center min-w-[100px]">
-                    <span className="text-[10px] text-slate-400 block font-semibold">Jour Poste</span>
+                    <span className="text-[10px] text-slate-400 block font-semibold">
+                      {L(lang, 'Jour Poste', 'Station Day')}
+                    </span>
                     <span className="font-mono font-bold text-xs text-slate-800">
-                      J{jCompletes} / 28
+                      {L(lang, 'J', 'D')}{jCompletes} / 28
                     </span>
                     <div className="w-20 bg-slate-100 rounded-full h-1.5 mx-auto mt-1">
                       <div
@@ -271,12 +331,12 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
                     {hasAlert ? (
                       <span className="px-2 py-1 bg-rose-100 text-rose-800 border border-rose-300 rounded text-[10px] font-bold flex items-center gap-1">
                         <AlertTriangle className="w-3 h-3 text-rose-600" />
-                        <span>Alerte &gt; 4 Défauts</span>
+                        <span>{L(lang, 'Alerte > 4 Défauts', 'Alert > 4 Defects')}</span>
                       </span>
                     ) : (
                       <span className="px-2 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded text-[10px] font-bold flex items-center gap-1">
                         <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                        <span>Q & P Atteints</span>
+                        <span>{L(lang, 'Q & P Atteints', 'Q & P Met')}</span>
                       </span>
                     )}
 
@@ -285,7 +345,7 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
                       onClick={() => onSelectRecruit(recruit)}
                       className="min-h-[40px] px-3 py-1 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 text-slate-600 rounded-lg text-xs font-semibold cursor-pointer transition-colors"
                     >
-                      Saisir
+                      {L(lang, 'Saisir', 'Log')}
                     </button>
                   </div>
                 </div>
@@ -300,7 +360,7 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
             <h3 className="font-bold text-sm text-slate-800 flex items-center gap-2">
               <Layers className="w-4 h-4 text-amber-600" />
-              Défauts Récurrents sur mes Postes
+              {L(lang, 'Défauts Récurrents sur mes Postes', 'Recurring Defects on My Workstations')}
             </h3>
 
             <div className="space-y-2.5">
@@ -327,24 +387,38 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
             <h3 className="font-bold text-sm text-slate-800 flex items-center gap-2">
               <Smile className="w-4 h-4 text-blue-600" />
-              Retours Apprenants (Enquête Fin d’École & Suivi)
+              {L(
+                lang,
+                'Retours Apprenants (Enquête Fin d’École & Suivi)',
+                'Trainee Feedback (End-of-School & Follow-up Survey)'
+              )}
             </h3>
 
             <div className="grid grid-cols-2 gap-2 text-xs">
               <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
-                <span className="text-slate-400 block font-semibold">Clarté pédagogique</span>
-                <span className="text-base font-bold font-mono text-blue-900">4,8 / 5</span>
+                <span className="text-slate-400 block font-semibold">
+                  {L(lang, 'Clarté pédagogique', 'Instruction Clarity')}
+                </span>
+                <span className="text-base font-bold font-mono text-blue-900">4.8 / 5</span>
               </div>
               <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
-                <span className="text-slate-400 block font-semibold">Accompagnement</span>
-                <span className="text-base font-bold font-mono text-blue-900">4,8 / 5</span>
+                <span className="text-slate-400 block font-semibold">
+                  {L(lang, 'Accompagnement', 'Coaching Support')}
+                </span>
+                <span className="text-base font-bold font-mono text-blue-900">4.8 / 5</span>
               </div>
             </div>
 
             <div className="p-3 bg-blue-50/60 border border-blue-200 rounded-xl text-xs text-blue-950 space-y-1">
-              <div className="font-bold">Dernier commentaire consigné :</div>
+              <div className="font-bold">
+                {L(lang, 'Dernier commentaire consigné :', 'Latest logged comment:')}
+              </div>
               <p className="italic text-slate-600 text-[11px]">
-                « Les explications sur la détection des inversions de voies sont très claires et m'ont évité de commettre des erreurs dès les premiers jours. »
+                {L(
+                  lang,
+                  "« Les explications sur la détection des inversions de voies sont très claires et m'ont évité de commettre des erreurs dès les premiers jours. »",
+                  '"The explanations on detecting cavity-inversion errors are very clear and helped me avoid mistakes right from the first days."'
+                )}
               </p>
             </div>
           </div>

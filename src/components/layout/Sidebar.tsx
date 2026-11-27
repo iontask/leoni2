@@ -33,7 +33,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { Language, UserRole, Recruit, AuditLog } from '../../types';
-import { TRANSLATIONS } from '../../i18n/translations';
+import { TRANSLATIONS, L } from '../../i18n/translations';
 
 export type AppModule =
   | 'DOSSIERS'
@@ -157,9 +157,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'DOSSIERS',
       label: t.navDossiers,
-      shortLabel: isRtl ? 'الملفات' : 'Dossiers',
+      shortLabel: L(lang, 'Dossiers', 'Files', 'الملفات'),
       stepNumber: 1,
-      stepDays: 'J0',
+      stepDays: L(lang, 'J0', 'D0', 'ي0'),
       icon: Users,
       section: 'WORKFLOW',
       shortcut: 'Alt+1',
@@ -168,7 +168,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         const incomplete = active.filter((r) => !r.dossierComplet || (r.tauxCompletudeDossier ?? 100) < 100);
         return {
           countText: `${active.length}`,
-          subtext: incomplete.length > 0 ? `${incomplete.length} à compléter` : 'Dossiers complets',
+          subtext:
+            incomplete.length > 0
+              ? L(lang, `${incomplete.length} à compléter`, `${incomplete.length} to complete`, `${incomplete.length} غير مكتملة`)
+              : L(lang, 'Dossiers complets', 'All files complete', 'ملفات مكتملة'),
           hasAlert: incomplete.length > 0,
           alertCount: incomplete.length
         };
@@ -177,9 +180,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'ECOLE',
       label: t.navEcole,
-      shortLabel: isRtl ? 'المدرسة' : 'École (5j)',
+      shortLabel: L(lang, 'École (5j)', 'School (5d)', 'المدرسة'),
       stepNumber: 2,
-      stepDays: 'J1-5',
+      stepDays: L(lang, 'J1-5', 'D1-5', 'ي1-5'),
       icon: GraduationCap,
       section: 'WORKFLOW',
       shortcut: 'Alt+2',
@@ -188,7 +191,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         const readyForDecision = inSchool.filter((r) => (r.ecoleJoursValides || 0) >= 5 && !r.ecoleValidee);
         return {
           countText: `${inSchool.length}`,
-          subtext: readyForDecision.length > 0 ? `${readyForDecision.length} à valider` : `${inSchool.length} stagiaires`,
+          subtext:
+            readyForDecision.length > 0
+              ? L(lang, `${readyForDecision.length} à valider`, `${readyForDecision.length} to validate`, `${readyForDecision.length} للمصادقة`)
+              : L(lang, `${inSchool.length} stagiaires`, `${inSchool.length} trainees`, `${inSchool.length} متدرباً`),
           hasAlert: readyForDecision.length > 0,
           alertCount: readyForDecision.length
         };
@@ -197,9 +203,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'AFFECTATION',
       label: t.navAffectation,
-      shortLabel: isRtl ? 'التوجيه' : 'Affectation',
+      shortLabel: L(lang, 'Affectation', 'Assignment', 'التوجيه'),
       stepNumber: 3,
-      stepDays: 'J6',
+      stepDays: L(lang, 'J6', 'D6', 'ي6'),
       icon: Wrench,
       section: 'WORKFLOW',
       shortcut: 'Alt+3',
@@ -209,7 +215,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         );
         return {
           countText: `${toAssign.length}`,
-          subtext: toAssign.length > 0 ? `${toAssign.length} en attente poste` : 'Tous affectés',
+          subtext:
+            toAssign.length > 0
+              ? L(lang, `${toAssign.length} en attente poste`, `${toAssign.length} awaiting station`, `${toAssign.length} بانتظار التوجيه`)
+              : L(lang, 'Tous affectés', 'All assigned', 'تم التوجيه'),
           hasAlert: toAssign.length > 0,
           alertCount: toAssign.length
         };
@@ -218,9 +227,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'SUIVI_POSTE',
       label: t.navSuiviPoste,
-      shortLabel: isRtl ? 'تتبع المركز' : 'Poste (28j)',
+      shortLabel: L(lang, 'Poste (28j)', 'Station (28d)', 'تتبع المركز'),
       stepNumber: 4,
-      stepDays: 'J7-28',
+      stepDays: L(lang, 'J7-28', 'D7-28', 'ي7-28'),
       icon: Layers,
       section: 'WORKFLOW',
       shortcut: 'Alt+4',
@@ -229,7 +238,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         const withIssues = onLine.filter((r) => (r.carreMagiquePointsConformes || 16) < 14);
         return {
           countText: `${onLine.length}`,
-          subtext: withIssues.length > 0 ? `${withIssues.length} écarts détectés` : `${onLine.length} opérateurs`,
+          subtext:
+            withIssues.length > 0
+              ? L(lang, `${withIssues.length} écarts détectés`, `${withIssues.length} gaps detected`, `${withIssues.length} ملاحظات`)
+              : L(lang, `${onLine.length} opérateurs`, `${onLine.length} operators`, `${onLine.length} مشغلين`),
           hasAlert: withIssues.length > 0,
           alertCount: withIssues.length
         };
@@ -238,9 +250,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'QUALIFICATION',
       label: t.navQualification,
-      shortLabel: isRtl ? 'التأهيل' : 'Qualification',
+      shortLabel: L(lang, 'Qualification', 'Qualification', 'التأهيل'),
       stepNumber: 5,
-      stepDays: 'J33+',
+      stepDays: L(lang, 'J33+', 'D33+', 'ي33+'),
       icon: Award,
       section: 'WORKFLOW',
       shortcut: 'Alt+5',
@@ -251,7 +263,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         const qualified = recs.filter((r) => !r.estArchive && r.qualifiee);
         return {
           countText: pendingVisas.length > 0 ? `${pendingVisas.length}` : `${qualified.length}`,
-          subtext: pendingVisas.length > 0 ? `${pendingVisas.length} visas en attente` : `${qualified.length} autonomes`,
+          subtext:
+            pendingVisas.length > 0
+              ? L(lang, `${pendingVisas.length} visas en attente`, `${pendingVisas.length} pending sign-offs`, `${pendingVisas.length} تأشيرات معلقة`)
+              : L(lang, `${qualified.length} autonomes`, `${qualified.length} autonomous`, `${qualified.length} مؤهلين`),
           hasAlert: pendingVisas.length > 0,
           isSuccess: pendingVisas.length === 0 && qualified.length > 0,
           alertCount: pendingVisas.length
@@ -263,7 +278,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'INDICATEURS',
       label: t.navIndicateurs,
-      shortLabel: isRtl ? 'المؤشرات' : 'Indicateurs',
+      shortLabel: L(lang, 'Indicateurs', 'Metrics', 'المؤشرات'),
       icon: BarChart3,
       section: 'GOVERNANCE',
       shortcut: 'Alt+6',
@@ -273,7 +288,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         const rate = total > 0 ? Math.round((qual / total) * 100) : 100;
         return {
           countText: `${rate}%`,
-          subtext: 'Taux qualification',
+          subtext: L(lang, 'Taux qualification', 'Qualification rate', 'نسبة التأهيل'),
           isSuccess: rate >= 85
         };
       }
@@ -281,7 +296,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'PARAMETRAGE',
       label: t.navParametrage,
-      shortLabel: isRtl ? 'الإعدادات' : 'Paramétrage',
+      shortLabel: L(lang, 'Paramétrage', 'Settings', 'الإعدادات'),
       icon: Sliders,
       section: 'GOVERNANCE',
       shortcut: 'Alt+7',
@@ -290,26 +305,26 @@ export const Sidebar: React.FC<SidebarProps> = ({
         const canEdit = ['REFERENT_LEARNING', 'ADMIN'].includes(role);
         return {
           countText: 'v3.2',
-          subtext: canEdit ? 'Éditable' : 'Verrouillé'
+          subtext: canEdit ? L(lang, 'Éditable', 'Editable', 'قابل للتعديل') : L(lang, 'Verrouillé', 'Locked', 'مقفل')
         };
       }
     },
     {
       id: 'AUDIT',
       label: t.navAudit,
-      shortLabel: isRtl ? 'التدقيق' : 'Audit',
+      shortLabel: L(lang, 'Audit', 'Audit', 'التدقيق'),
       icon: ShieldCheck,
       section: 'GOVERNANCE',
       shortcut: 'Alt+8',
       getDynamicStats: (_recs, logs) => {
         return {
           countText: `${logs.length}`,
-          subtext: 'Traçabilité IATF',
+          subtext: L(lang, 'Traçabilité IATF', 'IATF Traceability', 'تتبع IATF'),
           isSuccess: true
         };
       }
     }
-  ], [t, isRtl, userRole]);
+  ], [t, lang, userRole]);
 
   // Filtrage par texte si recherche active
   const filteredItems = useMemo(() => {
@@ -349,7 +364,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex items-center gap-2 overflow-hidden">
             <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse shrink-0" />
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 truncate">
-              {isRtl ? 'وحدات المسار الصناعي' : 'Socle Qualification'}
+              {L(lang, 'Socle Qualification', 'Qualification Platform', 'وحدات المسار الصناعي')}
             </span>
           </div>
         )}
@@ -357,11 +372,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           type="button"
           onClick={toggleCollapsed}
-          title={isCollapsed ? 'Agrandir la barre latérale (Ctrl+B)' : 'Réduire la barre latérale (Ctrl+B)'}
+          title={
+            isCollapsed
+              ? L(lang, 'Agrandir la barre latérale (Ctrl+B)', 'Expand sidebar (Ctrl+B)', 'توسيع القائمة الجانبية (Ctrl+B)')
+              : L(lang, 'Réduire la barre latérale (Ctrl+B)', 'Collapse sidebar (Ctrl+B)', 'طي القائمة الجانبية (Ctrl+B)')
+          }
           className={`p-2 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors cursor-pointer ${
             isCollapsed ? 'mx-auto' : ''
           }`}
-          aria-label={isCollapsed ? 'Agrandir le menu latéral' : 'Réduire le menu latéral'}
+          aria-label={
+            isCollapsed
+              ? L(lang, 'Agrandir le menu latéral', 'Expand sidebar menu', 'توسيع القائمة الجانبية')
+              : L(lang, 'Réduire le menu latéral', 'Collapse sidebar menu', 'طي القائمة الجانبية')
+          }
         >
           {isCollapsed ? (
             isRtl ? <PanelLeftClose className="w-5 h-5 text-blue-700" /> : <PanelLeftOpen className="w-5 h-5 text-blue-700" />
@@ -380,7 +403,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               type="text"
               value={searchFilter}
               onChange={(e) => setSearchFilter(e.target.value)}
-              placeholder={isRtl ? 'تصفية الوحدات...' : 'Filtrer les modules...'}
+              placeholder={L(lang, 'Filtrer les modules...', 'Filter modules...', 'تصفية الوحدات...')}
               className="w-full text-xs bg-slate-50 hover:bg-slate-100/80 focus:bg-white text-slate-800 placeholder-slate-400 rounded-lg ltr:pl-8 rtl:pr-8 pr-3 py-1.5 border border-slate-200 focus:outline-hidden focus:border-blue-600 focus:ring-1 focus:ring-blue-600 transition-colors"
             />
           </div>
@@ -390,14 +413,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* Navigation des modules */}
       <nav
         className="flex-1 p-2.5 sm:p-3 flex lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible lg:overflow-y-auto"
-        aria-label="Liste des modules"
+        aria-label={L(lang, 'Liste des modules', 'Module list', 'قائمة الوحدات')}
       >
         {/* SECTION 1 : PARCOURS OPÉRATEUR (33 JOURS) */}
         {workflowItems.length > 0 && (
           <div className="flex lg:flex-col gap-1 shrink-0 lg:w-full">
             {!isCollapsed && (
               <div className="hidden lg:flex items-center justify-between px-2 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <span>{isRtl ? 'المسار التأهيلي (33 يوماً)' : 'Parcours Opérateur (33j)'}</span>
+                <span>{L(lang, 'Parcours Opérateur (33j)', 'Operator Journey (33d)', 'المسار التأهيلي (33 يوماً)')}</span>
                 <span className="text-[9px] text-blue-600 font-semibold bg-blue-50 px-1.5 py-0.5 rounded">IATF 7.2</span>
               </div>
             )}
@@ -409,6 +432,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 isActive={currentModule === item.id}
                 isCollapsed={isCollapsed}
                 isRtl={isRtl}
+                lang={lang}
                 onSelect={() => onSelectModule(item.id)}
                 stats={statsByModuleId[item.id] || { countText: '', subtext: '' }}
                 isHovered={hoveredModule === item.id}
@@ -428,7 +452,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="flex lg:flex-col gap-1 shrink-0 lg:w-full">
             {!isCollapsed && (
               <div className="hidden lg:flex items-center justify-between px-2 pt-1 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                <span>{isRtl ? 'الحكامة والقيادة' : 'Pilotage & Gouvernance'}</span>
+                <span>{L(lang, 'Pilotage & Gouvernance', 'Governance & Oversight', 'الحكامة والقيادة')}</span>
               </div>
             )}
 
@@ -439,6 +463,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 isActive={currentModule === item.id}
                 isCollapsed={isCollapsed}
                 isRtl={isRtl}
+                lang={lang}
                 onSelect={() => onSelectModule(item.id)}
                 stats={statsByModuleId[item.id] || { countText: '', subtext: '' }}
                 isHovered={hoveredModule === item.id}
@@ -463,13 +488,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
                 <span className="text-[10px] text-emerald-700 flex items-center gap-1 font-medium">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block" />
-                  Poka-Yoke & Audit actifs
+                  {L(lang, 'Poka-Yoke & Audit actifs', 'Poka-Yoke & Audit Active', 'بوكا-يوكي والتدقيق نشطان')}
                 </span>
               </div>
             </div>
 
             <kbd
-              title="Raccourci pour plier/déplier le menu"
+              title={L(lang, 'Raccourci pour plier/déplier le menu', 'Shortcut to toggle sidebar', 'اختصار لطي/توسيع القائمة')}
               className="px-1.5 py-0.5 text-[9px] font-mono text-slate-400 bg-white border border-slate-200 rounded shadow-2xs"
             >
               Ctrl+B
@@ -478,7 +503,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         ) : (
           <div className="flex flex-col items-center gap-1.5">
             <div
-              title={`${currentSiteName || 'Site LEONI'} - Poka-Yoke Actif`}
+              title={`${currentSiteName || 'LEONI Site'} - ${L(lang, 'Poka-Yoke Actif', 'Poka-Yoke Active', 'بوكا-يوكي نشط')}`}
               className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-emerald-200"
             />
             <span className="text-[9px] font-bold text-slate-400 font-mono">IATF</span>
@@ -494,6 +519,7 @@ interface SidebarItemProps {
   isActive: boolean;
   isCollapsed: boolean;
   isRtl: boolean;
+  lang: Language;
   onSelect: () => void;
   stats: {
     countText: string;
@@ -511,6 +537,7 @@ const SidebarItem: React.FC<SidebarItemProps> = ({
   isActive,
   isCollapsed,
   isRtl,
+  lang,
   onSelect,
   stats,
   isHovered,
@@ -626,7 +653,9 @@ const SidebarItem: React.FC<SidebarItemProps> = ({
         >
           <div className="flex items-center justify-between mb-1">
             <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400">
-              {item.stepDays ? `Étape ${item.stepNumber} (${item.stepDays})` : 'Gouvernance'}
+              {item.stepDays
+                ? L(lang, `Étape ${item.stepNumber} (${item.stepDays})`, `Step ${item.stepNumber} (${item.stepDays})`, `المرحلة ${item.stepNumber} (${item.stepDays})`)
+                : L(lang, 'Gouvernance', 'Governance', 'الحكامة')}
             </span>
             <kbd className="px-1.5 py-0.5 text-[9px] font-mono bg-slate-800 text-slate-300 rounded border border-slate-700">
               {item.shortcut}
@@ -637,7 +666,7 @@ const SidebarItem: React.FC<SidebarItemProps> = ({
           <p className="text-xs text-slate-300 mb-2">{stats.subtext}</p>
 
           <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs">
-            <span className="text-slate-400">Activité en cours :</span>
+            <span className="text-slate-400">{L(lang, 'Activité en cours :', 'Current activity:', 'النشاط الحالي:')}</span>
             <span
               className={`font-mono font-bold ${
                 stats.hasAlert
@@ -654,7 +683,7 @@ const SidebarItem: React.FC<SidebarItemProps> = ({
           {item.restricted && (
             <div className="mt-2 text-[10px] text-amber-300 flex items-center gap-1">
               <Lock className="w-3 h-3" />
-              <span>Accès réservé aux profils Référent / Admin</span>
+              <span>{L(lang, 'Accès réservé aux profils Référent / Admin', 'Access restricted to Learning Lead / Admin', 'ولوج محصور للمرجع / المسؤول')}</span>
             </div>
           )}
         </div>

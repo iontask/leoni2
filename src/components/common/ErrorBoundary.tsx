@@ -7,9 +7,13 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { AlertOctagon, RotateCcw, RefreshCw } from 'lucide-react';
 
+import { Language } from '../../types';
+import { L } from '../../i18n/translations';
+
 interface Props {
   children: ReactNode;
   moduleName?: string;
+  lang?: Language;
 }
 
 interface State {
@@ -37,13 +41,13 @@ export class ErrorBoundary extends Component<Props, State> {
 
   private handleHardReset = () => {
     try {
-      // Nettoyage sécurisé du cache corrompu éventuel
       localStorage.removeItem('leoni_sidebar_collapsed');
     } catch {}
     window.location.reload();
   };
 
   public render() {
+    const lang: Language = this.props.lang || 'fr';
     if (this.state.hasError) {
       return (
         <div className="p-6 my-4 bg-white border border-rose-200 rounded-2xl shadow-sm text-center max-w-2xl mx-auto">
@@ -51,10 +55,20 @@ export class ErrorBoundary extends Component<Props, State> {
             <AlertOctagon className="w-6 h-6" />
           </div>
           <h2 className="text-base font-bold text-slate-900 mb-1">
-            Une interruption est survenue dans {this.props.moduleName || 'ce module'}
+            {L(
+              lang,
+              `Une interruption est survenue dans ${this.props.moduleName || 'ce module'}`,
+              `An interruption occurred in ${this.props.moduleName || 'this module'}`,
+              `حدث توقف غير متوقع في ${this.props.moduleName || 'هذه الوحدة'}`
+            )}
           </h2>
           <p className="text-xs text-slate-500 mb-4">
-            Le système de protection industrielle a isolé l'erreur pour préserver l'intégrité de vos données.
+            {L(
+              lang,
+              "Le système de protection industrielle a isolé l'erreur pour préserver l'intégrité de vos données.",
+              'The industrial protection system isolated the error to preserve your data integrity.',
+              'قام نظام الحماية الصناعي بعزل الخطأ للحفاظ على سلامة بياناتك.'
+            )}
           </p>
 
           {this.state.error && (
@@ -70,7 +84,7 @@ export class ErrorBoundary extends Component<Props, State> {
               className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-xl text-xs font-semibold flex items-center gap-2 cursor-pointer transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Réessayer l'affichage</span>
+              <span>{L(lang, "Réessayer l'affichage", 'Retry Display', 'إعادة المحاولة')}</span>
             </button>
 
             <button
@@ -79,7 +93,7 @@ export class ErrorBoundary extends Component<Props, State> {
               className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium flex items-center gap-2 cursor-pointer transition-colors"
             >
               <RefreshCw className="w-4 h-4" />
-              <span>Actualiser l'application</span>
+              <span>{L(lang, "Actualiser l'application", 'Reload Application', 'تحديث التطبيق')}</span>
             </button>
           </div>
         </div>

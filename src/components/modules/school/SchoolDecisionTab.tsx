@@ -20,7 +20,7 @@ import {
   SchoolGroup,
   UserProfile
 } from '../../../types';
-import { TRANSLATIONS } from '../../../i18n/translations';
+import { TRANSLATIONS, L } from '../../../i18n/translations';
 import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
 
 interface SchoolDecisionTabProps {
@@ -92,10 +92,12 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
     .filter(Boolean)
     .join('\n');
 
-  const convocationMessageTemplate =
-    lang === 'ar'
-      ? `السلام عليكم، تذكير رسمي من مدرسة التكوين LEONI المغرب (فوج ${currentGroup.code}) : يرجى الحضور يوم غد على الساعة 07:30 صباحاً بورشة التكوين مع ارتداء حذاء السلامة والبدلة. بالتوفيق.`
-      : `Bonjour, rappel officiel de l’École de Formation LEONI Maroc (Session ${currentGroup.code}) : Convocation demain à 07h30 précises avec chaussures de sécurité ESD et blouse atelier. Bon courage.`;
+  const convocationMessageTemplate = L(
+    lang,
+    `Bonjour, rappel officiel de l’École de Formation LEONI Maroc (Session ${currentGroup.code}) : Convocation demain à 07h30 précises avec chaussures de sécurité ESD et blouse atelier. Bon courage.`,
+    `Hello, official reminder from LEONI Morocco Training School (Session ${currentGroup.code}): Please report tomorrow at 07:30 sharp with ESD safety shoes and shopfloor coat. Best regards.`,
+    `السلام عليكم، تذكير رسمي من مدرسة التكوين LEONI المغرب (فوج ${currentGroup.code}) : يرجى الحضور يوم غد على الساعة 07:30 صباحاً بورشة التكوين مع ارتداء حذاء السلامة والبدلة. بالتوفيق.`
+  );
 
   const handleCopyPhones = () => {
     navigator.clipboard.writeText(phoneNumbersList);
@@ -116,11 +118,16 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
         <ShieldCheck className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" />
         <div>
           <strong className="font-extrabold text-blue-900">
-            Validation collective & Règle de transfert automatique :
+            {L(lang, 'Validation collective & Règle de transfert automatique :', 'Batch Validation & Automatic Transfer Rule:', 'المصادقة الجماعية وقاعدة التحويل التلقائي:')}
           </strong>
           <p className="text-xs text-sky-800 mt-0.5 leading-relaxed">
-            {t.autoTransferNotice} Les recrues admises deviennent immédiatement éligibles au
-            test pratique d’affectation sur planche ou banc TNC en production.
+            {t.autoTransferNotice}{' '}
+            {L(
+              lang,
+              'Les recrues admises deviennent immédiatement éligibles au test pratique d’affectation sur planche ou banc TNC en production.',
+              'Passed recruits immediately become eligible for the practical assignment test on assembly boards or TNC electrical benches.',
+              'يصبح المستفيدون الناجحون مؤهلين فوراً للاختبار التطبيقي للتوجيه نحو لوحات التجميع أو الفحص الكهربائي.'
+            )}
           </p>
         </div>
       </div>
@@ -130,14 +137,19 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
         <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="font-bold text-sm text-slate-900">
-              {lang === 'ar' ? 'قرارات التخرج ومعدلات الدورة' : 'Résultats & Décisions de passage au poste'}
+              {L(lang, 'Résultats & Décisions de passage au poste', 'Results & Workstation Clearance Decisions', 'قرارات التخرج ومعدلات الدورة')}
             </h3>
             <p className="text-xs text-slate-500">
-              Seuil standard : Assiduité 5j + Note théorique ≥ 14/20 + Note pratique ≥ 14/20
+              {L(
+                lang,
+                'Seuil standard : Assiduité 5j + Note théorique ≥ 14/20 + Note pratique ≥ 14/20',
+                'Standard threshold: 5-day attendance + Theory ≥ 14/20 + Practical ≥ 14/20',
+                'المعيار القياسي: حضور 5 أيام + نظري ≥ 14/20 + تطبيقي ≥ 14/20'
+              )}
             </p>
           </div>
           <span className="text-xs font-mono font-bold text-slate-600 bg-white px-3 py-1.5 rounded-lg border border-slate-200">
-            Effectif : {recruits.length} recrue(s)
+            {L(lang, 'Effectif :', 'Headcount:', 'العدد:')} {recruits.length} {L(lang, 'recrue(s)', 'recruit(s)', 'مستفيد')}
           </span>
         </div>
 
@@ -164,16 +176,16 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
                   <div className="flex items-center gap-3 text-xs text-slate-500 font-mono">
                     <span>CIN: {recruit.cin}</span>
                     <span>•</span>
-                    <span>Jours: {recruit.ecoleJoursValides || 0}/5</span>
+                    <span>{L(lang, 'Jours:', 'Days:', 'الأيام:')} {recruit.ecoleJoursValides || 0}/5</span>
                     <span>•</span>
-                    <span>Tél: {recruit.telephone}</span>
+                    <span>{L(lang, 'Tél:', 'Tel:', 'الهاتف:')} {recruit.telephone}</span>
                   </div>
                 </div>
 
                 {/* Notes & Statut École */}
                 <div className="flex items-center gap-3 sm:gap-6">
                   <div className="text-right text-xs font-mono">
-                    <div className="text-slate-400">Théorie / Pratique</div>
+                    <div className="text-slate-400">{L(lang, 'Théorie / Pratique', 'Theory / Practical', 'نظري / تطبيقي')}</div>
                     <div className="font-bold text-slate-800 text-sm">
                       {theorie}/20 • {pratique}/20
                     </div>
@@ -192,7 +204,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
                       className="min-h-[48px] px-4 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 disabled:bg-slate-200"
                     >
                       <Award className="w-4 h-4" />
-                      <span>Évaluer & Valider</span>
+                      <span>{L(lang, 'Évaluer & Valider', 'Grade & Decide', 'تقييم ومصادقة')}</span>
                     </button>
                   )}
 
@@ -200,7 +212,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
                     type="button"
                     onClick={() => onSelectRecruit(recruit)}
                     className="min-h-[48px] min-w-[48px] rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 flex items-center justify-center cursor-pointer"
-                    title="Voir fiche complète"
+                    title={t.viewDetails}
                   >
                     <ChevronRight className="w-4 h-4" />
                   </button>
@@ -216,7 +228,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
         <div className="flex items-center justify-between">
           <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
             <Phone className="w-4 h-4 text-blue-700" />
-            {t.groupContacts} (Session {currentGroup.code})
+            {t.groupContacts} ({L(lang, 'Session', 'Session', 'فوج')} {currentGroup.code})
           </h3>
           <button
             type="button"
@@ -228,7 +240,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
             ) : (
               <Copy className="w-4 h-4" />
             )}
-            <span>{copiedPhones ? 'Numéros copiés !' : t.copyPhoneList}</span>
+            <span>{copiedPhones ? L(lang, 'Numéros copiés !', 'Numbers copied!', 'تم النسخ!') : t.copyPhoneList}</span>
           </button>
         </div>
 
@@ -244,7 +256,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
               onClick={handleCopyTemplate}
               className="text-xs font-bold text-blue-700 hover:underline flex items-center gap-1"
             >
-              {copiedTemplate ? 'Texte copié !' : 'Copier le message'}
+              {copiedTemplate ? L(lang, 'Texte copié !', 'Copied!', 'تم النسخ!') : L(lang, 'Copier le message', 'Copy Message', 'نسخ الرسالة')}
             </button>
           </div>
           <p className="text-xs text-slate-600 font-mono bg-white p-3 rounded-lg border border-slate-200">
@@ -260,10 +272,10 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
             <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h3 className="font-bold text-sm text-slate-900">
-                  Décision finale de fin d'école : {activeModalRecruit.nom} {activeModalRecruit.prenom}
+                  {L(lang, 'Décision finale de fin d’école :', 'Final School Graduation Decision:', 'قرار التخرج النهائي:')} {activeModalRecruit.nom} {activeModalRecruit.prenom}
                 </h3>
                 <p className="text-xs text-slate-500 font-mono">
-                  CIN : {activeModalRecruit.cin} • Session : {currentGroup.code}
+                  CIN : {activeModalRecruit.cin} • {L(lang, 'Session :', 'Session:', 'الفوج:')} {currentGroup.code}
                 </p>
               </div>
               <button
@@ -279,7 +291,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
               {/* Choix décision */}
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1.5">
-                  Décision du formateur
+                  {L(lang, 'Décision du formateur', 'Trainer Decision', 'قرار المدرب')}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   <button
@@ -292,7 +304,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
                     }`}
                   >
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>ADMIS</span>
+                    <span>{L(lang, 'ADMIS', 'PASSED', 'ناجح')}</span>
                   </button>
 
                   <button
@@ -305,7 +317,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
                     }`}
                   >
                     <AlertCircle className="w-4 h-4 text-amber-500" />
-                    <span>À REVOIR</span>
+                    <span>{L(lang, 'À REVOIR', 'RETAKE', 'استدراك')}</span>
                   </button>
 
                   <button
@@ -318,7 +330,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
                     }`}
                   >
                     <XCircle className="w-4 h-4 text-rose-600" />
-                    <span>NON ADMIS</span>
+                    <span>{L(lang, 'NON ADMIS', 'FAILED', 'راسب')}</span>
                   </button>
                 </div>
               </div>
@@ -327,7 +339,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    Note Théorique (/20)
+                    {L(lang, 'Note Théorique (/20)', 'Theory Score (/20)', 'نقطة النظري (/20)')}
                   </label>
                   <input
                     type="number"
@@ -342,7 +354,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
 
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    Note Pratique (/20)
+                    {L(lang, 'Note Pratique (/20)', 'Practical Score (/20)', 'نقطة التطبيقي (/20)')}
                   </label>
                   <input
                     type="number"
@@ -359,7 +371,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
               {/* Observations */}
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                  Observations et avis formateur (enregistré à l'audit)
+                  {L(lang, 'Observations et avis formateur (enregistré à l’audit)', 'Trainer observations & feedback (logged in audit)', 'ملاحظات المدرب (مسجلة في التدقيق)')}
                 </label>
                 <textarea
                   rows={3}
@@ -384,7 +396,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
                 onClick={handleConfirmDecision}
                 className="min-h-[44px] px-5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold cursor-pointer shadow-xs"
               >
-                Signer & Transférer au poste
+                {L(lang, 'Signer & Transférer au poste', 'Sign & Transfer to Station', 'توقيع وتحويل إلى المركز')}
               </button>
             </div>
           </div>

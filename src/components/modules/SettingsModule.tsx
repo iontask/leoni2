@@ -15,7 +15,7 @@ import {
   FileText
 } from 'lucide-react';
 import { SystemParameter, UserProfile, Language } from '../../types';
-import { TRANSLATIONS, formatDateDisplay, getRoleLabel } from '../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getRoleLabel, getParamDescription, getParamUnit } from '../../i18n/translations';
 import { PokaYokeEngine } from '../../engine/pokaYoke';
 
 interface SettingsModuleProps {
@@ -52,7 +52,12 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
     if (!motif.trim() || motif.trim().length < 6) {
       setFeedbackMsg({
         type: 'error',
-        text: 'Le motif de modification est obligatoire et audité (6 caractères minimum).'
+        text: L(
+          lang,
+          'Le motif de modification est obligatoire et audité (6 caractères minimum).',
+          'Change justification is mandatory and audited (minimum 6 characters).',
+          'مبرر التعديل إلزامي وخاضع للتدقيق (6 أحرف على الأقل).'
+        )
       });
       return;
     }
@@ -62,13 +67,18 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
       await onUpdateParameter(cle, editValue, motif.trim());
       setFeedbackMsg({
         type: 'success',
-        text: `Paramètre ${cle} mis à jour avec succès dans une nouvelle version signée.`
+        text: L(
+          lang,
+          `Paramètre ${cle} mis à jour avec succès dans une nouvelle version signée.`,
+          `Parameter ${cle} successfully updated in a new signed version.`,
+          `تم تحديث المعيار ${cle} بنجاح في إصدار جديد وموقع.`
+        )
       });
       setEditingKey(null);
     } catch (err: unknown) {
       setFeedbackMsg({
         type: 'error',
-        text: err instanceof Error ? err.message : 'Erreur lors de la mise à jour.'
+        text: err instanceof Error ? err.message : L(lang, 'Erreur lors de la mise à jour.', 'Error while updating parameter.', 'خطأ أثناء التحديث.')
       });
     } finally {
       setLoading(false);
@@ -85,7 +95,12 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             {t.navParametrage}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Gouvernance des durées, seuils et critères industriels. Versionnage strict et signature obligatoire.
+            {L(
+              lang,
+              'Gouvernance des durées, seuils et critères industriels. Versionnage strict et signature obligatoire.',
+              'Governance of industrial durations, thresholds, and criteria. Strict versioning and mandatory sign-off.',
+              'حوكمة المدد والعتبات والمعايير الصناعية. إصدارات مؤرخة وتوقيع إلزامي.'
+            )}
           </p>
         </div>
 
@@ -100,8 +115,8 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
             <UserCheck className="w-4 h-4" />
             <span>
               {canEdit
-                ? 'Accès Habilité (Référent Learning / Admin)'
-                : 'Mode Consultation Seule (Verrou Poka-Yoke)'}
+                ? L(lang, 'Accès Habilité (Référent Learning / Admin)', 'Authorized Access (Learning Lead / Admin)', 'صلاحية التعديل مفعلة')
+                : L(lang, 'Mode Consultation Seule (Verrou Poka-Yoke)', 'Read-Only Mode (Poka-Yoke Lock)', 'وضع القراءة فقط (إقفال بوكا-يوكي)')}
             </span>
           </span>
         </div>
@@ -145,17 +160,21 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
-                    {param.description}
+                    {getParamDescription(param, lang)}
                   </p>
                 </div>
 
                 <div className="text-right">
                   <span className="text-2xl font-extrabold text-slate-900 font-mono">
-                    {param.valeur}
+                    {typeof param.valeur === 'boolean'
+                      ? param.valeur
+                        ? L(lang, 'Activé', 'Enabled', 'مفعل')
+                        : L(lang, 'Désactivé', 'Disabled', 'معطل')
+                      : param.valeur}
                   </span>
                   {param.unite && (
                     <span className="text-xs font-medium text-slate-500 ml-1">
-                      {param.unite}
+                      {getParamUnit(param.unite, lang)}
                     </span>
                   )}
                 </div>
@@ -183,7 +202,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        Nouvelle valeur :
+                        {L(lang, 'Nouvelle valeur :', 'New Value:', 'القيمة الجديدة:')}
                       </label>
                       <input
                         type="number"
@@ -194,13 +213,18 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                     </div>
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-bold text-slate-700 mb-1">
-                        {t.paramReason} (Obligatoire pour audit) :
+                        {t.paramReason} ({L(lang, 'Obligatoire pour audit', 'Mandatory for audit', 'إلزامي للتدقيق')}) :
                       </label>
                       <input
                         type="text"
                         value={motif}
                         onChange={(e) => setMotif(e.target.value)}
-                        placeholder="Ex: Révision du standard d’acceptation selon directive usine 2026..."
+                        placeholder={L(
+                          lang,
+                          'Ex: Révision du standard d’acceptation selon directive usine 2026...',
+                          'E.g. Acceptance threshold revision per 2026 plant directive...',
+                          'مثال: مراجعة معيار القبول وفق توجيهات المصنع 2026...'
+                        )}
                         className="w-full min-h-[48px] px-3 rounded-xl border border-slate-300 text-xs sm:text-sm bg-white"
                       />
                     </div>
@@ -238,7 +262,7 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
                     }`}
                   >
                     <Sliders className="w-4 h-4" />
-                    <span>Modifier et créer nouvelle version</span>
+                    <span>{L(lang, 'Modifier et créer nouvelle version', 'Edit & Create New Version', 'تعديل وإنشاء إصدار جديد')}</span>
                   </button>
                 </div>
               )}

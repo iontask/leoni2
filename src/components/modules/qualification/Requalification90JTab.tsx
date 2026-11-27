@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { Recruit, Language, UserProfile } from '../../../types';
 import { Requalification90JRecord } from '../../../types/qualification';
-import { TRANSLATIONS, formatDateDisplay } from '../../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay } from '../../../i18n/translations';
 import { repositoryInstance } from '../../../repositories/storageRepository';
 
 interface Requalification90JTabProps {
@@ -29,36 +29,43 @@ const CRITERES_90J = [
   {
     id: 'R1',
     libelleFr: 'Maîtrise tous les modes opératoires de la ligne, minimum 3 postes',
+    libelleEn: 'Masters all line standard operating procedures, minimum 3 workstations',
     coeff: 0.15
   },
   {
     id: 'R2',
     libelleFr: 'Respect rigoureux du standard 5S et propreté du poste',
+    libelleEn: 'Strict compliance with 5S standards and workstation cleanliness',
     coeff: 0.15
   },
   {
     id: 'R3',
     libelleFr: 'Peut passer sans problème à un autre poste de la ligne',
+    libelleEn: 'Can smoothly rotate to another workstation on the line',
     coeff: 0.15
   },
   {
     id: 'R4',
     libelleFr: 'Capable de former un nouvel opérateur sans déviation',
+    libelleEn: 'Able to train a new operator without deviation',
     coeff: 0.15
   },
   {
     id: 'R5',
     libelleFr: 'Émet une nouvelle CIP (Idée d’Amélioration Continue)',
+    libelleEn: 'Submits a new CIP (Continuous Improvement Idea)',
     coeff: 0.10
   },
   {
     id: 'R6',
     libelleFr: 'Gestes et mesures qualité maintenus sans défaut',
+    libelleEn: 'Quality gestures and checks maintained with zero defects',
     coeff: 0.15
   },
   {
     id: 'R7',
     libelleFr: 'Connaît et applique le mode de réaction en situation inhabituelle',
+    libelleEn: 'Knows and applies the reaction plan in abnormal situations',
     coeff: 0.15
   }
 ];
@@ -74,7 +81,7 @@ export const Requalification90JTab: React.FC<Requalification90JTabProps> = ({
   const [records, setRecords] = useState<Requalification90JRecord[]>([]);
   const [selectedRecordId, setSelectedRecordId] = useState<string>('');
   const [isSaving, setIsSaving] = useState(false);
-  const [saveNotice, setSaveNotice] = useState<string | null>(null);
+  const [saveNotice, setSaveNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Load all 90J records
   const loadRecords = async () => {
@@ -141,15 +148,30 @@ export const Requalification90JTab: React.FC<Requalification90JTabProps> = ({
       };
 
       await repositoryInstance.saveRequalification90J(updated, currentUser);
-      setSaveNotice(
-        decision === 'MAINTIEN_AUTONOME'
-          ? 'Requalification réussie : Statut autonome maintenu (Carré fermé validé).'
-          : 'Poka-Yoke activé : Rétrogradation au Niveau L enregistrée avec prolongation.'
-      );
+      setSaveNotice({
+        type: 'success',
+        text:
+          decision === 'MAINTIEN_AUTONOME'
+            ? L(
+                lang,
+                'Requalification réussie : Statut autonome maintenu (Carré fermé validé).',
+                'Requalification passed: Autonomous status maintained (Closed Square validated).'
+              )
+            : L(
+                lang,
+                'Poka-Yoke activé : Rétrogradation au Niveau L enregistrée avec prolongation.',
+                'Poka-Yoke triggered: Downgrade to Level L recorded with extension.'
+              )
+      });
       await loadRecords();
       await onRefreshParent();
     } catch (e: any) {
-      alert(e.message || 'Erreur lors de la requalification.');
+      setSaveNotice({
+        type: 'error',
+        text:
+          e.message ||
+          L(lang, 'Erreur lors de la requalification.', 'Error during requalification.')
+      });
     } finally {
       setIsSaving(false);
     }
@@ -162,31 +184,49 @@ export const Requalification90JTab: React.FC<Requalification90JTabProps> = ({
         <div>
           <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
             <RotateCcw className="w-5 h-5 text-blue-600" />
-            Requalification à 90 Jours — Carré Fermé (Total 1,00)
+            {L(
+              lang,
+              'Requalification à 90 Jours — Carré Fermé (Total 1,00)',
+              '90-Day Requalification — Closed Square (Total 1.00)'
+            )}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Évaluation continue d’excellence. Si l’opérateur ne maintient pas les standards, retour immédiat au Niveau L (Poka-Yoke).
+            {L(
+              lang,
+              'Évaluation continue d’excellence. Si l’opérateur ne maintient pas les standards, retour immédiat au Niveau L (Poka-Yoke).',
+              'Continuous excellence review. If the operator does not sustain standards, immediate downgrade to Level L (Poka-Yoke).'
+            )}
           </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
           <span className="px-3 py-1.5 rounded-xl bg-amber-50 text-amber-900 border border-amber-200 font-bold flex items-center gap-1.5">
             <Clock className="w-4 h-4 text-amber-600" />
-            <span>Rappel Formateur &lt; 15 jours</span>
+            <span>{L(lang, 'Rappel Formateur < 15 jours', 'Trainer Reminder < 15 days')}</span>
           </span>
         </div>
       </div>
 
       {saveNotice && (
-        <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl text-xs flex items-center justify-between animate-fadeIn">
+        <div
+          className={`p-3 rounded-xl text-xs flex items-center justify-between animate-fadeIn border ${
+            saveNotice.type === 'error'
+              ? 'bg-rose-50 border-rose-300 text-rose-900'
+              : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+          }`}
+        >
           <span className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            {saveNotice}
+            {saveNotice.type === 'error' ? (
+              <XCircle className="w-4 h-4 text-rose-600" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            )}
+            {saveNotice.text}
           </span>
           <button
             type="button"
             onClick={() => setSaveNotice(null)}
-            className="text-emerald-700 hover:text-emerald-900 font-bold ml-4"
+            className="font-bold ml-4 cursor-pointer"
           >
             ×
           </button>
@@ -199,9 +239,11 @@ export const Requalification90JTab: React.FC<Requalification90JTabProps> = ({
         <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col">
           <div className="p-3.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between text-xs">
             <span className="font-bold text-slate-800">
-              Opérateurs suivis à J+90 ({records.length})
+              {L(lang, `Opérateurs suivis à J+90 (${records.length})`, `Operators Tracked at D+90 (${records.length})`)}
             </span>
-            <span className="text-slate-400 font-mono">Planification Auto</span>
+            <span className="text-slate-400 font-mono">
+              {L(lang, 'Planification Auto', 'Auto Scheduling')}
+            </span>
           </div>
 
           <div className="divide-y divide-slate-100 overflow-y-auto max-h-[600px]">
@@ -232,23 +274,25 @@ export const Requalification90JTab: React.FC<Requalification90JTabProps> = ({
                       }`}
                     >
                       {rec.statut === 'VALIDE'
-                        ? 'CARRÉ FERMÉ'
+                        ? L(lang, 'CARRÉ FERMÉ', 'CLOSED SQUARE')
                         : rec.statut === 'RETROGRADE'
-                        ? 'RÉTROGRADÉ'
-                        : `${rec.joursRestants}j restants`}
+                        ? L(lang, 'RÉTROGRADÉ', 'DOWNGRADED')
+                        : L(lang, `${rec.joursRestants}j restants`, `${rec.joursRestants}d left`)}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono mt-1">
                     <span>{rec.matricule}</span>
                     <span>•</span>
-                    <span>Échéance : {formatDateDisplay(rec.dateEcheance90J)}</span>
+                    <span>
+                      {L(lang, 'Échéance', 'Due Date')}: {formatDateDisplay(rec.dateEcheance90J)}
+                    </span>
                   </div>
 
                   <div className="flex items-center justify-between text-[11px] text-slate-600 mt-1">
                     <span>{rec.workstationCode}</span>
                     <span className="font-mono font-bold text-slate-700">
-                      Score : {rec.scoreRequalification}/1.00
+                      {L(lang, 'Score', 'Score')}: {rec.scoreRequalification}/1.00
                     </span>
                   </div>
                 </div>
@@ -268,18 +312,20 @@ export const Requalification90JTab: React.FC<Requalification90JTabProps> = ({
                     {activeRecord.nom} {activeRecord.prenom}
                   </h3>
                   <div className="text-xs text-slate-500 font-mono">
-                    Matricule : {activeRecord.matricule} • Poste : {activeRecord.workstationCode}
+                    {L(lang, 'Matricule', 'Employee ID')}: {activeRecord.matricule} • {L(lang, 'Poste', 'Station')}: {activeRecord.workstationCode}
                   </div>
                 </div>
 
                 <div className="text-right">
-                  <span className="text-xs text-slate-400 block font-semibold">Score Carré Fermé</span>
+                  <span className="text-xs text-slate-400 block font-semibold">
+                    {L(lang, 'Score Carré Fermé', 'Closed Square Score')}
+                  </span>
                   <span
                     className={`text-lg font-black font-mono ${
                       roundedScore >= 0.85 ? 'text-emerald-700' : 'text-slate-800'
                     }`}
                   >
-                    {roundedScore.toFixed(2)} / 1,00 ({Math.round(roundedScore * 100)}%)
+                    {roundedScore.toFixed(2)} / 1.00 ({Math.round(roundedScore * 100)}%)
                   </span>
                 </div>
               </div>
@@ -287,7 +333,11 @@ export const Requalification90JTab: React.FC<Requalification90JTabProps> = ({
               {/* Grille des critères R1 à R7 */}
               <div className="space-y-2.5">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
-                  Évaluation des 7 Critères Officiels de Requalification
+                  {L(
+                    lang,
+                    'Évaluation des 7 Critères Officiels de Requalification',
+                    'Evaluation of the 7 Official Requalification Criteria'
+                  )}
                 </span>
 
                 <div className="space-y-2">
@@ -309,7 +359,7 @@ export const Requalification90JTab: React.FC<Requalification90JTabProps> = ({
                             {crit.id}
                           </span>
                           <span className="text-slate-800 leading-snug">
-                            {crit.libelleFr}{' '}
+                            {lang === 'en' ? crit.libelleEn : crit.libelleFr}{' '}
                             <strong className="text-slate-500 font-mono">({crit.coeff})</strong>
                           </span>
                         </div>
@@ -348,19 +398,32 @@ export const Requalification90JTab: React.FC<Requalification90JTabProps> = ({
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-start gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                 <div>
-                  <strong>Règle Poka-Yoke LEONI :</strong> Si l'opérateur ne maintient pas les actions ou si le score est inférieur aux exigences, la décision de <em>Rétrogradation</em> le replace immédiatement au Niveau L en apprentissage avec motif consigné.
+                  <strong>{L(lang, 'Règle Poka-Yoke LEONI :', 'LEONI Poka-Yoke Rule:')}</strong>{' '}
+                  {L(
+                    lang,
+                    'Si l’opérateur ne maintient pas les actions ou si le score est inférieur aux exigences, la décision de Rétrogradation le replace immédiatement au Niveau L en apprentissage avec motif consigné.',
+                    'If the operator fails to sustain standards or scores below threshold, the Downgrade decision immediately returns them to Level L training with a logged reason.'
+                  )}
                 </div>
               </div>
 
               {/* Observations */}
               <div className="space-y-1">
                 <label className="text-xs font-semibold text-slate-700 block">
-                  Observations de l'évaluateur (Formateur / Responsable) :
+                  {L(
+                    lang,
+                    'Observations de l’évaluateur (Formateur / Responsable) :',
+                    'Evaluator Remarks (Trainer / Manager):'
+                  )}
                 </label>
                 <textarea
                   value={observations}
                   onChange={(e) => setObservations(e.target.value)}
-                  placeholder="Justification, constats atelier ou axes d'amélioration..."
+                  placeholder={L(
+                    lang,
+                    'Justification, constats atelier ou axes d’amélioration...',
+                    'Justification, shop-floor observations, or improvement areas...'
+                  )}
                   className="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-blue-500 h-16 resize-none"
                 />
               </div>
@@ -374,7 +437,7 @@ export const Requalification90JTab: React.FC<Requalification90JTabProps> = ({
                   className="min-h-[48px] px-4 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-900 border border-rose-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4 text-rose-700" />
-                  <span>Rétrogradation Niveau L (Échec)</span>
+                  <span>{L(lang, 'Rétrogradation Niveau L (Échec)', 'Downgrade to Level L (Fail)')}</span>
                 </button>
 
                 <button
@@ -384,13 +447,17 @@ export const Requalification90JTab: React.FC<Requalification90JTabProps> = ({
                   className="min-h-[48px] px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-2 shadow-xs cursor-pointer disabled:bg-slate-300 disabled:cursor-not-allowed"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Valider Requalification (Carré Fermé)</span>
+                  <span>{L(lang, 'Valider Requalification (Carré Fermé)', 'Approve Requalification (Closed Square)')}</span>
                 </button>
               </div>
             </>
           ) : (
             <div className="p-12 text-center text-slate-400">
-              Sélectionnez un opérateur pour procéder à son évaluation Carré Fermé à 90 jours.
+              {L(
+                lang,
+                'Sélectionnez un opérateur pour procéder à son évaluation Carré Fermé à 90 jours.',
+                'Select an operator to perform their 90-day Closed Square evaluation.'
+              )}
             </div>
           )}
         </div>

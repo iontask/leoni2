@@ -12,7 +12,7 @@ import {
   BookOpen
 } from 'lucide-react';
 import { Language, Recruit, TrainingContent, TrainingTheme, UserProfile } from '../../../types';
-import { TRANSLATIONS } from '../../../i18n/translations';
+import { TRANSLATIONS, L } from '../../../i18n/translations';
 
 interface SchoolSupportsTabProps {
   contents: TrainingContent[];
@@ -51,15 +51,15 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
   const getThemeBadge = (theme: TrainingTheme) => {
     switch (theme) {
       case 'SECURITE_5S':
-        return { label: '5S & Sécurité', color: 'bg-emerald-100 text-emerald-800' };
+        return { label: L(lang, '5S & Sécurité', '5S & Safety', '5S والسلامة'), color: 'bg-emerald-100 text-emerald-800' };
       case 'CABLERIE_BASE':
-        return { label: 'Schémas & Normes DIN', color: 'bg-blue-100 text-blue-800' };
+        return { label: L(lang, 'Schémas & Normes DIN', 'Wiring & DIN Standards', 'المخططات ومعايير DIN'), color: 'bg-blue-100 text-blue-800' };
       case 'CONNECTIQUE':
-        return { label: 'Connectique & Toufix', color: 'bg-purple-100 text-purple-800' };
+        return { label: L(lang, 'Connectique & Toufix', 'Connectors & Toufix', 'الموصلات وتوفيكس'), color: 'bg-purple-100 text-purple-800' };
       case 'GESTE_POSTE':
-        return { label: 'Sertissage & Gestuelle', color: 'bg-amber-100 text-amber-800' };
+        return { label: L(lang, 'Sertissage & Gestuelle', 'Crimping & Technique', 'الكبس والحركات المهنية'), color: 'bg-amber-100 text-amber-800' };
       case 'QUALITE_DEFAUT':
-        return { label: 'Qualité Zéro Défaut', color: 'bg-rose-100 text-rose-800' };
+        return { label: L(lang, 'Qualité Zéro Défaut', 'Zero-Defect Quality', 'جودة صفر عيوب'), color: 'bg-rose-100 text-rose-800' };
     }
   };
 
@@ -87,17 +87,22 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
           <div>
             <h2 className="font-extrabold text-slate-900 text-sm flex items-center gap-2">
               <BookOpen className="w-4 h-4 text-blue-700" />
-              {lang === 'ar' ? 'المكتبة الرقمية لمدرسة التكوين' : 'Supports de cours & bibliothèque technique (J1 à J5)'}
+              {L(lang, 'Supports de cours & bibliothèque technique (J1 à J5)', 'Training Materials & Technical Library (D1–D5)', 'المكتبة الرقمية لمدرسة التكوين')}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Fiches standards LEONI, modes opératoires de câblage et vidéos de démonstration du geste qualité.
+              {L(
+                lang,
+                'Fiches standards LEONI, modes opératoires de câblage et vidéos de démonstration du geste qualité.',
+                'LEONI standard sheets, wire harness SOPs, and quality technique demonstration videos.',
+                'البطاقات المعيارية ليوني، طرق عمل الكابلات وفيديوهات حركات الجودة.'
+              )}
             </p>
           </div>
 
           {/* Choix de la recrue active */}
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold text-slate-500 whitespace-nowrap">
-              Suivi recrue :
+              {L(lang, 'Suivi recrue :', 'Track recruit:', 'تتبع المستفيد:')}
             </span>
             <select
               value={selectedRecruitId}
@@ -125,7 +130,7 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Tous les jours (J1-J5)
+              {L(lang, 'Tous les jours (J1-J5)', 'All Days (D1–D5)', 'جميع الأيام (1-5)')}
             </button>
             {days.map((d) => (
               <button
@@ -138,7 +143,7 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                J{d}
+                {L(lang, `J${d}`, `D${d}`, `ي${d}`)}
               </button>
             ))}
           </div>
@@ -153,7 +158,7 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Tous les thèmes
+              {L(lang, 'Tous les thèmes', 'All Topics', 'جميع المواضيع')}
             </button>
             <button
               type="button"
@@ -164,7 +169,7 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              5S / Sécurité
+              {L(lang, '5S / Sécurité', '5S / Safety', '5S / السلامة')}
             </button>
             <button
               type="button"
@@ -175,7 +180,7 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Normes DIN
+              {L(lang, 'Normes DIN', 'DIN Standards', 'معايير DIN')}
             </button>
             <button
               type="button"
@@ -186,7 +191,7 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Connectique
+              {L(lang, 'Connectique', 'Connectors', 'الموصلات')}
             </button>
           </div>
         </div>
@@ -239,7 +244,8 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
                     <span>~{content.dureeEstimeeMinutes} min</span>
                   </div>
                   <div className="text-[11px] text-slate-600">
-                    Consulté par : <strong>{content.consulteParRecrues.length} recrue(s)</strong>
+                    {L(lang, 'Consulté par :', 'Reviewed by:', 'اطّلع عليه:')}{' '}
+                    <strong>{content.consulteParRecrues.length} {L(lang, 'recrue(s)', 'recruit(s)', 'مستفيد')}</strong>
                   </div>
                 </div>
               </div>
@@ -252,7 +258,7 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
                   className="min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Eye className="w-4 h-4 text-slate-500" />
-                  <span>Consulter</span>
+                  <span>{L(lang, 'Consulter', 'View', 'عرض')}</span>
                 </button>
 
                 {hasConsulted ? (
@@ -283,14 +289,14 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
             <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center font-bold text-xs">
-                  J{activeContentForPreview.jourEcoleRattache}
+                  {L(lang, `J${activeContentForPreview.jourEcoleRattache}`, `D${activeContentForPreview.jourEcoleRattache}`)}
                 </div>
                 <div>
                   <h3 className="font-bold text-sm text-slate-900">
                     {lang === 'ar' ? activeContentForPreview.titreAr : activeContentForPreview.titreFr}
                   </h3>
                   <p className="text-xs text-slate-500 font-mono">
-                    Code doc : {activeContentForPreview.code} • Format : {activeContentForPreview.typeSupport}
+                    {L(lang, 'Code doc :', 'Doc code:', 'رمز الوثيقة:')} {activeContentForPreview.code} • {L(lang, 'Format :', 'Format:', 'الصيغة:')} {activeContentForPreview.typeSupport}
                   </p>
                 </div>
               </div>
@@ -315,7 +321,7 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
 
               <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 text-blue-950">
                 <h4 className="font-extrabold text-xs uppercase tracking-wider text-blue-800 mb-1">
-                  Objectifs pédagogiques & Standard LEONI
+                  {L(lang, 'Objectifs pédagogiques & Standard LEONI', 'Learning Objectives & LEONI Standard', 'الأهداف البيداغوجية ومعيار ليوني')}
                 </h4>
                 <p className="text-xs leading-relaxed">
                   {lang === 'ar'
@@ -325,15 +331,15 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
               </div>
 
               <div className="text-xs text-slate-500 space-y-1">
-                <div>• Règle Poka-Yoke : interdiction formelle de manipulation sans validation du geste de dénudage.</div>
-                <div>• Norme qualité : contrôle visuel 100% de l’insertion et test de rétention mécanique.</div>
-                <div>• Traçabilité : l’enregistrement de consultation est consigné au journal d’audit.</div>
+                <div>• {L(lang, 'Règle Poka-Yoke : interdiction formelle de manipulation sans validation du geste de dénudage.', 'Poka-Yoke Rule: strictly prohibited to handle parts without stripping technique validation.', 'قاعدة بوكا-يوكي: يمنع التعامل قبل المصادقة على حركة التعرية.')}</div>
+                <div>• {L(lang, 'Norme qualité : contrôle visuel 100% de l’insertion et test de rétention mécanique.', 'Quality Standard: 100% visual insertion check and mechanical pull-out retention test.', 'معيار الجودة: فحص بصري 100% واختبار التثبيت الميكانيكي.')}</div>
+                <div>• {L(lang, 'Traçabilité : l’enregistrement de consultation est consigné au journal d’audit.', 'Traceability: review confirmation is permanently recorded in the audit log.', 'التتبع: يُسجل الاطلاع في سجل التدقيق.')}</div>
               </div>
             </div>
 
             <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
               <span className="text-xs text-slate-500 font-mono">
-                Site : LEONI Bouskoura
+                {L(lang, 'Site : LEONI Bouskoura', 'Plant: LEONI Bouskoura', 'الموقع: ليوني بوسكورة')}
               </span>
               <div className="flex gap-2">
                 <button
@@ -352,7 +358,7 @@ export const SchoolSupportsTab: React.FC<SchoolSupportsTabProps> = ({
                     }}
                     className="min-h-[44px] px-5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold"
                   >
-                    Valider consultation recrue
+                    {L(lang, 'Valider consultation recrue', 'Confirm Recruit Review', 'تأكيد اطلاع المستفيد')}
                   </button>
                 )}
               </div>

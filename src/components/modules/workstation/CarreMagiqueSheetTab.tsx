@@ -33,7 +33,7 @@ import {
   WorkstationDailyRecord
 } from '../../../types/carreMagique';
 import { CarreMagiqueEngine, LEONI_DEFECT_TYPES } from '../../../engine/carreMagiqueEngine';
-import { formatDateDisplay, maskCIN } from '../../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, maskCIN } from '../../../i18n/translations';
 
 interface CarreMagiqueSheetTabProps {
   sheet: CarreMagiqueSheet;
@@ -58,6 +58,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
   onOpenPrintModal,
   onOpenBenchmarkModal
 }) => {
+  const t = TRANSLATIONS[lang];
   const [activeSection, setActiveSection] = useState<'SUIVI_28J' | 'CARRE_MAGIQUE' | 'VISAS'>('SUIVI_28J');
   const [selectedPhase, setSelectedPhase] = useState<CarreMagiquePhase>('PHASE_1');
 
@@ -122,7 +123,13 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
   const handleConfirmVisaSignature = async () => {
     if (!signingRole) return;
     if (!enteredPin || enteredPin.trim().length < 4) {
-      setPinError('Veuillez saisir votre code personnel officiel (4 chiffres minimum).');
+      setPinError(
+        L(
+          lang,
+          'Veuillez saisir votre code personnel officiel (4 chiffres minimum).',
+          'Please enter your official personal PIN code (minimum 4 digits).'
+        )
+      );
       return;
     }
     await onSignVisa(signingRole, enteredPin);
@@ -150,7 +157,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] font-mono tracking-widest uppercase bg-slate-800 text-slate-300 px-2 py-0.5 rounded-sm">
-                  Canevas Officiel LEONI
+                  {L(lang, 'Canevas Officiel LEONI', 'Official LEONI Canvas')}
                 </span>
                 <span className="text-xs text-amber-300 font-semibold font-mono">
                   {sheet.posteCode}
@@ -169,7 +176,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
               className="min-h-[44px] px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
-              <span>Banc Barème Excel</span>
+              <span>{L(lang, 'Banc Barème Excel', 'Excel Scoring Bench')}</span>
             </button>
 
             <button
@@ -178,7 +185,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
               className="min-h-[44px] px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold flex items-center gap-2 cursor-pointer shadow-sm transition-colors"
             >
               <Printer className="w-4 h-4" />
-              <span>Imprimer / PDF</span>
+              <span>{L(lang, 'Imprimer / PDF', 'Print / PDF')}</span>
             </button>
           </div>
         </div>
@@ -187,28 +194,28 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
         <div className="p-5 bg-slate-50/70 border-b border-slate-200">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
             <div>
-              <span className="text-slate-400 block text-[11px] font-medium">Matricule SAP :</span>
+              <span className="text-slate-400 block text-[11px] font-medium">{L(lang, 'Matricule SAP :', 'SAP Employee ID:')}</span>
               <strong className="text-blue-900 font-mono text-sm">{sheet.matricule || maskCIN(recruit.cin, currentUser.role)}</strong>
             </div>
             <div>
-              <span className="text-slate-400 block text-[11px] font-medium">Équipe de faction :</span>
+              <span className="text-slate-400 block text-[11px] font-medium">{L(lang, 'Équipe de faction :', 'Production shift:')}</span>
               <strong className="text-slate-800">{sheet.equipe}</strong>
             </div>
             <div>
-              <span className="text-slate-400 block text-[11px] font-medium">Famille métier :</span>
+              <span className="text-slate-400 block text-[11px] font-medium">{L(lang, 'Famille métier :', 'Workstation family:')}</span>
               <strong className="text-slate-800">{sheet.famillePoste}</strong>
             </div>
             <div>
-              <span className="text-slate-400 block text-[11px] font-medium">Date début suivi :</span>
+              <span className="text-slate-400 block text-[11px] font-medium">{L(lang, 'Date début suivi :', 'Follow-up start date:')}</span>
               <strong className="text-slate-800 font-mono">{formatDateDisplay(sheet.dateDebutSuivi)}</strong>
             </div>
 
             <div>
-              <span className="text-slate-400 block text-[11px] font-medium">Raison du suivi :</span>
+              <span className="text-slate-400 block text-[11px] font-medium">{L(lang, 'Raison du suivi :', 'Follow-up reason:')}</span>
               <span className="text-slate-700 font-medium">{sheet.raisonSuivi}</span>
             </div>
             <div className="col-span-1 sm:col-span-3">
-              <span className="text-slate-400 block text-[11px] font-medium">Objectifs de référence :</span>
+              <span className="text-slate-400 block text-[11px] font-medium">{L(lang, 'Objectifs de référence :', 'Baseline targets:')}</span>
               <span className="text-slate-700 font-medium">
                 Q: <strong className="text-slate-900">{sheet.objectifQualite}</strong> • P: <strong className="text-slate-900">{sheet.objectifProductivite}</strong>
               </span>
@@ -221,21 +228,21 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-2 bg-amber-50 text-amber-900 px-3.5 py-1.5 rounded-xl border border-amber-200 text-xs font-bold">
               <Flame className="w-4 h-4 text-amber-600" />
-              <span>Série Q&P consécutive : {evaluation.serieQPConsecutive} / 28 jours</span>
+              <span>{L(lang, 'Série Q&P consécutive', 'Consecutive Q&P streak')} : {evaluation.serieQPConsecutive} / 28 {L(lang, 'jours', 'days')}</span>
             </div>
 
             {evaluation.niveauUAcquisParSerie && (
               <span className="bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-extrabold px-3 py-1 rounded-xl flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Niveau U acquis (28 jours consécutifs Q & P tenus)</span>
+                <span>{L(lang, 'Niveau U acquis (28 jours consécutifs Q & P tenus)', 'Level U achieved (28 consecutive Q & P days met)')}</span>
               </span>
             )}
           </div>
 
           <div className="text-right">
-            <span className="text-xs text-slate-500">Avancement cycle atelier :</span>{' '}
+            <span className="text-xs text-slate-500">{L(lang, 'Avancement cycle atelier :', 'Shop-floor cycle progress:')}</span>{' '}
             <strong className="text-xs font-mono text-slate-900">
-              {evaluation.joursCompletes} / 28 jours
+              {evaluation.joursCompletes} / 28 {L(lang, 'jours', 'days')}
             </strong>
           </div>
         </div>
@@ -246,7 +253,12 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
             <ShieldAlert className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             <div className="text-xs space-y-1">
               <strong className="font-bold block text-rose-950">
-                {lang === 'ar' ? 'إنذار وقائي حاسم (Poka-Yoke) : إقفال فوري للمسار' : 'Verrou Poka-Yoke Actif : Mise en autonomie strictement bloquée'}
+                {L(
+                  lang,
+                  'Verrou Poka-Yoke Actif : Mise en autonomie strictement bloquée',
+                  'Poka-Yoke Lock Active: Autonomy sign-off strictly blocked',
+                  'إنذار وقائي حاسم (Poka-Yoke) : إقفال فوري للمسار'
+                )}
               </strong>
               <p>{lang === 'ar' ? evaluation.messageVerrouillageAr : evaluation.messageVerrouillageFr}</p>
             </div>
@@ -259,7 +271,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
           <div>
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-              Synthèse Officielle de Décision (Feuille Décision LEONI)
+              {L(lang, 'Synthèse Officielle de Décision (Feuille Décision LEONI)', 'Official Decision Summary (LEONI Decision Sheet)')}
             </span>
             <div className="flex items-center gap-3 mt-1">
               <h2 className="text-lg font-black text-slate-900 tracking-tight">
@@ -283,22 +295,22 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
 
           <div className="flex items-center gap-4 bg-slate-50 px-4 py-2.5 rounded-2xl border border-slate-200">
             <div className="text-center">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">Phase 1 (Niv I)</span>
+              <span className="text-[10px] text-slate-400 block uppercase font-bold">{L(lang, 'Phase 1 (Niv I)', 'Phase 1 (Lvl I)')}</span>
               <span className="font-mono font-bold text-xs text-slate-800">{evaluation.scorePhase1} / 0,24</span>
             </div>
             <span className="text-slate-300">+</span>
             <div className="text-center">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">Phase 2 (Niv L)</span>
+              <span className="text-[10px] text-slate-400 block uppercase font-bold">{L(lang, 'Phase 2 (Niv L)', 'Phase 2 (Lvl L)')}</span>
               <span className="font-mono font-bold text-xs text-slate-800">{evaluation.scorePhase2} / 0,50</span>
             </div>
             <span className="text-slate-300">+</span>
             <div className="text-center">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">Phase 3 (Niv U)</span>
+              <span className="text-[10px] text-slate-400 block uppercase font-bold">{L(lang, 'Phase 3 (Niv U)', 'Phase 3 (Lvl U)')}</span>
               <span className="font-mono font-bold text-xs text-slate-800">{evaluation.scorePhase3} / 0,26</span>
             </div>
             <span className="text-slate-300">=</span>
             <div className="text-right pl-2 border-l border-slate-200">
-              <span className="text-[10px] text-slate-500 block uppercase font-bold">Score Total</span>
+              <span className="text-[10px] text-slate-500 block uppercase font-bold">{L(lang, 'Score Total', 'Total Score')}</span>
               <span className="font-mono font-black text-base text-blue-900">
                 {evaluation.scoreTotalPhases123} / 1,00 ({evaluation.scoreTotalPourcent}%)
               </span>
@@ -312,24 +324,35 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
             <div className="flex items-center gap-2 font-bold text-rose-950">
               <AlertTriangle className="w-4 h-4 text-rose-600" />
               <span>
-                {evaluation.criteresBloquantsNOK.length} critère(s) bloquant(s) non conforme(s) obligatoire(s) :
+                {evaluation.criteresBloquantsNOK.length}{' '}
+                {L(lang, 'critère(s) bloquant(s) non conforme(s) obligatoire(s) :', 'mandatory blocking criterion(s) non-compliant:')}
               </span>
             </div>
             <ul className="list-disc list-inside space-y-1 pl-2 font-medium">
               {evaluation.criteresBloquantsNOK.map((b) => (
                 <li key={String(b.numero)}>
-                  Critère N°<strong>{b.numero}</strong> : {b.libelleFr} ({b.phase})
+                  {L(lang, 'Critère N°', 'Criterion No.')}<strong>{b.numero}</strong> : {b.libelleFr} ({b.phase})
                 </li>
               ))}
             </ul>
             <p className="text-[11px] text-rose-700 font-sans">
-              Règle LEONI : Un échec sur l'un de ces critères bloque la mise en autonomie même si le score dépasse 80%.
+              {L(
+                lang,
+                "Règle LEONI : Un échec sur l'un de ces critères bloque la mise en autonomie même si le score dépasse 80%.",
+                'LEONI Rule: Failing any of these criteria blocks autonomy sign-off even if the total score exceeds 80%.'
+              )}
             </p>
           </div>
         ) : (
           <div className="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2 font-medium">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>Tous les critères bloquants obligatoires (15, 16, 17, 18, 20, 26, 29) sont validés conformes.</span>
+            <span>
+              {L(
+                lang,
+                'Tous les critères bloquants obligatoires (15, 16, 17, 18, 20, 26, 29) sont validés conformes.',
+                'All mandatory blocking criteria (15, 16, 17, 18, 20, 26, 29) are validated as compliant.'
+              )}
+            </span>
           </div>
         )}
 
@@ -350,7 +373,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
           }`}
         >
           <Calendar className="w-4 h-4" />
-          <span>Suivi Quotidien sur 28 Jours ({sheet.suiviJours.length} j)</span>
+          <span>{L(lang, 'Suivi Quotidien sur 28 Jours', '28-Day Daily Follow-up')} ({sheet.suiviJours.length} {L(lang, 'j', 'd')})</span>
         </button>
 
         <button
@@ -363,7 +386,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
           }`}
         >
           <Layers className="w-4 h-4" />
-          <span>Grille Carré Magique (Phases & Requalification)</span>
+          <span>{L(lang, 'Grille Carré Magique (Phases & Requalification)', 'Magic Square Grid (Phases & Requalification)')}</span>
         </button>
 
         <button
@@ -376,7 +399,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
           }`}
         >
           <KeyRound className="w-4 h-4" />
-          <span>Cartouche des 4 Visas Officiels</span>
+          <span>{L(lang, 'Cartouche des 4 Visas Officiels', '4 Official Sign-offs Block')}</span>
         </button>
       </div>
 
@@ -385,10 +408,14 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
         <div className="bg-white rounded-3xl border border-slate-200 shadow-2xs overflow-hidden">
           <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
             <span className="text-xs font-bold text-slate-800">
-              Relevé journalier : Ponctualité, Objectif Qualité (Q), Objectif Productivité (P), Défauts
+              {L(
+                lang,
+                'Relevé journalier : Ponctualité, Objectif Qualité (Q), Objectif Productivité (P), Défauts',
+                'Daily log: Punctuality, Quality Target (Q), Productivity Target (P), Defects'
+              )}
             </span>
             <span className="text-[11px] text-slate-500">
-              Suivi à 100% des défauts de l'opérateur en formation
+              {L(lang, "Suivi à 100% des défauts de l'opérateur en formation", '100% defect tracking for operator in training')}
             </span>
           </div>
 
@@ -396,15 +423,15 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
             <table className="w-full text-xs text-left">
               <thead>
                 <tr className="bg-slate-100/70 border-b border-slate-200 text-slate-600 font-bold text-[11px]">
-                  <th className="p-3 text-center w-12">Jour</th>
-                  <th className="p-3 w-28">Date</th>
-                  <th className="p-3 text-center w-24">Ponctualité</th>
-                  <th className="p-3 text-center w-20">Obj Q</th>
-                  <th className="p-3 text-center w-20">Obj P</th>
-                  <th className="p-3 text-center w-24">Défauts</th>
-                  <th className="p-3">Détail des types de défauts</th>
-                  <th className="p-3 text-center w-28">Pointé par</th>
-                  <th className="p-3 text-right w-24">Action</th>
+                  <th className="p-3 text-center w-12">{L(lang, 'Jour', 'Day')}</th>
+                  <th className="p-3 w-28">{L(lang, 'Date', 'Date')}</th>
+                  <th className="p-3 text-center w-24">{L(lang, 'Ponctualité', 'Punctuality')}</th>
+                  <th className="p-3 text-center w-20">{L(lang, 'Obj Q', 'Q Goal')}</th>
+                  <th className="p-3 text-center w-20">{L(lang, 'Obj P', 'P Goal')}</th>
+                  <th className="p-3 text-center w-24">{L(lang, 'Défauts', 'Defects')}</th>
+                  <th className="p-3">{L(lang, 'Détail des types de défauts', 'Defect types breakdown')}</th>
+                  <th className="p-3 text-center w-28">{L(lang, 'Pointé par', 'Logged by')}</th>
+                  <th className="p-3 text-right w-24">{L(lang, 'Action', 'Action')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -419,7 +446,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                       }`}
                     >
                       <td className="p-3 text-center font-mono font-bold text-slate-900">
-                        J{day.jourIndex}
+                        {L(lang, 'J', 'D')}{day.jourIndex}
                       </td>
                       <td className="p-3 font-mono text-[11px] text-slate-600">
                         {formatDateDisplay(day.date)}
@@ -434,7 +461,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                               : 'bg-rose-100 text-rose-800'
                           }`}
                         >
-                          {day.ponctualite === 'A_L_HEURE' ? 'À l’heure' : day.ponctualite === 'RETARD' ? 'Retard' : 'Absent'}
+                          {day.ponctualite === 'A_L_HEURE' ? L(lang, 'À l’heure', 'On time') : day.ponctualite === 'RETARD' ? L(lang, 'Retard', 'Late') : L(lang, 'Absent', 'Absent')}
                         </span>
                       </td>
                       <td className="p-3 text-center font-bold">
@@ -481,7 +508,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                             ))}
                           </div>
                         ) : (
-                          <span className="text-slate-400 italic">Aucun défaut</span>
+                          <span className="text-slate-400 italic">{L(lang, 'Aucun défaut', 'No defects')}</span>
                         )}
                       </td>
                       <td className="p-3 text-center font-mono text-[11px] text-slate-500">
@@ -493,7 +520,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                           onClick={() => setEditingDay({ ...day })}
                           className="min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 font-semibold text-xs cursor-pointer"
                         >
-                          Modifier
+                          {L(lang, 'Modifier', 'Edit')}
                         </button>
                       </td>
                     </tr>
@@ -520,10 +547,10 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-bold text-xs">Phase 1 : Niveau I</span>
+                <span className="font-bold text-xs">{L(lang, 'Phase 1 : Niveau I', 'Phase 1: Level I')}</span>
                 <span className="font-mono text-[11px]">{evaluation.scorePhase1}/0,24</span>
               </div>
-              <span className="text-[10px] text-slate-400 block mt-0.5">4 premiers jours</span>
+              <span className="text-[10px] text-slate-400 block mt-0.5">{L(lang, '4 premiers jours', 'First 4 days')}</span>
             </button>
 
             <button
@@ -538,11 +565,11 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
               <div className="flex items-center justify-between">
                 <span className="font-bold text-xs flex items-center gap-1">
                   {!canAccessPhase2 && <Lock className="w-3 h-3 text-amber-500" />}
-                  <span>Phase 2 : Niveau L</span>
+                  <span>{L(lang, 'Phase 2 : Niveau L', 'Phase 2: Level L')}</span>
                 </span>
                 <span className="font-mono text-[11px]">{evaluation.scorePhase2}/0,50</span>
               </div>
-              <span className="text-[10px] text-slate-400 block mt-0.5">10 premiers jours (5 bloquants)</span>
+              <span className="text-[10px] text-slate-400 block mt-0.5">{L(lang, '10 premiers jours (5 bloquants)', 'First 10 days (5 blocking)')}</span>
             </button>
 
             <button
@@ -557,11 +584,11 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
               <div className="flex items-center justify-between">
                 <span className="font-bold text-xs flex items-center gap-1">
                   {!canAccessPhase3 && <Lock className="w-3 h-3 text-amber-500" />}
-                  <span>Phase 3 : Niveau U</span>
+                  <span>{L(lang, 'Phase 3 : Niveau U', 'Phase 3: Level U')}</span>
                 </span>
                 <span className="font-mono text-[11px]">{evaluation.scorePhase3}/0,26</span>
               </div>
-              <span className="text-[10px] text-slate-400 block mt-0.5">Jusqu'au J28 (2 bloquants)</span>
+              <span className="text-[10px] text-slate-400 block mt-0.5">{L(lang, "Jusqu'au J28 (2 bloquants)", 'Up to Day 28 (2 blocking)')}</span>
             </button>
 
             <button
@@ -574,10 +601,10 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
               }`}
             >
               <div className="flex items-center justify-between">
-                <span className="font-bold text-xs">Requalification</span>
+                <span className="font-bold text-xs">{L(lang, 'Requalification', 'Requalification')}</span>
                 <span className="font-mono text-[11px]">{evaluation.scoreRequalification}/1,00</span>
               </div>
-              <span className="text-[10px] text-slate-400 block mt-0.5">À 90 jours (Carré fermé)</span>
+              <span className="text-[10px] text-slate-400 block mt-0.5">{L(lang, 'À 90 jours (Carré fermé)', 'At 90 days (Closed square)')}</span>
             </button>
           </div>
 
@@ -586,7 +613,11 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
             <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2 font-medium">
               <Lock className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
-                Règle Poka-Yoke de progression : La Phase 1 (Niveau I) doit être validée à 100% avant d'ouvrir la validation officielle du Niveau L.
+                {L(
+                  lang,
+                  "Règle Poka-Yoke de progression : La Phase 1 (Niveau I) doit être validée à 100% avant d'ouvrir la validation officielle du Niveau L.",
+                  'Poka-Yoke progression rule: Phase 1 (Level I) must be 100% validated before unlocking official Level L validation.'
+                )}
               </span>
             </div>
           )}
@@ -595,7 +626,11 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
             <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2 font-medium">
               <Lock className="w-4 h-4 text-amber-600 shrink-0" />
               <span>
-                Règle Poka-Yoke de progression : La Phase 2 (Niveau L) doit être validée à 100% avant d'ouvrir la validation officielle du Niveau U.
+                {L(
+                  lang,
+                  "Règle Poka-Yoke de progression : La Phase 2 (Niveau L) doit être validée à 100% avant d'ouvrir la validation officielle du Niveau U.",
+                  'Poka-Yoke progression rule: Phase 2 (Level L) must be 100% validated before unlocking official Level U validation.'
+                )}
               </span>
             </div>
           )}
@@ -618,7 +653,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                   <div className="space-y-1 flex-1">
                     <div className="flex items-center gap-2">
                       <span className="font-mono font-black text-sm text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
-                        N° {c.numero}
+                        {L(lang, 'N°', 'No.')} {c.numero}
                       </span>
                       <h4 className="font-bold text-sm text-slate-900">
                         {lang === 'ar' ? c.libelleAr : c.libelleFr}
@@ -626,7 +661,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                       {c.estBloquant && (
                         <span className="bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-black px-2 py-0.5 rounded-md flex items-center gap-1">
                           <AlertTriangle className="w-3 h-3" />
-                          <span>BLOQUANT</span>
+                          <span>{L(lang, 'BLOQUANT', 'BLOCKING')}</span>
                         </span>
                       )}
                     </div>
@@ -637,7 +672,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
 
                     {c.observation && (
                       <div className="text-[11px] text-slate-600 italic bg-slate-50 px-2.5 py-1 rounded-md border border-slate-100 w-fit">
-                        Observation : {c.observation}
+                        {L(lang, 'Observation', 'Observation')} : {c.observation}
                       </div>
                     )}
                   </div>
@@ -645,7 +680,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                   {/* Actions & Coeff */}
                   <div className="flex items-center gap-3 shrink-0">
                     <div className="text-right">
-                      <span className="text-[10px] text-slate-400 block uppercase font-bold">Coefficient</span>
+                      <span className="text-[10px] text-slate-400 block uppercase font-bold">{L(lang, 'Coefficient', 'Weight')}</span>
                       <span className="font-mono font-bold text-xs text-slate-700">
                         x {c.coefficient.toFixed(2)}
                       </span>
@@ -692,10 +727,14 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
         <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-2xs space-y-6">
           <div className="border-b border-slate-100 pb-3">
             <h3 className="text-sm font-bold text-slate-900">
-              Cartouche Officiel des Visas (Horodatage Certifié par Code Personnel)
+              {L(lang, 'Cartouche Officiel des Visas (Horodatage Certifié par Code Personnel)', 'Official Sign-offs Block (Certified Personal PIN Timestamp)')}
             </h3>
             <p className="text-xs text-slate-500">
-              Validation officielle du cursus selon l'ordre paramétré : Formateur Terrain → Shift Leader → Responsable Fabrication (RFM) → Responsable Qualité Usine.
+              {L(
+                lang,
+                "Validation officielle du cursus selon l'ordre paramétré : Formateur Terrain → Shift Leader → Responsable Fabrication (RFM) → Responsable Qualité Usine.",
+                'Official track validation in configured sequence: Field Trainer → Shift Leader → Production Manager (RFM) → Plant Quality Manager.'
+              )}
             </p>
           </div>
 
@@ -714,10 +753,10 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                 >
                   <div>
                     <span className="text-[10px] font-mono font-bold uppercase text-slate-400 block mb-1">
-                      Ordre {visa.ordre} • {visa.titreFr}
+                      {L(lang, 'Ordre', 'Step')} {visa.ordre} • {lang === 'ar' ? visa.titreAr : visa.titreFr}
                     </span>
                     <h4 className="font-bold text-sm text-slate-900">
-                      {visa.estSigne ? visa.signeParNom : <span className="text-slate-400 italic">Signature en attente</span>}
+                      {visa.estSigne ? visa.signeParNom : <span className="text-slate-400 italic">{L(lang, 'Signature en attente', 'Signature pending')}</span>}
                     </h4>
                   </div>
 
@@ -725,7 +764,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                     <div className="mt-4 pt-3 border-t border-emerald-200/80 text-xs text-emerald-800 space-y-1">
                       <div className="flex items-center gap-1 font-bold">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        <span>Visé avec succès</span>
+                        <span>{L(lang, 'Visé avec succès', 'Signed successfully')}</span>
                       </div>
                       <div className="font-mono text-[10px] text-slate-500">
                         {formatDateDisplay(visa.dateSignature)}
@@ -743,7 +782,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                         className="w-full min-h-[44px] px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
                       >
                         <KeyRound className="w-4 h-4 text-amber-400" />
-                        <span>Signer avec PIN</span>
+                        <span>{L(lang, 'Signer avec PIN', 'Sign with PIN')}</span>
                       </button>
                     </div>
                   )}
@@ -761,10 +800,10 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="font-bold text-base text-slate-900">
-                  Détail du Suivi — Jour {editingDay.jourIndex} / 28
+                  {L(lang, 'Détail du Suivi — Jour', 'Follow-up Detail — Day')} {editingDay.jourIndex} / 28
                 </h3>
                 <span className="text-xs font-mono text-slate-500">
-                  Date : {editingDay.date}
+                  {L(lang, 'Date', 'Date')} : {editingDay.date}
                 </span>
               </div>
               <button
@@ -781,7 +820,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
               {/* Ponctualité */}
               <div>
                 <label className="font-bold text-slate-700 block mb-1.5">
-                  1. Ponctualité de l’opérateur au poste :
+                  {L(lang, '1. Ponctualité de l’opérateur au poste :', '1. Operator punctuality at workstation:')}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
                   {(['A_L_HEURE', 'RETARD', 'ABSENT'] as const).map((st) => (
@@ -795,7 +834,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                           : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                       }`}
                     >
-                      {st === 'A_L_HEURE' ? 'À l’heure' : st === 'RETARD' ? 'Retard' : 'Absent'}
+                      {st === 'A_L_HEURE' ? L(lang, 'À l’heure', 'On time') : st === 'RETARD' ? L(lang, 'Retard', 'Late') : L(lang, 'Absent', 'Absent')}
                     </button>
                   ))}
                 </div>
@@ -804,7 +843,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
               {/* Objectifs Q & P */}
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60">
-                  <span className="font-bold text-slate-800 block mb-1.5">Objectif Qualité (Q) :</span>
+                  <span className="font-bold text-slate-800 block mb-1.5">{L(lang, 'Objectif Qualité (Q) :', 'Quality Target (Q):')}</span>
                   <button
                     type="button"
                     onClick={() =>
@@ -820,12 +859,12 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                     }`}
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>{editingDay.objectifQualiteAtteint ? 'Atteint (OK)' : 'Non atteint (NOK)'}</span>
+                    <span>{editingDay.objectifQualiteAtteint ? L(lang, 'Atteint (OK)', 'Met (OK)') : L(lang, 'Non atteint (NOK)', 'Not met (NOK)')}</span>
                   </button>
                 </div>
 
                 <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/60">
-                  <span className="font-bold text-slate-800 block mb-1.5">Objectif Productivité (P) :</span>
+                  <span className="font-bold text-slate-800 block mb-1.5">{L(lang, 'Objectif Productivité (P) :', 'Productivity Target (P):')}</span>
                   <button
                     type="button"
                     onClick={() =>
@@ -841,7 +880,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                     }`}
                   >
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>{editingDay.objectifProductiviteAtteint ? 'Atteint (OK)' : 'Non atteint (NOK)'}</span>
+                    <span>{editingDay.objectifProductiviteAtteint ? L(lang, 'Atteint (OK)', 'Met (OK)') : L(lang, 'Non atteint (NOK)', 'Not met (NOK)')}</span>
                   </button>
                 </div>
               </div>
@@ -850,7 +889,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-slate-800">
-                    2. Défauts constatés ({editingDay.nombreDefauts} au total) :
+                    {L(lang, '2. Défauts constatés', '2. Recorded defects')} ({editingDay.nombreDefauts} {L(lang, 'au total', 'total')}) :
                   </span>
                   {editingDay.nombreDefauts > 4 && (
                     <span className="text-[10px] font-bold bg-rose-100 text-rose-800 border border-rose-300 px-2 py-0.5 rounded-sm">
@@ -870,7 +909,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                         <span className="font-medium text-slate-800">{d.typeLibelleFr}</span>
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-bold bg-slate-100 px-2 py-0.5 rounded-md">
-                            qté : {d.quantite}
+                            {L(lang, 'qté', 'qty')} : {d.quantite}
                           </span>
                           <button
                             type="button"
@@ -884,7 +923,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <span className="text-slate-400 italic block">Aucun défaut ajouté pour cette journée.</span>
+                  <span className="text-slate-400 italic block">{L(lang, 'Aucun défaut ajouté pour cette journée.', 'No defects recorded for this day.')}</span>
                 )}
 
                 {/* Ajouter un défaut */}
@@ -896,7 +935,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                   >
                     {LEONI_DEFECT_TYPES.map((d) => (
                       <option key={d.code} value={d.code}>
-                        {d.libelleFr}
+                        {lang === 'ar' ? d.libelleAr : d.libelleFr}
                       </option>
                     ))}
                   </select>
@@ -915,7 +954,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                       onClick={handleAddDefectToEditingDay}
                       className="min-h-[40px] px-3.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs cursor-pointer"
                     >
-                      Ajouter
+                      {L(lang, 'Ajouter', 'Add')}
                     </button>
                   </div>
                 </div>
@@ -924,7 +963,11 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                   <div className="p-2 rounded-xl bg-rose-100 border border-rose-300 text-rose-900 text-xs flex items-center gap-2 font-medium">
                     <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                     <span>
-                      Règle Poka-Yoke : Au-delà de 4 défauts/jour, l'opérateur doit impérativement refaire la formation.
+                      {L(
+                        lang,
+                        "Règle Poka-Yoke : Au-delà de 4 défauts/jour, l'opérateur doit impérativement refaire la formation.",
+                        'Poka-Yoke rule: Above 4 defects/day, the operator must undergo mandatory retraining.'
+                      )}
                     </span>
                   </div>
                 )}
@@ -938,14 +981,14 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                 onClick={() => setEditingDay(null)}
                 className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
               >
-                Annuler
+                {t.cancel}
               </button>
               <button
                 type="button"
                 onClick={handleSaveDayEdit}
                 className="min-h-[44px] px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors shadow-sm"
               >
-                Enregistrer les modifications
+                {L(lang, 'Enregistrer les modifications', 'Save changes')}
               </button>
             </div>
           </div>
@@ -963,10 +1006,10 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                 </div>
                 <div>
                   <h3 className="font-bold text-sm text-slate-900">
-                    Visa Officiel — {sheet.visas[signingRole].titreFr}
+                    {L(lang, 'Visa Officiel', 'Official Sign-off')} — {lang === 'ar' ? sheet.visas[signingRole].titreAr : sheet.visas[signingRole].titreFr}
                   </h3>
                   <span className="text-[11px] text-slate-400">
-                    Signature certifiée par code personnel
+                    {L(lang, 'Signature certifiée par code personnel', 'Signature certified by personal PIN code')}
                   </span>
                 </div>
               </div>
@@ -982,17 +1025,18 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
 
             <div className="space-y-3 text-xs">
               <p className="text-slate-600">
-                Vous vous apprêtez à apposer votre visa officiel pour la recrue <strong>{sheet.nom} {sheet.prenom}</strong> ({sheet.matricule}).
+                {L(lang, 'Vous vous apprêtez à apposer votre visa officiel pour la recrue', 'You are about to apply your official sign-off for recruit')}{' '}
+                <strong>{sheet.nom} {sheet.prenom}</strong> ({sheet.matricule}).
               </p>
 
               <div>
                 <label className="font-bold text-slate-700 block mb-1.5">
-                  Code Personnel / PIN de signature (4 chiffres) :
+                  {L(lang, 'Code Personnel / PIN de signature (4 chiffres) :', 'Personal Signature PIN Code (4 digits):')}
                 </label>
                 <input
                   type="password"
                   maxLength={8}
-                  placeholder="Ex: 3010"
+                  placeholder={L(lang, 'Ex: 3010', 'E.g. 3010')}
                   value={enteredPin}
                   onChange={(e) => setEnteredPin(e.target.value)}
                   className="w-full min-h-[46px] px-3 font-mono text-center tracking-widest text-lg font-bold rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 outline-hidden"
@@ -1012,14 +1056,14 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                 onClick={() => setSigningRole(null)}
                 className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
               >
-                Annuler
+                {t.cancel}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmVisaSignature}
                 className="min-h-[44px] px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors shadow-sm"
               >
-                Valider et signer le visa
+                {L(lang, 'Valider et signer le visa', 'Validate and sign')}
               </button>
             </div>
           </div>

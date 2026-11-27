@@ -16,7 +16,7 @@ import {
   Clock
 } from 'lucide-react';
 import { MatchingResult, Recruit, UserProfile, Language } from '../../types';
-import { TRANSLATIONS, formatDateDisplay } from '../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getStatusLabel } from '../../i18n/translations';
 
 interface MatchingReviewModalProps {
   isOpen: boolean;
@@ -74,123 +74,94 @@ export const MatchingReviewModal: React.FC<MatchingReviewModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-amber-950">
-                Rapprochement Multisite (Matching CIN)
+                {L(lang, 'Rapprochement Multisite (Matching CIN)', 'Multi-Plant Record Matching (National ID)', 'المطابقة متعددة المواقع (البطاقة الوطنية)')}
               </h2>
               <p className="text-xs text-amber-800">
-                Opérateur identifié avec antécédent sur un autre site LEONI.
+                {L(lang, 'Opérateur identifié avec antécédent sur un autre site LEONI.', 'Operator identified with prior history at another LEONI plant.', 'تم رصد سجل سابق للمشغل في موقع ليوني آخر.')}
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer"
-            aria-label={t.close}
-          >
+          <button onClick={onClose} className="w-10 h-10 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 cursor-pointer" aria-label={t.close}>
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="p-6 space-y-4 text-xs sm:text-sm">
-          {/* Comparatif Visuel */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Dossier Antérieur */}
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-slate-500 uppercase tracking-wider">
-                <span>Historique Antérieur</span>
+                <span>{L(lang, 'Historique Antérieur', 'Prior History', 'السجل السابق')}</span>
                 <span className="font-mono text-amber-700 font-bold">{prev.cin}</span>
               </div>
               <div className="text-sm font-bold text-slate-900">
                 {prev.nom} {prev.prenom}
               </div>
               <div className="space-y-1 text-xs text-slate-600">
-                <div>Site d’origine : <strong className="text-slate-800">{matchingResult.siteAutreNom}</strong></div>
-                <div>Ancien matricule : <span className="font-mono font-bold">{prev.matricule || 'N/A'}</span></div>
-                <div>Statut atteint : <strong className="text-blue-700">{prev.statut}</strong></div>
-                <div>Date d’entrée antérieure : {formatDateDisplay(prev.dateEntree)}</div>
+                <div>{L(lang, 'Site d’origine :', 'Origin plant:', 'الموقع الأصلي:')} <strong className="text-slate-800">{matchingResult.siteAutreNom}</strong></div>
+                <div>{L(lang, 'Ancien matricule :', 'Previous ID:', 'الرقم المهني السابق:')} <span className="font-mono font-bold">{prev.matricule || 'N/A'}</span></div>
+                <div>{L(lang, 'Statut atteint :', 'Status reached:', 'الحالة المحققة:')} <strong className="text-blue-700">{getStatusLabel(prev.statut, lang)}</strong></div>
+                <div>{L(lang, 'Date d’entrée antérieure :', 'Prior entry date:', 'تاريخ الدخول السابق:')} {formatDateDisplay(prev.dateEntree)}</div>
               </div>
             </div>
 
-            {/* Nouvelle Demande */}
             <div className="p-4 rounded-xl bg-blue-50/50 border border-blue-200 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-blue-700 uppercase tracking-wider">
-                <span>Nouveau Dossier d’Entrée</span>
+                <span>{L(lang, 'Nouveau Dossier d’Entrée', 'New Onboarding File', 'ملف الإدماج الجديد')}</span>
                 <span className="font-mono text-blue-900 font-bold">{tentativeData.cin || prev.cin}</span>
               </div>
               <div className="text-sm font-bold text-slate-900">
                 {tentativeData.nom || prev.nom} {tentativeData.prenom || prev.prenom}
               </div>
               <div className="space-y-1 text-xs text-slate-600">
-                <div>Site cible : <strong className="text-slate-800">LEONI Bouskoura (Pilote)</strong></div>
-                <div>Date d’entrée : {formatDateDisplay(tentativeData.dateEntree)}</div>
-                <div>Liaison proposée : <span className="font-semibold text-emerald-700">Rapprochement validé</span></div>
+                <div>{L(lang, 'Site cible :', 'Target plant:', 'الموقع المستهدف:')} <strong className="text-slate-800">{L(lang, 'LEONI Bouskoura (Pilote)', 'LEONI Bouskoura (Pilot)', 'ليوني بوسكورة (نموذجي)')}</strong></div>
+                <div>{t.entryDate} : {formatDateDisplay(tentativeData.dateEntree)}</div>
+                <div>{L(lang, 'Liaison proposée :', 'Proposed link:', 'الربط المقترح:')} <span className="font-semibold text-emerald-700">{L(lang, 'Rapprochement validé', 'Match validated', 'مطابقة مصادق عليها')}</span></div>
               </div>
             </div>
           </div>
 
-          {/* Sélection des règles de rapprochement paramétrables */}
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-700 block">
-              Sélectionnez la règle de rapprochement (Paramétrable) :
+              {L(lang, 'Sélectionnez la règle de rapprochement (Paramétrable) :', 'Select record matching rule (Configurable):', 'اختر قاعدة المطابقة:')}
             </span>
 
             <label className="flex items-start gap-3 p-3 bg-white rounded-lg border border-slate-200 cursor-pointer hover:border-blue-500 transition-colors">
-              <input
-                type="radio"
-                name="regle"
-                checked={selectedRule === 'CONSERVER_HISTORIQUE_ET_NOUVEAU_MATRICULE'}
-                onChange={() => setSelectedRule('CONSERVER_HISTORIQUE_ET_NOUVEAU_MATRICULE')}
-                className="mt-0.5 text-blue-700"
-              />
+              <input type="radio" name="regle" checked={selectedRule === 'CONSERVER_HISTORIQUE_ET_NOUVEAU_MATRICULE'} onChange={() => setSelectedRule('CONSERVER_HISTORIQUE_ET_NOUVEAU_MATRICULE')} className="mt-0.5 text-blue-700" />
               <div className="text-xs">
                 <strong className="text-slate-900 block font-bold">
-                  (Recommandé) Conserver l’historique antérieur & Attribuer un nouveau matricule local
+                  {L(lang, '(Recommandé) Conserver l’historique antérieur & Attribuer un nouveau matricule local', '(Recommended) Keep prior history & Assign a new local Employee ID', '(موصى به) الاحتفاظ بالسجل السابق وإسناد رقم مهني جديد')}
                 </strong>
                 <p className="text-slate-500 mt-0.5">
-                  Assure la continuité du dossier sans conflit de numérotation SAP pour le site de Bouskoura.
+                  {L(lang, 'Assure la continuité du dossier sans conflit de numérotation SAP pour le site de Bouskoura.', 'Maintains full file continuity without SAP numbering conflicts at Bouskoura.', 'يضمن استمرارية الملف دون تعارض في ترقيم SAP.')}
                 </p>
               </div>
             </label>
 
             <label className="flex items-start gap-3 p-3 bg-white rounded-lg border border-slate-200 cursor-pointer hover:border-blue-500 transition-colors">
-              <input
-                type="radio"
-                name="regle"
-                checked={selectedRule === 'REPRISE_MATRICULE_EXISTANT'}
-                onChange={() => setSelectedRule('REPRISE_MATRICULE_EXISTANT')}
-                className="mt-0.5 text-blue-700"
-              />
+              <input type="radio" name="regle" checked={selectedRule === 'REPRISE_MATRICULE_EXISTANT'} onChange={() => setSelectedRule('REPRISE_MATRICULE_EXISTANT')} className="mt-0.5 text-blue-700" />
               <div className="text-xs">
                 <strong className="text-slate-900 block font-bold">
-                  Reprendre l’ancien matricule ({prev.matricule})
+                  {L(lang, `Reprendre l’ancien matricule (${prev.matricule})`, `Reuse existing Employee ID (${prev.matricule})`, `إعادة استخدام الرقم المهني السابق (${prev.matricule})`)}
                 </strong>
                 <p className="text-slate-500 mt-0.5">
-                  Réutilise l’identifiant RH précédent s’il s’agit d’une mutation directe inter-sites LEONI.
+                  {L(lang, 'Réutilise l’identifiant RH précédent s’il s’agit d’une mutation directe inter-sites LEONI.', 'Reuses the prior HR identifier for direct inter-plant LEONI transfers.', 'يعيد استخدام المعرف السابق في حالة انتقال مباشر بين مواقع ليوني.')}
                 </p>
               </div>
             </label>
           </div>
 
           <div className="p-3 rounded-lg bg-amber-100/70 text-amber-950 text-xs">
-            Cette validation sera enregistrée dans le journal d’audit avec signature de{' '}
+            {L(lang, 'Cette validation sera enregistrée dans le journal d’audit avec signature de', 'This validation will be logged in the audit trail signed by', 'سيتم تسجيل هذه المصادقة في سجل التدقيق بتوقيع')}{' '}
             <strong>{currentUser.prenom} {currentUser.nom}</strong> ({currentUser.matricule}).
           </div>
 
           <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-200">
-            <button
-              type="button"
-              onClick={onClose}
-              className="min-h-[48px] px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-medium hover:bg-slate-50 cursor-pointer"
-            >
-              Annuler
+            <button type="button" onClick={onClose} className="min-h-[48px] px-5 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-medium hover:bg-slate-50 cursor-pointer">
+              {t.cancel}
             </button>
-            <button
-              type="button"
-              disabled={loading}
-              onClick={handleConfirm}
-              className="min-h-[48px] px-6 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50"
-            >
+            <button type="button" disabled={loading} onClick={handleConfirm} className="min-h-[48px] px-6 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold flex items-center gap-2 cursor-pointer shadow-xs disabled:opacity-50">
               <CheckCircle2 className="w-5 h-5" />
-              <span>{loading ? 'Validation...' : 'Valider le rapprochement'}</span>
+              <span>{loading ? L(lang, 'Validation...', 'Validating...', 'جاري التأكيد...') : L(lang, 'Valider le rapprochement', 'Confirm Record Match', 'تأكيد المطابقة')}</span>
             </button>
           </div>
         </div>

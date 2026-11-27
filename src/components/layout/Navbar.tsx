@@ -12,8 +12,8 @@ import {
   Layers,
   RotateCcw
 } from 'lucide-react';
-import { Language, Site, UserProfile, UserRole } from '../../types';
-import { TRANSLATIONS, getRoleLabel } from '../../i18n/translations';
+import { Language, Site, UserProfile } from '../../types';
+import { TRANSLATIONS, getRoleLabel, getSiteDisplayName, L } from '../../i18n/translations';
 
 interface NavbarProps {
   currentSite: Site | null;
@@ -23,7 +23,7 @@ interface NavbarProps {
   allUsers: UserProfile[];
   onSelectUser: (user: UserProfile) => void;
   lang: Language;
-  onToggleLang: () => void;
+  onSelectLang: (lang: Language) => void;
   onResetDemo: () => void;
 }
 
@@ -35,7 +35,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   allUsers,
   onSelectUser,
   lang,
-  onToggleLang,
+  onSelectLang,
   onResetDemo
 }) => {
   const t = TRANSLATIONS[lang];
@@ -55,7 +55,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {t.appTitle}
                 </span>
                 <span className="hidden sm:inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 rounded-md border border-blue-200 shrink-0 whitespace-nowrap">
-                  Site Pilote Maroc
+                  {t.pilotSiteBadge}
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-500 truncate max-w-[220px] md:max-w-xs lg:max-w-md hidden md:block leading-tight mt-0.5">
@@ -75,11 +75,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                   id="site-select"
                   value={currentSite?.id || ''}
                   onChange={(e) => onSelectSite(e.target.value)}
-                  className="bg-transparent text-slate-800 font-semibold focus:outline-hidden cursor-pointer pr-3 max-w-[130px] sm:max-w-[200px] md:max-w-[260px] lg:max-w-[320px] truncate text-xs sm:text-sm"
+                  className="bg-transparent text-slate-800 font-semibold focus:outline-hidden cursor-pointer pr-3 max-w-[130px] sm:max-w-[200px] md:max-w-[240px] lg:max-w-[300px] truncate text-xs sm:text-sm"
                 >
                   {allSites.map((site) => (
                     <option key={site.id} value={site.id}>
-                      {site.nom} {site.estPilote ? '(Pilote)' : ''}
+                      {getSiteDisplayName(site.nom, lang)} {site.estPilote ? t.pilotTag : ''}
                     </option>
                   ))}
                 </select>
@@ -93,7 +93,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <UserCheck className="w-4 h-4 text-emerald-600 shrink-0 mx-1" />
                 <div className="flex flex-col text-start min-w-0">
                   <span className="text-[10px] text-slate-400 uppercase font-bold leading-none truncate max-w-[120px] sm:max-w-none">
-                    Rôle actif ({currentUser.matricule})
+                    {t.activeRoleLabel} ({currentUser.matricule})
                   </span>
                   <select
                     id="role-select"
@@ -102,7 +102,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       const found = allUsers.find((u) => u.id === e.target.value);
                       if (found) onSelectUser(found);
                     }}
-                    className="bg-transparent font-bold text-slate-800 focus:outline-hidden cursor-pointer pr-3 text-xs max-w-[120px] sm:max-w-[180px] md:max-w-[240px] truncate"
+                    className="bg-transparent font-bold text-slate-800 focus:outline-hidden cursor-pointer pr-3 text-xs max-w-[120px] sm:max-w-[180px] md:max-w-[220px] truncate"
                   >
                     {allUsers.map((u) => (
                       <option key={u.id} value={u.id}>
@@ -114,25 +114,35 @@ export const Navbar: React.FC<NavbarProps> = ({
               </div>
             </div>
 
-            {/* Bascule de Langue FR / AR */}
-            <button
-              type="button"
-              onClick={onToggleLang}
-              className="min-h-[44px] min-w-[44px] px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors shrink-0"
-              title="Changer de langue (Français / العربية)"
-              aria-label="Basculer de langue"
-            >
-              <Globe className="w-4 h-4 text-blue-700 shrink-0" />
-              <span className="uppercase font-extrabold">{lang === 'fr' ? 'AR' : 'FR'}</span>
-            </button>
+            {/* Sélecteur de Langue (FR / EN / AR) */}
+            <div className="relative shrink-0">
+              <label htmlFor="lang-select" className="sr-only">{t.language}</label>
+              <div
+                className="flex items-center min-h-[44px] px-2.5 py-1.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs sm:text-sm gap-1.5 shadow-2xs transition-colors"
+                title={L(lang, 'Choisir la langue (Français / English / العربية)', 'Select language (Français / English / العربية)', 'اختر اللغة (Français / English / العربية)')}
+              >
+                <Globe className="w-4 h-4 text-blue-700 shrink-0" />
+                <select
+                  id="lang-select"
+                  value={lang}
+                  onChange={(e) => onSelectLang(e.target.value as Language)}
+                  aria-label={t.language}
+                  className="bg-transparent font-extrabold text-slate-800 focus:outline-hidden cursor-pointer pr-1 text-xs sm:text-sm"
+                >
+                  <option value="fr">FR — Français</option>
+                  <option value="en">EN — English</option>
+                  <option value="ar">AR — العربية</option>
+                </select>
+              </div>
+            </div>
 
             {/* Réinitialisation Démo */}
             <button
               type="button"
               onClick={onResetDemo}
               className="min-h-[44px] min-w-[44px] px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors shrink-0"
-              title="Réinitialiser les données d’exemple LEONI"
-              aria-label="Réinitialiser données démo"
+              title={t.resetDemoTitle}
+              aria-label={t.resetDemoTitle}
             >
               <RotateCcw className="w-4 h-4 shrink-0" />
             </button>

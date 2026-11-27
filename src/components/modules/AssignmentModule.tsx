@@ -30,7 +30,7 @@ import {
   UserProfile,
   Workstation
 } from '../../types';
-import { TRANSLATIONS } from '../../i18n/translations';
+import { TRANSLATIONS, L } from '../../i18n/translations';
 import { repositoryInstance } from '../../repositories/storageRepository';
 import { WorkstationCatalogTab } from './assignment/WorkstationCatalogTab';
 import { SmartAssignmentTab } from './assignment/SmartAssignmentTab';
@@ -149,11 +149,16 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
               <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
                 <span>{t.navAffectation}</span>
                 <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-100 text-blue-800">
-                  Étape 4 usine
+                  {L(lang, 'Étape 4 usine', 'Plant Stage 4', 'المرحلة 4 بالمصنع')}
                 </span>
               </h1>
               <p className="text-xs text-slate-500">
-                Typologie des postes, besoins d’affectation ouverts, matching J5+ et évaluation pratique assistée par IA.
+                {L(
+                  lang,
+                  'Typologie des postes, besoins d’affectation ouverts, matching J5+ et évaluation pratique assistée par IA.',
+                  'Workstation typology, open production needs, D5+ smart matching, and AI-assisted practical assessment.',
+                  'تصنيف مراكز العمل، احتياجات الإنتاج المفتوحة، التوجيه الذكي J5+ والتقييم التطبيقي بمساعدة الذكاء الاصطناعي.'
+                )}
               </p>
             </div>
           </div>
@@ -176,42 +181,50 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-            Postes Initiaux
+            {L(lang, 'Postes Initiaux', 'Entry Stations', 'مناصب أولية')}
           </span>
           <div className="text-xl font-extrabold text-emerald-700 font-mono">
-            {initialCount} <span className="text-xs font-normal text-slate-500">postes</span>
+            {initialCount} <span className="text-xs font-normal text-slate-500">{L(lang, 'postes', 'stations', 'مراكز')}</span>
           </div>
-          <span className="text-[11px] text-slate-500">Insertion, Enrubannage (Débutants)</span>
+          <span className="text-[11px] text-slate-500">
+            {L(lang, 'Insertion, Enrubannage (Débutants)', 'Insertion, Taping (Beginners)', 'الإدخال، اللف (مبتدئون)')}
+          </span>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-            Postes Critiques
+            {L(lang, 'Postes Critiques', 'Critical Stations', 'مناصب حرجة')}
           </span>
           <div className="text-xl font-extrabold text-rose-700 font-mono">
-            {criticalCount} <span className="text-xs font-normal text-slate-500">postes</span>
+            {criticalCount} <span className="text-xs font-normal text-slate-500">{L(lang, 'postes', 'stations', 'مراكز')}</span>
           </div>
-          <span className="text-[11px] text-slate-500">AGRF, Bol, Géométrie, Filiste (Poka-Yoke)</span>
+          <span className="text-[11px] text-slate-500">
+            {L(lang, 'AGRF, Bol, Géométrie, Filiste (Poka-Yoke)', 'AGRF, Bowl, Geometry, Wire-Prep (Poka-Yoke)', 'AGRF، البول، الهندسة (بوكا-يوكي)')}
+          </span>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-            Besoins Ouverts
+            {L(lang, 'Besoins Ouverts', 'Open Needs', 'احتياجات مفتوحة')}
           </span>
           <div className="text-xl font-extrabold text-blue-700 font-mono">
-            {openNeedsCount} <span className="text-xs font-normal text-slate-500">demandes</span>
+            {openNeedsCount} <span className="text-xs font-normal text-slate-500">{L(lang, 'demandes', 'requests', 'طلبات')}</span>
           </div>
-          <span className="text-[11px] text-slate-500">À pourvoir en atelier J5+</span>
+          <span className="text-[11px] text-slate-500">
+            {L(lang, 'À pourvoir en atelier J5+', 'To fill on shopfloor D5+', 'للتغطية في الورشة J5+')}
+          </span>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-            Assistant IA Geste
+            {L(lang, 'Assistant IA Geste', 'AI Gesture Assistant', 'مساعد الذكاء الاصطناعي')}
           </span>
           <div className="text-xl font-extrabold text-indigo-700 font-mono">
-            Gemini 3.8
+            Gemini AI
           </div>
-          <span className="text-[11px] text-slate-500">Grille critères & suggestions formateur</span>
+          <span className="text-[11px] text-slate-500">
+            {L(lang, 'Grille critères & suggestions formateur', 'Criteria rubric & trainer suggestions', 'شبكة المعايير واقتراحات المدرب')}
+          </span>
         </div>
       </div>
 
