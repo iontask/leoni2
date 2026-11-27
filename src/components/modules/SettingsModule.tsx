@@ -141,12 +141,29 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
 
       {/* Liste des paramètres versionnés */}
       <div className="grid grid-cols-1 gap-4">
-        {parameters.map((param) => {
+        {parameters.map((param, idx) => {
           const isBeingEdited = editingKey === param.cle;
+          const complianceIdx = parameters.findIndex(
+            (p) =>
+              p.cle.includes('AGE') ||
+              p.cle.includes('DEFAUT') ||
+              p.cle.includes('OCR') ||
+              p.cle.includes('IA')
+          );
+          const isThresholdDemo = idx === 0;
+          const isComplianceDemo =
+            complianceIdx !== -1 ? idx === complianceIdx : idx === Math.min(2, parameters.length - 1);
 
           return (
             <div
               key={param.cle}
+              data-demo-target={
+                isThresholdDemo
+                  ? 'settings-thresholds'
+                  : isComplianceDemo
+                  ? 'settings-compliance'
+                  : undefined
+              }
               className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs space-y-4"
             >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -181,7 +198,10 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               </div>
 
               {/* Traçabilité : auteur, date, motif de la dernière version */}
-              <div className="bg-slate-50 p-3 rounded-xl border border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <div
+                data-demo-target={idx === 0 ? 'settings-versioning' : undefined}
+                className="bg-slate-50 p-3 rounded-xl border border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs"
+              >
                 <div>
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">{t.paramLastModified}</span>
                   <span className="font-medium text-slate-700">{formatDateDisplay(param.dateModification)}</span>

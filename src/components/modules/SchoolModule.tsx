@@ -45,6 +45,7 @@ import { SchoolSupportsTab } from './school/SchoolSupportsTab';
 import { SchoolQuestionsAndTestsTab } from './school/SchoolQuestionsAndTestsTab';
 import { SchoolPassationTab } from './school/SchoolPassationTab';
 import { SchoolDecisionTab } from './school/SchoolDecisionTab';
+import { useDemoFeatureListener } from '../../utils/demoBridge';
 
 interface SchoolModuleProps {
   recruits: Recruit[];
@@ -78,6 +79,14 @@ export const SchoolModule: React.FC<SchoolModuleProps> = ({
     groups[1]?.id || groups[0]?.id || ''
   );
   const [activeTab, setActiveTab] = useState<SchoolTab>('ATTENDANCE');
+
+  useDemoFeatureListener((evt) => {
+    if (!evt.isDemoMode) return;
+    if (evt.featureId === 'eco-1') setActiveTab('ATTENDANCE');
+    else if (evt.featureId === 'eco-2') setActiveTab('SUPPORTS');
+    else if (evt.featureId === 'eco-3') setActiveTab('PASSATION');
+    else if (evt.featureId === 'eco-4') setActiveTab('DECISION');
+  });
 
   // Données locales École
   const [attendanceRecords, setAttendanceRecords] = useState<SchoolAttendanceRecord[]>([]);
@@ -344,62 +353,64 @@ export const SchoolModule: React.FC<SchoolModuleProps> = ({
       </div>
 
       {/* Contenu de l'onglet actif */}
-      {activeTab === 'ATTENDANCE' && currentGroup && (
-        <SchoolAttendanceTab
-          currentGroup={currentGroup}
-          recruits={groupRecruits}
-          attendanceRecords={attendanceRecords}
-          currentUser={currentUser}
-          lang={lang}
-          onRecordAttendance={handleRecordAttendance}
-          onMarkAllPresent={handleMarkAllPresent}
-          onSelectRecruit={onSelectRecruit}
-        />
-      )}
+      <div data-demo-target="school-content">
+        {activeTab === 'ATTENDANCE' && currentGroup && (
+          <SchoolAttendanceTab
+            currentGroup={currentGroup}
+            recruits={groupRecruits}
+            attendanceRecords={attendanceRecords}
+            currentUser={currentUser}
+            lang={lang}
+            onRecordAttendance={handleRecordAttendance}
+            onMarkAllPresent={handleMarkAllPresent}
+            onSelectRecruit={onSelectRecruit}
+          />
+        )}
 
-      {activeTab === 'SUPPORTS' && (
-        <SchoolSupportsTab
-          contents={trainingContents}
-          recruits={groupRecruits}
-          currentUser={currentUser}
-          lang={lang}
-          onMarkConsulted={handleMarkConsulted}
-        />
-      )}
+        {activeTab === 'SUPPORTS' && (
+          <SchoolSupportsTab
+            contents={trainingContents}
+            recruits={groupRecruits}
+            currentUser={currentUser}
+            lang={lang}
+            onMarkConsulted={handleMarkConsulted}
+          />
+        )}
 
-      {activeTab === 'QUESTIONS' && (
-        <SchoolQuestionsAndTestsTab
-          questions={questions}
-          tests={schoolTests}
-          currentUser={currentUser}
-          lang={lang}
-          onCreateQuestion={handleCreateQuestion}
-          onCreateTest={handleCreateTest}
-        />
-      )}
+        {activeTab === 'QUESTIONS' && (
+          <SchoolQuestionsAndTestsTab
+            questions={questions}
+            tests={schoolTests}
+            currentUser={currentUser}
+            lang={lang}
+            onCreateQuestion={handleCreateQuestion}
+            onCreateTest={handleCreateTest}
+          />
+        )}
 
-      {activeTab === 'PASSATION' && (
-        <SchoolPassationTab
-          tests={schoolTests}
-          questions={questions}
-          recruits={groupRecruits}
-          attempts={testAttempts}
-          currentUser={currentUser}
-          lang={lang}
-          onSubmitAttempt={handleSubmitAttempt}
-        />
-      )}
+        {activeTab === 'PASSATION' && (
+          <SchoolPassationTab
+            tests={schoolTests}
+            questions={questions}
+            recruits={groupRecruits}
+            attempts={testAttempts}
+            currentUser={currentUser}
+            lang={lang}
+            onSubmitAttempt={handleSubmitAttempt}
+          />
+        )}
 
-      {activeTab === 'DECISION' && currentGroup && (
-        <SchoolDecisionTab
-          currentGroup={currentGroup}
-          recruits={groupRecruits}
-          currentUser={currentUser}
-          lang={lang}
-          onFinalizeDecision={handleFinalizeDecision}
-          onSelectRecruit={onSelectRecruit}
-        />
-      )}
+        {activeTab === 'DECISION' && currentGroup && (
+          <SchoolDecisionTab
+            currentGroup={currentGroup}
+            recruits={groupRecruits}
+            currentUser={currentUser}
+            lang={lang}
+            onFinalizeDecision={handleFinalizeDecision}
+            onSelectRecruit={onSelectRecruit}
+          />
+        )}
+      </div>
     </div>
   );
 };

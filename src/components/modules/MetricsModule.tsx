@@ -44,6 +44,7 @@ import { TrainerViewTab } from './metrics/TrainerViewTab';
 import { ProductionViewTab } from './metrics/ProductionViewTab';
 import { DirectionViewTab } from './metrics/DirectionViewTab';
 import { MetricDrilldownModal } from './metrics/MetricDrilldownModal';
+import { useDemoFeatureListener } from '../../utils/demoBridge';
 
 interface MetricsModuleProps {
   recruits: Recruit[];
@@ -86,6 +87,44 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
 
   // Drilldown modal state
   const [drilldownTarget, setDrilldownTarget] = useState<DrilldownTarget | null>(null);
+
+  useDemoFeatureListener((evt) => {
+    if (!evt.isDemoMode) {
+      setDrilldownTarget(null);
+      return;
+    }
+    if (evt.action === 'CLOSE_PREVIEW') {
+      setDrilldownTarget(null);
+      return;
+    }
+    if (evt.featureId === 'ind-1') {
+      setDrilldownTarget(null);
+      setActiveView('PRODUCTION');
+    } else if (evt.featureId === 'ind-2' || evt.featureId === 'cls-2') {
+      setDrilldownTarget(null);
+      setActiveView('DIRECTION');
+    } else if (evt.featureId === 'ind-3') {
+      setActiveView('DIRECTION');
+      const activeList = recruits.filter((r) => !r.estArchive);
+      setDrilldownTarget({
+        titre: L(
+          lang,
+          'Drilldown KPI — Opérateurs Actifs du Site',
+          'KPI Drilldown — Active Plant Operators',
+          'تفاصيل المؤشر — العاملون النشطون بالموقع'
+        ),
+        description: L(
+          lang,
+          'Liste nominative instantanée liée au moteur unique de calcul KPI (exportable CSV).',
+          'Instant named operator roster linked to the single-source KPI engine (CSV exportable).',
+          'قائمة اسمية فورية مرتبطة بمحرك المؤشرات الموحد.'
+        ),
+        recrues: activeList
+      });
+    } else {
+      setDrilldownTarget(null);
+    }
+  });
 
   // Charger les données périphériques pour le moteur unique
   useEffect(() => {
@@ -205,7 +244,7 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
         </div>
 
         {/* Contrôles : Période, Export PDF & Export CSV */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div data-demo-target="metrics-export-bar" className="flex flex-wrap items-center gap-2.5">
           <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-3 py-1.5 rounded-xl text-xs">
             <Calendar className="w-3.5 h-3.5 text-slate-500" />
             <select
@@ -241,7 +280,7 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
       </div>
 
       {/* Sélecteur des 3 Vues Métier par Rôle */}
-      <div className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap gap-1">
+      <div data-demo-target="metrics-role-views" className="bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs flex flex-wrap gap-1">
         {/* Vue 1: Formateur */}
         <button
           type="button"
@@ -286,40 +325,42 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
       </div>
 
       {/* Contenu de la Vue Active */}
-      {activeView === 'FORMATEUR' && (
-        <TrainerViewTab
-          data={consolidatedData}
-          recruits={recruits}
-          currentUser={currentUser}
-          lang={lang}
-          onOpenDrilldown={(target) => setDrilldownTarget(target)}
-          onSelectRecruit={onSelectRecruit}
-        />
-      )}
+      <div data-demo-target="metrics-content">
+        {activeView === 'FORMATEUR' && (
+          <TrainerViewTab
+            data={consolidatedData}
+            recruits={recruits}
+            currentUser={currentUser}
+            lang={lang}
+            onOpenDrilldown={(target) => setDrilldownTarget(target)}
+            onSelectRecruit={onSelectRecruit}
+          />
+        )}
 
-      {activeView === 'PRODUCTION' && (
-        <ProductionViewTab
-          data={consolidatedData}
-          recruits={recruits}
-          currentUser={currentUser}
-          lang={lang}
-          onOpenDrilldown={(target) => setDrilldownTarget(target)}
-          onSelectRecruit={onSelectRecruit}
-        />
-      )}
+        {activeView === 'PRODUCTION' && (
+          <ProductionViewTab
+            data={consolidatedData}
+            recruits={recruits}
+            currentUser={currentUser}
+            lang={lang}
+            onOpenDrilldown={(target) => setDrilldownTarget(target)}
+            onSelectRecruit={onSelectRecruit}
+          />
+        )}
 
-      {activeView === 'DIRECTION' && (
-        <DirectionViewTab
-          data={consolidatedData}
-          recruits={recruits}
-          groups={groups}
-          currentUser={currentUser}
-          siteName={siteName}
-          lang={lang}
-          onOpenDrilldown={(target) => setDrilldownTarget(target)}
-          onSelectRecruit={onSelectRecruit}
-        />
-      )}
+        {activeView === 'DIRECTION' && (
+          <DirectionViewTab
+            data={consolidatedData}
+            recruits={recruits}
+            groups={groups}
+            currentUser={currentUser}
+            siteName={siteName}
+            lang={lang}
+            onOpenDrilldown={(target) => setDrilldownTarget(target)}
+            onSelectRecruit={onSelectRecruit}
+          />
+        )}
+      </div>
 
       {/* Modal Drilldown Nominatif (« Un clic sur un chiffre ouvre la liste des personnes concernées ») */}
       <MetricDrilldownModal

@@ -40,6 +40,9 @@ import { SAPLiaisonModal } from './components/common/SAPLiaisonModal';
 import { PokaYokeEngine } from './engine/pokaYoke';
 import { TRANSLATIONS, getSiteDisplayName } from './i18n/translations';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { DemoModeOverlay } from './components/common/DemoModeOverlay';
+import { DEMO_TOUR_STEPS } from './data/demoTourSteps';
+import { useDemoFeatureListener } from './utils/demoBridge';
 
 export default function App() {
   const [lang, setLang] = useState<Language>(() => {
@@ -52,6 +55,8 @@ export default function App() {
     return 'fr';
   });
   const [activeModule, setActiveModule] = useState<AppModule>('DOSSIERS');
+  const [isDemoMode, setIsDemoMode] = useState<boolean>(false);
+  const [demoStepIndex, setDemoStepIndex] = useState<number>(0);
 
   // Sites & Utilisateurs
   const [sites, setSites] = useState<Site[]>([]);
@@ -280,6 +285,61 @@ export default function App() {
   const handleSelectLang = (newLang: Language) => {
     setLang(newLang);
   };
+
+  const handleToggleDemoMode = () => {
+    setIsDemoMode((prev) => {
+      const next = !prev;
+      if (next) {
+        setLang('en');
+        setDemoStepIndex(0);
+        setActiveModule(DEMO_TOUR_STEPS[0].module);
+      }
+      return next;
+    });
+  };
+
+  const handleSelectModule = (m: AppModule) => {
+    setActiveModule(m);
+    if (isDemoMode) {
+      const matchIdx = DEMO_TOUR_STEPS.findIndex(
+        (s) => s.module === m && s.id !== 'opening' && s.id !== 'closing'
+      );
+      if (matchIdx !== -1) {
+        setDemoStepIndex(matchIdx);
+      }
+    }
+  };
+
+  // Interactive Demo Mode synchronization for top-level Dossiers modals
+  useDemoFeatureListener((evt) => {
+    if (!evt.isDemoMode || evt.action === 'CLOSE_PREVIEW') {
+      setIsNewRecruitOpen(false);
+      setIsMassImportOpen(false);
+      setIsSAPLiaisonOpen(false);
+      return;
+    }
+
+    if (evt.featureId === 'dos-2') {
+      setIsMassImportOpen(false);
+      setIsSAPLiaisonOpen(false);
+      setIsDetailOpen(false);
+      setIsNewRecruitOpen(true);
+    } else if (evt.featureId === 'dos-3') {
+      setIsNewRecruitOpen(false);
+      setIsSAPLiaisonOpen(false);
+      setIsDetailOpen(false);
+      setIsMassImportOpen(true);
+    } else if (evt.featureId === 'dos-4') {
+      setIsNewRecruitOpen(false);
+      setIsMassImportOpen(false);
+      setIsDetailOpen(false);
+      setIsSAPLiaisonOpen(true);
+    } else {
+      setIsNewRecruitOpen(false);
+      setIsMassImportOpen(false);
+      setIsSAPLiaisonOpen(false);
+    }
+  });
 
   const handleResetDemo = () => {
     if (window.confirm(TRANSLATIONS[lang].resetDemoConfirm)) {
@@ -512,6 +572,8 @@ export default function App() {
           lang={lang}
           onSelectLang={handleSelectLang}
           onResetDemo={handleResetDemo}
+          isDemoMode={isDemoMode}
+          onToggleDemoMode={handleToggleDemoMode}
         />
       )}
 
@@ -520,7 +582,7 @@ export default function App() {
         {currentUser && (
           <Sidebar
             currentModule={activeModule}
-            onSelectModule={(m) => setActiveModule(m)}
+            onSelectModule={handleSelectModule}
             userRole={currentUser.role}
             lang={lang}
             recruits={allRecruits}
@@ -529,7 +591,7 @@ export default function App() {
           />
         )}
 
-        <main className="flex-1 p-3 sm:p-5 lg:p-6 overflow-x-hidden">
+        <main data-demo-target="main-workspace" className="flex-1 p-3 sm:p-5 lg:p-6 overflow-x-hidden">
           <ErrorBoundary moduleName={`Module ${activeModule}`} lang={lang}>
             {currentUser && activeModule === 'DOSSIERS' && (
             <RecruitsModule
@@ -761,6 +823,15 @@ export default function App() {
           onReconcileBatch={handleReconcileSAPBatch}
         />
       )}
+
+      {/* Mode Présentation Board LEONI International (Flèches & Snippets) */}
+      <DemoModeOverlay
+        isOpen={isDemoMode}
+        currentStepIndex={demoStepIndex}
+        onChangeStep={setDemoStepIndex}
+        onSelectModule={setActiveModule}
+        onClose={() => setIsDemoMode(false)}
+      />
     </div>
   );
 }

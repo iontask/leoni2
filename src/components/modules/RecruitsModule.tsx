@@ -86,6 +86,7 @@ export const RecruitsModule: React.FC<RecruitsModuleProps> = ({
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
+              data-demo-target="btn-sap-liaison"
               onClick={onOpenSAPLiaison}
               disabled={!canImport}
               className={`min-h-[48px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 transition-colors cursor-pointer ${
@@ -106,6 +107,7 @@ export const RecruitsModule: React.FC<RecruitsModuleProps> = ({
 
             <button
               type="button"
+              data-demo-target="btn-mass-import"
               onClick={onOpenMassImport}
               disabled={!canImport}
               title={
@@ -125,6 +127,7 @@ export const RecruitsModule: React.FC<RecruitsModuleProps> = ({
 
             <button
               type="button"
+              data-demo-target="btn-new-recruit"
               onClick={onOpenNewRecruit}
               className="min-h-[48px] px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold flex items-center gap-2 shadow-xs cursor-pointer transition-colors"
             >
@@ -173,7 +176,7 @@ export const RecruitsModule: React.FC<RecruitsModuleProps> = ({
       </div>
 
       {/* Tableau paginé des recrues */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div data-demo-target="recruits-table" className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs sm:text-sm text-slate-700 divide-y divide-slate-200">
             <thead className="bg-slate-50 text-slate-500 uppercase tracking-wider font-semibold text-[11px]">
@@ -194,13 +197,17 @@ export const RecruitsModule: React.FC<RecruitsModuleProps> = ({
                   </td>
                 </tr>
               ) : (
-                paginatedRecruits.data.map((recruit) => {
+                paginatedRecruits.data.map((recruit, idx) => {
                   const totalDaysDone = (recruit.ecoleJoursValides || 0) + (recruit.joursSuiviCompletes || 0);
                   const progressPct = Math.min(100, Math.round((totalDaysDone / 33) * 100));
+                  const firstCrossPlantIdx = paginatedRecruits.data.findIndex((r) => r.aHistoriqueAutreSite);
+                  const isDemoCrossPlantRow =
+                    firstCrossPlantIdx !== -1 ? idx === firstCrossPlantIdx : idx === 0;
 
                   return (
                     <tr
                       key={recruit.id}
+                      data-demo-target={isDemoCrossPlantRow ? 'recruit-cross-plant' : undefined}
                       className="hover:bg-slate-50/80 transition-colors"
                     >
                       {/* Nom avec Badge de Statut obligatoire à côté */}

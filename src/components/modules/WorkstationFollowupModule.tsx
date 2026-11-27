@@ -37,6 +37,7 @@ import { TodayTrainerTodoTab } from './workstation/TodayTrainerTodoTab';
 import { OfficialCanvasPrintModal } from './workstation/OfficialCanvasPrintModal';
 import { ExcelBenchmarkTestModal } from './workstation/ExcelBenchmarkTestModal';
 import { TRANSLATIONS, L, getStatusLabel, maskCIN } from '../../i18n/translations';
+import { useDemoFeatureListener } from '../../utils/demoBridge';
 
 interface WorkstationFollowupModuleProps {
   recruits: Recruit[];
@@ -78,6 +79,40 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
         (r.statut === 'QUALIFIE_AUTONOME' && (r.joursSuiviCompletes || 0) >= 28)
     );
   }, [recruits]);
+
+  useDemoFeatureListener((evt) => {
+    if (!evt.isDemoMode) {
+      setIsPrintModalOpen(false);
+      setIsBenchmarkModalOpen(false);
+      return;
+    }
+    if (evt.action === 'CLOSE_PREVIEW') {
+      setIsPrintModalOpen(false);
+      setIsBenchmarkModalOpen(false);
+      return;
+    }
+    if (evt.featureId === 'sui-1') {
+      setIsPrintModalOpen(false);
+      setIsBenchmarkModalOpen(false);
+      setActiveTab('TODAY_TRAINER');
+    } else if (evt.featureId === 'sui-2') {
+      setIsPrintModalOpen(false);
+      setIsBenchmarkModalOpen(false);
+      setActiveTab('FICHE_CM');
+      const alertRecruit = workstationRecruits.find((r) => r.statut === 'NON_QUALIFIE_PROLONGATION');
+      if (alertRecruit) setSelectedRecruitId(alertRecruit.id);
+    } else if (evt.featureId === 'sui-3') {
+      setIsPrintModalOpen(false);
+      setIsBenchmarkModalOpen(false);
+      setActiveTab('FICHE_CM');
+    } else if (evt.featureId === 'sui-4') {
+      setActiveTab('FICHE_CM');
+      setIsBenchmarkModalOpen(false);
+      setIsPrintModalOpen(true);
+    } else {
+      setIsPrintModalOpen(false);
+    }
+  });
 
   const recruitIdsKey = useMemo(
     () => workstationRecruits.map((r) => r.id).join(','),
@@ -310,9 +345,9 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
 
       {/* VUE 1 : FICHE 28 JOURS & CARRÉ MAGIQUE */}
       {activeTab === 'FICHE_CM' && (
-        <div className="space-y-6">
+        <div data-demo-target="workstation-content" className="space-y-6">
           {/* Sélecteur d'opérateur rapide */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div data-demo-target="workstation-pokayoke" className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2 flex-1">
               <Filter className="w-4 h-4 text-slate-400 shrink-0" />
               <label htmlFor="recruit-select" className="text-xs font-bold text-slate-700 whitespace-nowrap">
@@ -345,48 +380,52 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
           </div>
 
           {/* Fiche Carré Magique Complète */}
-          {isLoadingSheet ? (
-            <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 text-slate-400 text-sm">
-              {L(lang, 'Chargement de la fiche Carré Magique...', 'Loading Magic Square sheet...', 'جارٍ تحميل بطاقة المربع السحري...')}
-            </div>
-          ) : currentSheet && currentSelectedRecruit ? (
-            <CarreMagiqueSheetTab
-              sheet={currentSheet}
-              recruit={currentSelectedRecruit}
-              currentUser={currentUser}
-              lang={lang}
-              onUpdateDailyRow={handleUpdateDailyRow}
-              onUpdateCriterion={handleUpdateCriterion}
-              onSignVisa={handleSignVisa}
-              onOpenPrintModal={() => setIsPrintModalOpen(true)}
-              onOpenBenchmarkModal={() => setIsBenchmarkModalOpen(true)}
-            />
-          ) : (
-            <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 text-slate-400 text-sm">
-              {L(
-                lang,
-                'Veuillez sélectionner un opérateur pour afficher sa fiche Carré Magique.',
-                'Please select an operator to view their Magic Square sheet.',
-                'يرجى اختيار عامل لعرض بطاقة المربع السحري الخاصة به.'
-              )}
-            </div>
-          )}
+          <div data-demo-target="workstation-magic-square">
+            {isLoadingSheet ? (
+              <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 text-slate-400 text-sm">
+                {L(lang, 'Chargement de la fiche Carré Magique...', 'Loading Magic Square sheet...', 'جارٍ تحميل بطاقة المربع السحري...')}
+              </div>
+            ) : currentSheet && currentSelectedRecruit ? (
+              <CarreMagiqueSheetTab
+                sheet={currentSheet}
+                recruit={currentSelectedRecruit}
+                currentUser={currentUser}
+                lang={lang}
+                onUpdateDailyRow={handleUpdateDailyRow}
+                onUpdateCriterion={handleUpdateCriterion}
+                onSignVisa={handleSignVisa}
+                onOpenPrintModal={() => setIsPrintModalOpen(true)}
+                onOpenBenchmarkModal={() => setIsBenchmarkModalOpen(true)}
+              />
+            ) : (
+              <div className="p-12 text-center bg-white rounded-3xl border border-slate-200 text-slate-400 text-sm">
+                {L(
+                  lang,
+                  'Veuillez sélectionner un opérateur pour afficher sa fiche Carré Magique.',
+                  'Please select an operator to view their Magic Square sheet.',
+                  'يرجى اختيار عامل لعرض بطاقة المربع السحري الخاصة به.'
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
       {/* VUE 2 : À FAIRE AUJOURD'HUI (FORMATEUR TERRAIN) */}
       {activeTab === 'TODAY_TRAINER' && (
-        <TodayTrainerTodoTab
-          recruits={workstationRecruits}
-          currentUser={currentUser}
-          lang={lang}
-          onSelectRecruit={(r) => {
-            setSelectedRecruitId(r.id);
-            setActiveTab('FICHE_CM');
-          }}
-          onQuickRecordDay={handleQuickRecordDay}
-          sheetsByRecruitId={sheetsByRecruitId}
-        />
+        <div data-demo-target="workstation-content">
+          <TodayTrainerTodoTab
+            recruits={workstationRecruits}
+            currentUser={currentUser}
+            lang={lang}
+            onSelectRecruit={(r) => {
+              setSelectedRecruitId(r.id);
+              setActiveTab('FICHE_CM');
+            }}
+            onQuickRecordDay={handleQuickRecordDay}
+            sheetsByRecruitId={sheetsByRecruitId}
+          />
+        </div>
       )}
 
       {/* MODAL 1 : IMPRESSION HAUTE FIDÉLITÉ CANEVAS OFFICIEL */}

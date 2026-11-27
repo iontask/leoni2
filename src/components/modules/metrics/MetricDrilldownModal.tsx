@@ -81,7 +81,7 @@ export const MetricDrilldownModal: React.FC<MetricDrilldownModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fadeIn">
-      <div className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
+      <div data-demo-target="modal-metric-drilldown" className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-100 bg-linear-to-r from-slate-50 to-white flex items-center justify-between gap-4">
           <div className="space-y-0.5">

@@ -30,6 +30,7 @@ import { AuditVaultTab } from './qualification/AuditVaultTab';
 import { Requalification90JTab } from './qualification/Requalification90JTab';
 import { ValidationRightsTab } from './qualification/ValidationRightsTab';
 import { PassportQualificationPrintModal } from './qualification/PassportQualificationPrintModal';
+import { useDemoFeatureListener } from '../../utils/demoBridge';
 
 interface QualificationModuleProps {
   recruits: Recruit[];
@@ -63,6 +64,37 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
 
   // Modal Passeport Print
   const [passportRecruit, setPassportRecruit] = useState<Recruit | null>(null);
+
+  useDemoFeatureListener((evt) => {
+    if (!evt.isDemoMode) {
+      setPassportRecruit(null);
+      return;
+    }
+    if (evt.action === 'CLOSE_PREVIEW') {
+      setPassportRecruit(null);
+      return;
+    }
+    if (evt.featureId === 'qua-1') {
+      setPassportRecruit(null);
+      setActiveTab('DECISIONS');
+    } else if (evt.featureId === 'qua-2') {
+      setActiveTab('AUDIT_VAULT');
+      if (evt.action === 'OPEN_PREVIEW' || evt.action === 'RUN_ACTION') {
+        const auto = recruits.find((r) => r.statut === 'QUALIFIE_AUTONOME') || recruits[0];
+        if (auto) setPassportRecruit(auto);
+      } else {
+        setPassportRecruit(null);
+      }
+    } else if (evt.featureId === 'qua-3') {
+      setPassportRecruit(null);
+      setActiveTab('REQUALIF_90J');
+    } else if (evt.featureId === 'qua-4') {
+      setPassportRecruit(null);
+      setActiveTab('RIGHTS');
+    } else {
+      setPassportRecruit(null);
+    }
+  });
 
   const handleRefresh = async () => {
     if (onRefreshParent) {
@@ -249,45 +281,47 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
       </div>
 
       {/* Contenu de l'onglet actif */}
-      {activeTab === 'DECISIONS' && (
-        <QualificationDecisionTab
-          recruits={recruits}
-          currentUser={currentUser}
-          parameters={parameters}
-          lang={lang}
-          onRefreshParent={handleRefresh}
-          onOpenPassport={(rec) => setPassportRecruit(rec)}
-          onSelectRecruit={onSelectRecruit}
-        />
-      )}
+      <div data-demo-target="qualif-content">
+        {activeTab === 'DECISIONS' && (
+          <QualificationDecisionTab
+            recruits={recruits}
+            currentUser={currentUser}
+            parameters={parameters}
+            lang={lang}
+            onRefreshParent={handleRefresh}
+            onOpenPassport={(rec) => setPassportRecruit(rec)}
+            onSelectRecruit={onSelectRecruit}
+          />
+        )}
 
-      {activeTab === 'AUDIT_VAULT' && (
-        <AuditVaultTab
-          recruits={recruits}
-          currentUser={currentUser}
-          lang={lang}
-          onOpenPassport={(rec) => setPassportRecruit(rec)}
-          onSelectRecruit={onSelectRecruit}
-        />
-      )}
+        {activeTab === 'AUDIT_VAULT' && (
+          <AuditVaultTab
+            recruits={recruits}
+            currentUser={currentUser}
+            lang={lang}
+            onOpenPassport={(rec) => setPassportRecruit(rec)}
+            onSelectRecruit={onSelectRecruit}
+          />
+        )}
 
-      {activeTab === 'REQUALIF_90J' && (
-        <Requalification90JTab
-          recruits={recruits}
-          currentUser={currentUser}
-          lang={lang}
-          onRefreshParent={handleRefresh}
-          onSelectRecruit={onSelectRecruit}
-        />
-      )}
+        {activeTab === 'REQUALIF_90J' && (
+          <Requalification90JTab
+            recruits={recruits}
+            currentUser={currentUser}
+            lang={lang}
+            onRefreshParent={handleRefresh}
+            onSelectRecruit={onSelectRecruit}
+          />
+        )}
 
-      {activeTab === 'RIGHTS' && (
-        <ValidationRightsTab
-          currentUser={currentUser}
-          lang={lang}
-          onRefreshParent={handleRefresh}
-        />
-      )}
+        {activeTab === 'RIGHTS' && (
+          <ValidationRightsTab
+            currentUser={currentUser}
+            lang={lang}
+            onRefreshParent={handleRefresh}
+          />
+        )}
+      </div>
 
       {/* Modal Passeport Imprimable */}
       {passportRecruit && (

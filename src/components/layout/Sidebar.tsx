@@ -417,7 +417,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       >
         {/* SECTION 1 : PARCOURS OPÉRATEUR (33 JOURS) */}
         {workflowItems.length > 0 && (
-          <div className="flex lg:flex-col gap-1 shrink-0 lg:w-full">
+          <div data-demo-target="sidebar-lifecycle" className="flex lg:flex-col gap-1 shrink-0 lg:w-full">
             {!isCollapsed && (
               <div className="hidden lg:flex items-center justify-between px-2 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
                 <span>{L(lang, 'Parcours Opérateur (33j)', 'Operator Journey (33d)', 'المسار التأهيلي (33 يوماً)')}</span>
@@ -553,6 +553,7 @@ const SidebarItem: React.FC<SidebarItemProps> = ({
     >
       <button
         type="button"
+        data-demo-target={`sidebar-${item.id}`}
         onClick={onSelect}
         className={`group relative min-h-[48px] w-full px-3 py-2.5 rounded-xl font-medium text-xs sm:text-sm flex items-center transition-all duration-200 cursor-pointer text-start ${
           isCollapsed ? 'justify-center' : 'justify-between gap-2.5'

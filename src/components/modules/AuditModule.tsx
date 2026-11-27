@@ -37,6 +37,7 @@ import { AuditLog, Language, Recruit, UserProfile } from '../../types';
 import { TRANSLATIONS, L, formatDateDisplay, getRoleLabel, maskCIN } from '../../i18n/translations';
 import { repositoryInstance } from '../../repositories/storageRepository';
 import { BenchmarkReport } from '../../types/benchmark';
+import { useDemoFeatureListener } from '../../utils/demoBridge';
 
 interface AuditModuleProps {
   logs: AuditLog[];
@@ -153,6 +154,18 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
     }
   };
 
+  useDemoFeatureListener((evt) => {
+    if (!evt.isDemoMode) return;
+    if (evt.featureId === 'aud-1' || evt.featureId === 'aud-2' || evt.featureId === 'aud-3') {
+      setActiveTab('journal');
+    } else if (evt.featureId === 'aud-4') {
+      setActiveTab('benchmark');
+      if (evt.action === 'RUN_ACTION') {
+        handleRunBenchmark();
+      }
+    }
+  });
+
   // Simulateur de requête direct
   const handleLiveQueryChange = (val: string) => {
     setLiveQuery(val);
@@ -255,7 +268,7 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
         </div>
 
         {/* Cibles tactiles ≥ 48px pour les boutons de haut de page */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div data-demo-target="audit-export-bar" className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={exportAuditCSV}
@@ -383,7 +396,7 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
       {activeTab === 'journal' && (
         <div className="space-y-4">
           {/* Bloc des Filtres Avancés */}
-          <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
+          <div data-demo-target="audit-filters" className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               {/* Recherche textuelle */}
               <div className="sm:col-span-6 relative">
@@ -498,7 +511,7 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
           </div>
 
           {/* Registre Chronologique */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+          <div data-demo-target="audit-journal" className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-sm text-slate-800">
@@ -711,7 +724,7 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
 
       {/* CONTENU ONGLET 3 : BENCHMARK HAUTE PERFORMANCE (20 000 RECRUES, SLA < 2S) */}
       {activeTab === 'benchmark' && (
-        <div className="space-y-5">
+        <div data-demo-target="audit-benchmark" className="space-y-5">
           {/* Bannière de l'exigence critique */}
           <div className="p-5 bg-slate-900 text-white rounded-2xl border border-slate-800 shadow-xl space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

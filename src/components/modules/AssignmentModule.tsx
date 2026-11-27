@@ -36,6 +36,7 @@ import { WorkstationCatalogTab } from './assignment/WorkstationCatalogTab';
 import { SmartAssignmentTab } from './assignment/SmartAssignmentTab';
 import { AIPracticalTestTab } from './assignment/AIPracticalTestTab';
 import { WorkstationRulesTab } from './assignment/WorkstationRulesTab';
+import { useDemoFeatureListener } from '../../utils/demoBridge';
 
 interface AssignmentModuleProps {
   recruits: Recruit[];
@@ -67,6 +68,14 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
 }) => {
   const t = TRANSLATIONS[lang];
   const [activeTab, setActiveTab] = useState<AssignmentTab>('SMART_ASSIGNMENT');
+
+  useDemoFeatureListener((evt) => {
+    if (!evt.isDemoMode) return;
+    if (evt.featureId === 'aff-1') setActiveTab('SMART_ASSIGNMENT');
+    else if (evt.featureId === 'aff-2') setActiveTab('CATALOGUE');
+    else if (evt.featureId === 'aff-3') setActiveTab('AI_TEST');
+    else if (evt.featureId === 'aff-4') setActiveTab('RULES');
+  });
   const [workstations, setWorkstations] = useState<Workstation[]>([]);
   const [productionNeeds, setProductionNeeds] = useState<ProductionNeed[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -284,52 +293,54 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
       </div>
 
       {/* Contenu de l'onglet actif */}
-      {activeTab === 'SMART_ASSIGNMENT' && (
-        <SmartAssignmentTab
-          recruits={recruits}
-          workstations={workstations}
-          currentUser={currentUser}
-          parameters={parameters}
-          lang={lang}
-          onAssignStation={handleSmartAssign}
-          onTriggerPokaYoke={(act, r, ws) => onTriggerPokaYoke(act, r, ws)}
-          onSelectRecruit={onSelectRecruit}
-          onRefreshParent={handleRefreshAll}
-        />
-      )}
+      <div data-demo-target="assignment-content">
+        {activeTab === 'SMART_ASSIGNMENT' && (
+          <SmartAssignmentTab
+            recruits={recruits}
+            workstations={workstations}
+            currentUser={currentUser}
+            parameters={parameters}
+            lang={lang}
+            onAssignStation={handleSmartAssign}
+            onTriggerPokaYoke={(act, r, ws) => onTriggerPokaYoke(act, r, ws)}
+            onSelectRecruit={onSelectRecruit}
+            onRefreshParent={handleRefreshAll}
+          />
+        )}
 
-      {activeTab === 'CATALOGUE' && (
-        <WorkstationCatalogTab
-          workstations={workstations}
-          productionNeeds={productionNeeds}
-          currentUser={currentUser}
-          lang={lang}
-          onCreateProductionNeed={handleCreateProductionNeed}
-          onSelectWorkstationForAssignment={(ws) => {
-            setActiveTab('SMART_ASSIGNMENT');
-          }}
-        />
-      )}
+        {activeTab === 'CATALOGUE' && (
+          <WorkstationCatalogTab
+            workstations={workstations}
+            productionNeeds={productionNeeds}
+            currentUser={currentUser}
+            lang={lang}
+            onCreateProductionNeed={handleCreateProductionNeed}
+            onSelectWorkstationForAssignment={(ws) => {
+              setActiveTab('SMART_ASSIGNMENT');
+            }}
+          />
+        )}
 
-      {activeTab === 'AI_TEST' && (
-        <AIPracticalTestTab
-          recruits={recruits}
-          workstations={workstations}
-          currentUser={currentUser}
-          parameters={parameters}
-          lang={lang}
-          onRefreshParent={handleRefreshAll}
-        />
-      )}
+        {activeTab === 'AI_TEST' && (
+          <AIPracticalTestTab
+            recruits={recruits}
+            workstations={workstations}
+            currentUser={currentUser}
+            parameters={parameters}
+            lang={lang}
+            onRefreshParent={handleRefreshAll}
+          />
+        )}
 
-      {activeTab === 'RULES' && (
-        <WorkstationRulesTab
-          workstations={workstations}
-          parameters={parameters}
-          currentUser={currentUser}
-          lang={lang}
-        />
-      )}
+        {activeTab === 'RULES' && (
+          <WorkstationRulesTab
+            workstations={workstations}
+            parameters={parameters}
+            currentUser={currentUser}
+            lang={lang}
+          />
+        )}
+      </div>
     </div>
   );
 };

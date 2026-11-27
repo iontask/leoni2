@@ -685,7 +685,7 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
       role="dialog"
       aria-modal="true"
     >
-      <div className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden text-slate-800 flex flex-col max-h-[92vh]">
+      <div data-demo-target="modal-tablet-recruit" className="w-full max-w-3xl bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden text-slate-800 flex flex-col max-h-[92vh]">
         {/* En-tête tablette */}
         <div className="flex items-center justify-between px-5 sm:px-6 py-3.5 sm:py-4 bg-slate-50 border-b border-slate-200 shrink-0">
           <div className="flex items-center gap-3">
