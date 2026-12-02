@@ -1,10 +1,10 @@
 /**
- * LEONI QualiTrack - Module 3 / Étape 4 : Affectation aux Postes selon Typologie & Tests
+ * LEONI QualiTrack - Module 3 / Étape 4 : Affectation aux Postes selon Typologie & Exercices Pratiques
  * Orchestre :
- * 1. Catalogue des Postes & Besoins de Production (Postes Initiaux vs Critiques)
- * 2. Moteur d'Affectation Intelligente (J5+) avec justifications ("Pourquoi cette suggestion") et refus motivés
- * 3. Test Pratique Assisté par IA (Gemini côté serveur, "Suggestion IA, à valider")
- * 4. Matrice des Règles & Verrous Poka-Yoke pour Postes Critiques
+ * 1. Recommandation explicable des postes (Phase 2B : moteur pur, aide à la décision de démonstration)
+ * 2. Catalogue des Postes, Exigences Pratiques & Besoins de Production
+ * 3. Suivi structuré des Exercices Pratiques (3 familles : Enrubannage, Insertion de bornes, Tests électriques)
+ * 4. Matrice des Règles & Verrous Poka-Yoke
  */
 
 import React, { useState, useEffect } from 'react';
@@ -12,29 +12,27 @@ import {
   Wrench,
   Sparkles,
   ShieldAlert,
-  Target,
-  FileQuestion,
   Printer,
-  ChevronRight,
-  CheckCircle2,
-  AlertTriangle,
-  Layers,
   Camera
 } from 'lucide-react';
 import {
+  AssignmentRecommendationResult,
   Language,
+  PracticalExerciseDefinition,
+  PracticalExerciseFamily,
   ProductionNeed,
   Recruit,
   StationTypology,
   SystemParameter,
   UserProfile,
-  Workstation
+  Workstation,
+  WorkstationPracticalRequirement
 } from '../../types';
 import { TRANSLATIONS, L } from '../../i18n/translations';
 import { repositoryInstance } from '../../repositories/storageRepository';
 import { WorkstationCatalogTab } from './assignment/WorkstationCatalogTab';
 import { SmartAssignmentTab } from './assignment/SmartAssignmentTab';
-import { AIPracticalTestTab } from './assignment/AIPracticalTestTab';
+import { AIPracticalTestTab, PracticalTestInitialSelection } from './assignment/AIPracticalTestTab';
 import { WorkstationRulesTab } from './assignment/WorkstationRulesTab';
 import { useDemoFeatureListener } from '../../utils/demoBridge';
 
@@ -43,13 +41,22 @@ interface AssignmentModuleProps {
   currentUser: UserProfile;
   parameters: SystemParameter[];
   lang: Language;
-  onAssignStation: (
+  onAssignStation?: (
     recruitId: string,
     typology: StationTypology,
     ligne: string,
     segment: string
   ) => Promise<void>;
-  onTriggerPokaYoke: (action: string, recruit: Recruit, ws?: Workstation) => void;
+  onTriggerPokaYoke: (
+    action: string,
+    recruit: Recruit,
+    ws?: Workstation,
+    options?: {
+      recommendation?: AssignmentRecommendationResult;
+      expectedDataFingerprint?: string;
+      onSuccess?: () => Promise<void> | void;
+    }
+  ) => void;
   onSelectRecruit: (recruit: Recruit) => void;
   onRefreshParent?: () => Promise<void>;
 }
@@ -61,13 +68,13 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
   currentUser,
   parameters,
   lang,
-  onAssignStation,
   onTriggerPokaYoke,
   onSelectRecruit,
   onRefreshParent
 }) => {
   const t = TRANSLATIONS[lang];
   const [activeTab, setActiveTab] = useState<AssignmentTab>('SMART_ASSIGNMENT');
+  const [practicalSelection, setPracticalSelection] = useState<PracticalTestInitialSelection | null>(null);
 
   useDemoFeatureListener((evt) => {
     if (!evt.isDemoMode) return;
@@ -76,9 +83,11 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
     else if (evt.featureId === 'aff-3') setActiveTab('AI_TEST');
     else if (evt.featureId === 'aff-4') setActiveTab('RULES');
   });
+
   const [workstations, setWorkstations] = useState<Workstation[]>([]);
   const [productionNeeds, setProductionNeeds] = useState<ProductionNeed[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [practicalDefinitions, setPracticalDefinitions] = useState<PracticalExerciseDefinition[]>([]);
+  const [, setIsLoading] = useState(false);
 
   useEffect(() => {
     loadData();
@@ -87,10 +96,17 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
   const loadData = async () => {
     try {
       setIsLoading(true);
-      const wsList = await repositoryInstance.getAllWorkstations(currentUser.siteId);
+      const [wsList, needsList, defsList] = await Promise.all([
+        repositoryInstance.getAllWorkstations(currentUser.siteId),
+        repositoryInstance.getAllProductionNeeds(currentUser.siteId),
+        repositoryInstance.getPracticalExerciseDefinitions({
+          includeDrafts: true,
+          includeArchived: false
+        })
+      ]);
       setWorkstations(wsList);
-      const needsList = await repositoryInstance.getAllProductionNeeds(currentUser.siteId);
       setProductionNeeds(needsList);
+      setPracticalDefinitions(defsList);
     } finally {
       setIsLoading(false);
     }
@@ -110,30 +126,56 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
     await handleRefreshAll();
   };
 
+  const handleUpdateWorkstationRequirements = async (
+    workstationId: string,
+    exigencesPratiques: WorkstationPracticalRequirement[]
+  ) => {
+    await repositoryInstance.updateWorkstation(
+      workstationId,
+      {
+        exigencesPratiques,
+        exigencesPratiquesStatut: 'BROUILLON'
+      },
+      currentUser
+    );
+    await handleRefreshAll();
+  };
+
+  const handleOpenPracticalExercise = (
+    recruitId: string,
+    family: PracticalExerciseFamily,
+    workstationId?: string,
+    exerciseId?: string
+  ) => {
+    setPracticalSelection({
+      recruitId,
+      family,
+      workstationId,
+      exerciseId,
+      nonce: Date.now()
+    });
+    setActiveTab('AI_TEST');
+  };
+
   const handleSmartAssign = async (
     recruitId: string,
     workstationId: string,
     options?: {
-      scoreSuggestion?: number;
+      scoreSuggestion?: number | null;
       justificationSuggestion?: string;
+      expectedDataFingerprint?: string;
     }
   ) => {
     const ws = workstations.find((w) => w.id === workstationId);
     if (!ws) return;
 
+    // Phase 2B : source unique de vérité (recalcul pur, contrôle fingerprint, instantané immuable, aucune valeur fabriquée)
     await repositoryInstance.assignRecruitToWorkstation(recruitId, workstationId, currentUser, {
       scoreSuggestion: options?.scoreSuggestion,
       justificationSuggestion: options?.justificationSuggestion,
+      expectedDataFingerprint: options?.expectedDataFingerprint,
       estDerogation: false
     });
-
-    // Également appel du handler parent pour compatibilité
-    await onAssignStation(
-      recruitId,
-      ws.stationTypologyRef || 'PLANCHE_ASSEMBLAGE',
-      ws.ligne,
-      ws.segment
-    );
 
     await handleRefreshAll();
   };
@@ -144,6 +186,10 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
 
   const initialCount = workstations.filter((w) => w.typologie === 'INITIAL').length;
   const criticalCount = workstations.filter((w) => w.typologie === 'CRITIQUE').length;
+  const configuredReqCount = workstations.reduce(
+    (sum, w) => sum + (w.exigencesPratiques?.length ?? 0),
+    0
+  );
 
   return (
     <div className="space-y-6">
@@ -164,9 +210,9 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
               <p className="text-xs text-slate-500">
                 {L(
                   lang,
-                  'Typologie des postes, besoins d’affectation ouverts, matching J5+ et évaluation pratique assistée par IA.',
-                  'Workstation typology, open production needs, D5+ smart matching, and AI-assisted practical assessment.',
-                  'تصنيف مراكز العمل، احتياجات الإنتاج المفتوحة، التوجيه الذكي J5+ والتقييم التطبيقي بمساعدة الذكاء الاصطناعي.'
+                  'Recommandation explicable des postes (aide à la décision de démonstration), exigences pratiques configurables et exercices structurés.',
+                  'Explainable workstation recommendation (demo decision aid), configurable practical requirements, and structured practical exercises.',
+                  'توصية قابلة للتفسير لمراكز العمل (مساعدة قرار تجريبية)، متطلبات تطبيقية قابلة للضبط وتمارين مهيكلة.'
                 )}
               </p>
             </div>
@@ -193,7 +239,10 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
             {L(lang, 'Postes Initiaux', 'Entry Stations', 'مناصب أولية')}
           </span>
           <div className="text-xl font-extrabold text-emerald-700 font-mono">
-            {initialCount} <span className="text-xs font-normal text-slate-500">{L(lang, 'postes', 'stations', 'مراكز')}</span>
+            {initialCount}{' '}
+            <span className="text-xs font-normal text-slate-500">
+              {L(lang, 'postes', 'stations', 'مراكز')}
+            </span>
           </div>
           <span className="text-[11px] text-slate-500">
             {L(lang, 'Insertion, Enrubannage (Débutants)', 'Insertion, Taping (Beginners)', 'الإدخال، اللف (مبتدئون)')}
@@ -205,10 +254,13 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
             {L(lang, 'Postes Critiques', 'Critical Stations', 'مناصب حرجة')}
           </span>
           <div className="text-xl font-extrabold text-rose-700 font-mono">
-            {criticalCount} <span className="text-xs font-normal text-slate-500">{L(lang, 'postes', 'stations', 'مراكز')}</span>
+            {criticalCount}{' '}
+            <span className="text-xs font-normal text-slate-500">
+              {L(lang, 'postes', 'stations', 'مراكز')}
+            </span>
           </div>
           <span className="text-[11px] text-slate-500">
-            {L(lang, 'AGRF, Bol, Géométrie, Filiste (Poka-Yoke)', 'AGRF, Bowl, Geometry, Wire-Prep (Poka-Yoke)', 'AGRF، البول، الهندسة (بوكا-يوكي)')}
+            {L(lang, 'AGRF, Bol, Géométrie, Banc Élec. (Poka-Yoke)', 'AGRF, Bowl, Geometry, Elec. Bench (Poka-Yoke)', 'AGRF، البول، الهندسة، الاختبار الكهربائي')}
           </span>
         </div>
 
@@ -217,22 +269,28 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
             {L(lang, 'Besoins Ouverts', 'Open Needs', 'احتياجات مفتوحة')}
           </span>
           <div className="text-xl font-extrabold text-blue-700 font-mono">
-            {openNeedsCount} <span className="text-xs font-normal text-slate-500">{L(lang, 'demandes', 'requests', 'طلبات')}</span>
+            {openNeedsCount}{' '}
+            <span className="text-xs font-normal text-slate-500">
+              {L(lang, 'demandes', 'requests', 'طلبات')}
+            </span>
           </div>
           <span className="text-[11px] text-slate-500">
-            {L(lang, 'À pourvoir en atelier J5+', 'To fill on shopfloor D5+', 'للتغطية في الورشة J5+')}
+            {L(lang, 'Distincts de la compatibilité', 'Separate from compatibility', 'منفصلة عن التوافق')}
           </span>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-2xs space-y-1">
           <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-            {L(lang, 'Assistant IA Geste', 'AI Gesture Assistant', 'مساعد الذكاء الاصطناعي')}
+            {L(lang, 'Exigences Pratiques', 'Practical Requirements', 'المتطلبات التطبيقية')}
           </span>
           <div className="text-xl font-extrabold text-indigo-700 font-mono">
-            Gemini AI
+            {configuredReqCount}{' '}
+            <span className="text-xs font-normal text-slate-500">
+              {L(lang, 'règles démo', 'demo rules', 'قواعد تجريبية')}
+            </span>
           </div>
           <span className="text-[11px] text-slate-500">
-            {L(lang, 'Grille critères & suggestions formateur', 'Criteria rubric & trainer suggestions', 'شبكة المعايير واقتراحات المدرب')}
+            {L(lang, '3 familles • Grilles BROUILLON', '3 families • DRAFT rubrics', '3 عائلات • شبكات مسودة')}
           </span>
         </div>
       </div>
@@ -302,9 +360,10 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
             parameters={parameters}
             lang={lang}
             onAssignStation={handleSmartAssign}
-            onTriggerPokaYoke={(act, r, ws) => onTriggerPokaYoke(act, r, ws)}
+            onTriggerPokaYoke={(act, r, ws, opts) => onTriggerPokaYoke(act, r, ws, opts)}
             onSelectRecruit={onSelectRecruit}
             onRefreshParent={handleRefreshAll}
+            onOpenPracticalExercise={handleOpenPracticalExercise}
           />
         )}
 
@@ -312,10 +371,13 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
           <WorkstationCatalogTab
             workstations={workstations}
             productionNeeds={productionNeeds}
+            recruits={recruits}
+            practicalDefinitions={practicalDefinitions}
             currentUser={currentUser}
             lang={lang}
             onCreateProductionNeed={handleCreateProductionNeed}
-            onSelectWorkstationForAssignment={(ws) => {
+            onUpdateWorkstationRequirements={handleUpdateWorkstationRequirements}
+            onSelectWorkstationForAssignment={() => {
               setActiveTab('SMART_ASSIGNMENT');
             }}
           />
@@ -329,6 +391,7 @@ export const AssignmentModule: React.FC<AssignmentModuleProps> = ({
             parameters={parameters}
             lang={lang}
             onRefreshParent={handleRefreshAll}
+            initialSelection={practicalSelection}
           />
         )}
 

@@ -4,7 +4,17 @@
  * Une dérogation exige un rôle habilité et un motif impératif, et laisse une trace d'audit.
  */
 
-import { PokaYokeRuleResult, Recruit, SystemParameter, UserProfile, UserRole } from '../types';
+import {
+  AssignmentRecommendationResult,
+  PokaYokeRuleResult,
+  PracticalExerciseAttempt,
+  Recruit,
+  SystemParameter,
+  UserProfile,
+  UserRole,
+  Workstation
+} from '../types';
+import { PracticalExerciseEngine } from './practicalExerciseEngine';
 
 export type PokaYokeAction =
   | 'AFFECTATION_POSTE'
@@ -18,7 +28,9 @@ export type PokaYokeAction =
 
 export class PokaYokeEngine {
   /**
-   * Évalue si une action est autorisée sur une recrue selon les règles Poka-yoke en vigueur
+   * Évalue si une action est autorisée sur une recrue selon les règles Poka-yoke en vigueur.
+   * Phase 2B : n'accepte plus `ecoleScorePratique` ni le booléen hérité `testPratiqueValide`
+   * comme preuve de compétence pratique structurée.
    */
   public static evaluate(
     action: PokaYokeAction,
@@ -26,21 +38,92 @@ export class PokaYokeEngine {
       recruit?: Recruit;
       currentUser: UserProfile;
       parameters: SystemParameter[];
-      workstation?: import('../types').Workstation;
+      workstation?: Workstation;
+      recommendation?: AssignmentRecommendationResult;
+      practicalAttempts?: PracticalExerciseAttempt[];
+      referenceDateIso?: string;
     }
   ): PokaYokeRuleResult {
-    const { recruit, currentUser, parameters, workstation } = context;
+    const {
+      recruit,
+      currentUser,
+      parameters,
+      workstation,
+      recommendation,
+      practicalAttempts,
+      referenceDateIso
+    } = context;
+
+    const defaultDerogationRoles: UserRole[] = [
+      'RESPONSABLE_PRODUCTION',
+      'REFERENT_LEARNING',
+      'QUALITE',
+      'ADMIN'
+    ];
+
+    const evaluatePracticalRecommendationLock = (
+      rec: AssignmentRecommendationResult,
+      wsLabel: string
+    ): PokaYokeRuleResult | null => {
+      if (rec.statutRecommandation === 'COMPATIBLE' || rec.statutRecommandation === 'COMPATIBLE_AVEC_ACCOMPAGNEMENT') {
+        return null;
+      }
+
+      const roles = rec.derogationPossible ? defaultDerogationRoles : [];
+      const nonDerogSuffixFr = !rec.derogationPossible
+        ? ` Dérogation interdite sur exigence(s) non dérogeable(s) : ${rec.exigencesNonDerogeablesEnDefaut.join(', ')}.`
+        : '';
+      const nonDerogSuffixEn = !rec.derogationPossible
+        ? ` Waiver prohibited on non-derogable requirement(s): ${rec.exigencesNonDerogeablesEnDefaut.join(', ')}.`
+        : '';
+
+      if (rec.statutRecommandation === 'DONNEES_INSUFFISANTES') {
+        const missingSummaryFr = rec.donneesManquantesFr[0] || 'évaluation(s) pratique(s) structurée(s) manquante(s)';
+        const missingSummaryEn = rec.donneesManquantesEn[0] || 'missing structured practical evaluation(s)';
+        return {
+          autorise: false,
+          motifBlocageType: 'DONNEES_MANQUANTES',
+          messageBlocage: `Verrou Poka-Yoke (Données insuffisantes — impossible de conclure) sur ${wsLabel} : ${missingSummaryFr}${nonDerogSuffixFr}`,
+          messageBlocageEn: `Poka-Yoke Lock (Insufficient data — unable to conclude) on ${wsLabel}: ${missingSummaryEn}${nonDerogSuffixEn}`,
+          messageBlocageAr: `إقفال وقائي (معطيات غير كافية لتأكيد الملاءمة) للمركز ${wsLabel} : ${rec.donneesManquantesAr[0] || 'تقييمات تطبيقية منظمة ناقصة.'}`,
+          derogationPossible: rec.derogationPossible,
+          rolesHabilitesDerogation: roles
+        };
+      }
+
+      // NON_RECOMMANDE
+      const hasExpiredOrVersionIssue = rec.exigencesPratiquesEvaluees.some(
+        (e) =>
+          e.requirement.obligatoire &&
+          (e.statut === 'EXPIREE' || e.statut === 'VERSION_GRILLE_INCOMPATIBLE')
+      );
+      const blockerFr = rec.pointsBloquantsFr[0] || 'exigence pratique obligatoire non satisfaite';
+      const blockerEn = rec.pointsBloquantsEn[0] || 'mandatory practical requirement not met';
+
+      return {
+        autorise: false,
+        motifBlocageType: hasExpiredOrVersionIssue
+          ? 'EXIGENCE_EXPIREE_OU_VERSION'
+          : 'COMPETENCE_INSUFFISANTE',
+        messageBlocage: `Verrou Poka-Yoke (Non recommandé) sur ${wsLabel} : ${blockerFr}${nonDerogSuffixFr}`,
+        messageBlocageEn: `Poka-Yoke Lock (Not recommended) on ${wsLabel}: ${blockerEn}${nonDerogSuffixEn}`,
+        messageBlocageAr: `إقفال وقائي (غير موصى به) للمركز ${wsLabel} : ${rec.pointsBloquantsAr[0] || 'متطلب تطبيقي إجباري غير مستوفى.'}`,
+        derogationPossible: rec.derogationPossible,
+        rolesHabilitesDerogation: roles
+      };
+    };
 
     switch (action) {
       case 'AFFECTATION_POSTE': {
         if (!recruit) return { autorise: false, derogationPossible: false, rolesHabilitesDerogation: [] };
-        
+
         const ecoleMinJours = Number(parameters.find((p) => p.cle === 'DUREE_ECOLE_JOURS')?.valeur ?? 5);
         const estEcoleValidee = recruit.ecoleValidee && recruit.ecoleJoursValides >= ecoleMinJours;
 
         if (!estEcoleValidee) {
           return {
             autorise: false,
+            motifBlocageType: 'PREREQUIS_ECOLE',
             messageBlocage: `Verrou Poka-Yoke : L’opérateur n’a pas validé les ${ecoleMinJours} jours requis à l’école de câblage.`,
             messageBlocageEn: `Poka-Yoke Lock: The operator has not completed the required ${ecoleMinJours} days at the wire harness training school.`,
             messageBlocageAr: `إقفال وقائي : المستفيد لم يستكمل أو لم يصادق على ${ecoleMinJours} أيام المطلوبة بمدرسة الكوابل.`,
@@ -48,6 +131,15 @@ export class PokaYokeEngine {
             rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'REFERENT_LEARNING', 'ADMIN']
           };
         }
+
+        if (recommendation) {
+          const recLock = evaluatePracticalRecommendationLock(
+            recommendation,
+            workstation?.code || recommendation.workstationId
+          );
+          if (recLock) return recLock;
+        }
+
         return { autorise: true, derogationPossible: false, rolesHabilitesDerogation: [] };
       }
 
@@ -55,44 +147,103 @@ export class PokaYokeEngine {
         if (!recruit) return { autorise: false, derogationPossible: false, rolesHabilitesDerogation: [] };
 
         const ecoleMinJours = Number(parameters.find((p) => p.cle === 'DUREE_ECOLE_JOURS')?.valeur ?? 5);
-        const seuilNoteCritique = Number(parameters.find((p) => p.cle === 'NOTE_MIN_POSTE_CRITIQUE')?.valeur ?? 16);
+        const seuilNoteCritique = Number(
+          workstation?.prerequis?.noteEcoleMin ??
+            parameters.find((p) => p.cle === 'NOTE_MIN_POSTE_CRITIQUE')?.valeur ??
+            16
+        );
         const wsCode = workstation?.code || 'Poste critique';
 
         // 1. Assiduité 5j complète
         if (!recruit.ecoleValidee || (recruit.ecoleJoursValides || 0) < ecoleMinJours) {
           return {
             autorise: false,
+            motifBlocageType: 'PREREQUIS_ECOLE',
             messageBlocage: `Verrou Poka-Yoke : L’accès au poste critique ${wsCode} exige l'accomplissement des ${ecoleMinJours} jours d'école sans absence.`,
             messageBlocageEn: `Poka-Yoke Lock: Access to critical workstation ${wsCode} requires completing all ${ecoleMinJours} school days with zero absences.`,
             messageBlocageAr: `إقفال وقائي : التوجيه للمركز الحرج ${wsCode} يستلزم استيفاء ${ecoleMinJours} أيام كاملة بمدرسة التكوين بدون أي غياب.`,
-            derogationPossible: true,
-            rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'REFERENT_LEARNING', 'QUALITE', 'ADMIN']
+            derogationPossible: recommendation ? recommendation.derogationPossible : true,
+            rolesHabilitesDerogation:
+              recommendation && !recommendation.derogationPossible ? [] : defaultDerogationRoles
           };
         }
 
-        // 2. Note minimale école
+        // 2. Note minimale école (théorie)
         const noteTheorie = recruit.ecoleScoreTheorie || 0;
         if (noteTheorie < seuilNoteCritique) {
           return {
             autorise: false,
+            motifBlocageType: 'PREREQUIS_ECOLE',
             messageBlocage: `Verrou Poka-Yoke : Note école (${noteTheorie}/20) insuffisante pour le poste critique ${wsCode} (seuil requis : ${seuilNoteCritique}/20).`,
             messageBlocageEn: `Poka-Yoke Lock: School score (${noteTheorie}/20) is insufficient for critical workstation ${wsCode} (minimum required: ${seuilNoteCritique}/20).`,
             messageBlocageAr: `إقفال وقائي : نقطة المدرسة (${noteTheorie}/20) غير كافية لمركز العمل الحرج ${wsCode} (الحد الأدنى : ${seuilNoteCritique}/20).`,
-            derogationPossible: true,
-            rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'REFERENT_LEARNING', 'QUALITE', 'ADMIN']
+            derogationPossible: recommendation ? recommendation.derogationPossible : true,
+            rolesHabilitesDerogation:
+              recommendation && !recommendation.derogationPossible ? [] : defaultDerogationRoles
           };
         }
 
-        // 3. Test pratique ou validation geste qualité
-        const pratiqueOk = (recruit.ecoleScorePratique || 0) >= seuilNoteCritique || recruit.testPratiqueValide;
-        if (!pratiqueOk) {
+        // 3. Exigences pratiques structurées (Phase 2B : ni ecoleScorePratique ni testPratiqueValide hérité ne suffisent)
+        if (recommendation) {
+          const recLock = evaluatePracticalRecommendationLock(recommendation, wsCode);
+          if (recLock) return recLock;
+          return { autorise: true, derogationPossible: false, rolesHabilitesDerogation: [] };
+        }
+
+        // Mode direct sans objet recommendation précalculé : vérifie les tentatives pratiques structurées
+        const configuredReqs = workstation?.exigencesPratiques;
+        if (Array.isArray(configuredReqs) && configuredReqs.length === 0) {
+          return { autorise: true, derogationPossible: false, rolesHabilitesDerogation: [] };
+        }
+
+        const mandatoryReqs = (configuredReqs || []).filter((r) => r.obligatoire);
+        const attempts = practicalAttempts || [];
+        const hasNonDerogableMandatory = mandatoryReqs.some((r) => !r.derogeable);
+
+        if (mandatoryReqs.length > 0) {
+          const missingFamily = mandatoryReqs.find((req) => {
+            const valid = PracticalExerciseEngine.selectLatestValidAttempt(attempts, {
+              recrueId: recruit.id,
+              famille: req.exerciseFamily,
+              exerciseId: req.exerciseId,
+              nowIso: referenceDateIso
+            });
+            if (!valid) return true;
+            if (req.versionGrilleAttendue && valid.definitionSnapshot.versionGrille !== req.versionGrilleAttendue) {
+              return true;
+            }
+            const mean = valid.resumeCalcul.scoreMoyenIndicatifPourcent;
+            return mean === null || mean < req.niveauMinimalRequis;
+          });
+
+          if (missingFamily) {
+            return {
+              autorise: false,
+              motifBlocageType: 'DONNEES_MANQUANTES',
+              messageBlocage: `Verrou Poka-Yoke : Exigence pratique structurée non satisfaite ou manquante (${missingFamily.exerciseFamily}) pour le poste critique ${wsCode}. Les anciens indicateurs hérités ne se substituent pas aux exercices pratiques structurés.`,
+              messageBlocageEn: `Poka-Yoke Lock: Structured practical requirement missing or unmet (${missingFamily.exerciseFamily}) for critical workstation ${wsCode}. Legacy indicators cannot substitute for structured practical exercises.`,
+              messageBlocageAr: `إقفال وقائي : متطلب تطبيقي منظم ناقص أو غير مستوفى (${missingFamily.exerciseFamily}) للمركز الحرج ${wsCode}.`,
+              derogationPossible: !hasNonDerogableMandatory,
+              rolesHabilitesDerogation: hasNonDerogableMandatory ? [] : defaultDerogationRoles
+            };
+          }
+          return { autorise: true, derogationPossible: false, rolesHabilitesDerogation: [] };
+        }
+
+        // Poste critique sans exigencesPratiques fournies explicitement : exige au moins une tentative pratique structurée valide
+        const anyValidStructured = PracticalExerciseEngine.selectLatestValidAttempt(attempts, {
+          recrueId: recruit.id,
+          nowIso: referenceDateIso
+        });
+        if (!anyValidStructured) {
           return {
             autorise: false,
-            messageBlocage: `Verrou Poka-Yoke : La réussite aux tests généraux ne suffit pas pour un poste critique. L'évaluation pratique du geste doit être validée.`,
-            messageBlocageEn: `Poka-Yoke Lock: Passing general tests is not sufficient for a critical workstation. The practical gesture assessment must be validated.`,
-            messageBlocageAr: `إقفال وقائي : النجاح في الاختبارات العامة لا يتيح تلقائياً المراكز الحرجة. يجب اجتياز ومصادقة اختبار الحركات التطبيقية.`,
+            motifBlocageType: 'DONNEES_MANQUANTES',
+            messageBlocage: `Verrou Poka-Yoke : Aucune tentative d'exercice pratique structurée et valide trouvée pour le poste critique ${wsCode}. La note école ou le drapeau historique ne suffisent pas.`,
+            messageBlocageEn: `Poka-Yoke Lock: No valid structured practical exercise attempt found for critical workstation ${wsCode}. School score or legacy boolean flag are not sufficient.`,
+            messageBlocageAr: `إقفال وقائي : لا توجد أي محاولة تمرين تطبيقي منظمة وصالحة للمركز الحرج ${wsCode}.`,
             derogationPossible: true,
-            rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'REFERENT_LEARNING', 'QUALITE', 'ADMIN']
+            rolesHabilitesDerogation: defaultDerogationRoles
           };
         }
 

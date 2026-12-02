@@ -17,6 +17,14 @@ import {
   UserCheck
 } from 'lucide-react';
 import { CarreMagiqueSheet, DecisionValidationResult } from '../../../types/carreMagique';
+import {
+  ALL_EVALUATION_VALUES,
+  EVALUATION_SCALE_VERSION,
+  PROVISIONAL_SCALE_BANNER_TEXT,
+  getEvaluationDescription,
+  getEvaluationShortLabel
+} from '../../../types/evaluationScale';
+import { CarreMagiqueEngine } from '../../../engine/carreMagiqueEngine';
 import { formatDateDisplay, L } from '../../../i18n/translations';
 import { Language } from '../../../types';
 
@@ -97,9 +105,26 @@ export const OfficialCanvasPrintModal: React.FC<OfficialCanvasPrintModalProps> =
                 </div>
                 <div className="col-span-3 p-2 text-right flex flex-col justify-center font-mono text-[10px] space-y-0.5">
                   <div><strong>{L(lang, 'Réf', 'Ref')} :</strong> FT-QUA-CM-28J</div>
-                  <div><strong>{L(lang, 'Indice', 'Rev')} :</strong> 04 / 2026</div>
-                  <div><strong>{L(lang, 'Statut', 'Status')} :</strong> {L(lang, 'Officiel', 'Official')}</div>
+                  <div><strong>{L(lang, 'Version éval.', 'Eval. rev.')} :</strong> v{sheet.versionEvaluation || 1}</div>
+                  <div><strong>{L(lang, 'Statut', 'Status')} :</strong> {L(lang, 'Prototype', 'Prototype')}</div>
                 </div>
+              </div>
+            </div>
+
+            {/* Mention échelle provisoire */}
+            <div className="border border-amber-300 bg-amber-50/70 rounded-lg p-2.5 text-[10px] text-amber-950 space-y-1">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-bold">
+                <span>{PROVISIONAL_SCALE_BANNER_TEXT[lang]}</span>
+                <span className="font-mono text-[9px] text-amber-800">
+                  {sheet.evaluationScaleVersion || EVALUATION_SCALE_VERSION}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[9px] text-amber-900">
+                {ALL_EVALUATION_VALUES.map((val) => (
+                  <span key={String(val)}>
+                    <strong>{getEvaluationShortLabel(val, lang)}</strong> : {getEvaluationDescription(val, lang)}
+                  </span>
+                ))}
               </div>
             </div>
 
@@ -243,18 +268,22 @@ export const OfficialCanvasPrintModal: React.FC<OfficialCanvasPrintModalProps> =
               </div>
             </div>
 
-            {/* 4. GRILLE OFFICIELLE DU CARRÉ MAGIQUE */}
-            <div className="space-y-4">
-              <div className="flex items-center justify-between border-b border-slate-300 pb-1">
+            {/* 4. GRILLE DU CARRÉ MAGIQUE (ÉCHELLE GRADUÉE PROVISOIRE) */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-300 pb-1">
                 <h2 className="font-bold text-xs uppercase tracking-wider text-slate-800">
-                  {L(lang, '2. Évaluation Carré Magique par Phases (Numérotation & Coefficients Officiels)', '2. Magic Square Phased Evaluation (Official Numbering & Weights)')}
+                  {L(lang, '2. Évaluation Carré Magique par Phases (Échelle graduée 0 / 25 / 50 / 75 / 100 %)', '2. Magic Square Phased Evaluation (0 / 25 / 50 / 75 / 100% Graded Scale)')}
                 </h2>
-                <div className="flex items-center gap-2 text-[10px] font-mono">
+                <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono">
                   <span>P1: <strong>{evaluation.scorePhase1}/0,24</strong></span>
                   <span>•</span>
                   <span>P2: <strong>{evaluation.scorePhase2}/0,50</strong></span>
                   <span>•</span>
                   <span>P3: <strong>{evaluation.scorePhase3}/0,26</strong></span>
+                  <span>•</span>
+                  <span>
+                    {L(lang, 'Complétude', 'Completeness')}: <strong>{evaluation.criteresEvaluesCount}/{evaluation.totalCriteresPhases123} ({evaluation.completudeEvaluationPourcent}%)</strong>
+                  </span>
                   <span>•</span>
                   <span className="bg-slate-900 text-white px-2 py-0.5 rounded-sm font-bold">
                     {L(lang, 'Total', 'Total')}: {evaluation.scoreTotalPhases123}/1,00 ({evaluation.scoreTotalPourcent}%)
@@ -267,58 +296,78 @@ export const OfficialCanvasPrintModal: React.FC<OfficialCanvasPrintModalProps> =
                 <table className="w-full text-[10px] text-left border-collapse">
                   <thead>
                     <tr className="bg-slate-100 border-b border-slate-300 text-slate-700 font-bold">
-                      <th className="p-1.5 w-12 text-center">{L(lang, 'N°', 'No.')}</th>
-                      <th className="p-1.5">{L(lang, 'Intitulé officiel du critère', 'Official criterion label')}</th>
-                      <th className="p-1.5 text-center w-16">{L(lang, 'Coeff', 'Weight')}</th>
-                      <th className="p-1.5 text-center w-16">{L(lang, 'Résultat', 'Result')}</th>
-                      <th className="p-1.5 w-40">{L(lang, 'Observation formateur', 'Trainer observation')}</th>
-                      <th className="p-1.5 text-right w-24">{L(lang, 'Visa & Date', 'Sign-off & Date')}</th>
+                      <th className="p-1.5 w-10 text-center">{L(lang, 'N°', 'No.')}</th>
+                      <th className="p-1.5">{L(lang, 'Intitulé du critère', 'Criterion label')}</th>
+                      <th className="p-1.5 text-center w-12">{L(lang, 'Coeff', 'Weight')}</th>
+                      <th className="p-1.5 text-center w-20">{L(lang, 'Niveau', 'Level')}</th>
+                      <th className="p-1.5 text-center w-16">{L(lang, 'Contrib.', 'Contrib.')}</th>
+                      <th className="p-1.5">{L(lang, 'Observation formateur (complète)', 'Trainer observation (full)')}</th>
+                      <th className="p-1.5 text-right w-24">{L(lang, 'Évalué par', 'Evaluated by')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
                     {sheet.criteres.map((c) => {
-                      const isOk = c.statut === 'OK';
-                      const isNok = c.statut === 'NOK';
+                      const level = CarreMagiqueEngine.resolveCriterionEvaluationValue(c);
+                      const contribution = CarreMagiqueEngine.computeCriterionContribution(c.coefficient, level);
+                      const requiredLevel = c.niveauRequis ?? evaluation.niveauMinBloquantRequis;
+                      const isBlockingNonCompliant =
+                        c.estBloquant && (level === 'NON_EVALUE' || level < requiredLevel);
 
                       return (
                         <tr
                           key={c.id}
                           className={`${
-                            c.estBloquant && isNok
+                            isBlockingNonCompliant
                               ? 'bg-rose-100/70 font-semibold'
-                              : isNok
-                              ? 'bg-amber-50/60'
+                              : level === 0
+                              ? 'bg-rose-50/50'
+                              : level === 'NON_EVALUE'
+                              ? 'bg-slate-50/70'
                               : ''
                           }`}
                         >
-                          <td className="p-1.5 text-center font-mono font-bold">
+                          <td className="p-1.5 text-center font-mono font-bold align-top">
                             {c.numero}
                           </td>
-                          <td className="p-1.5">
-                            <div className="flex items-center gap-1.5">
+                          <td className="p-1.5 align-top">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-semibold text-slate-900">{lang === 'ar' ? c.libelleAr : c.libelleFr}</span>
                               {c.estBloquant && (
                                 <span className="bg-rose-100 text-rose-800 border border-rose-300 text-[8px] font-black px-1 rounded-xs">
-                                  {L(lang, 'BLOQUANT', 'BLOCKING')}
+                                  {L(lang, `BLOQUANT ≥${requiredLevel}%`, `BLOCKING ≥${requiredLevel}%`)}
                                 </span>
                               )}
                             </div>
                           </td>
-                          <td className="p-1.5 text-center font-mono">{c.coefficient.toFixed(2)}</td>
-                          <td className="p-1.5 text-center font-bold">
-                            {isOk ? (
-                              <span className="text-emerald-700">OK</span>
-                            ) : isNok ? (
-                              <span className="text-rose-700">NOK</span>
+                          <td className="p-1.5 text-center font-mono align-top">{c.coefficient.toFixed(2)}</td>
+                          <td className="p-1.5 text-center font-mono font-bold align-top">
+                            {level === 'NON_EVALUE' ? (
+                              <span className="text-slate-500 italic">{getEvaluationShortLabel(level, lang)}</span>
+                            ) : level === 100 ? (
+                              <span className="text-emerald-700">100 %</span>
+                            ) : level === 75 ? (
+                              <span className="text-blue-700">75 %</span>
+                            ) : level === 50 ? (
+                              <span className="text-amber-700">50 %</span>
+                            ) : level === 25 ? (
+                              <span className="text-orange-700">25 %</span>
                             ) : (
-                              <span className="text-slate-400">-</span>
+                              <span className="text-rose-700">0 %</span>
                             )}
                           </td>
-                          <td className="p-1.5 text-[9px] text-slate-600 truncate max-w-[150px]">
-                            {c.observation || '-'}
+                          <td className="p-1.5 text-center font-mono align-top text-slate-700">
+                            {level === 'NON_EVALUE' ? '—' : `+${contribution.toFixed(4)}`}
                           </td>
-                          <td className="p-1.5 text-right text-[9px] font-mono text-slate-500">
-                            {c.valideParMatricule || '-'}
+                          <td className="p-1.5 text-[9px] text-slate-700 whitespace-pre-wrap break-words align-top">
+                            {c.observation || '—'}
+                          </td>
+                          <td className="p-1.5 text-right text-[9px] font-mono text-slate-500 align-top">
+                            <div>{c.valideParMatricule || c.evaluatedBy || '—'}</div>
+                            {(c.evaluatedAt || c.dateValidation) && (
+                              <div className="text-[8px] text-slate-400">
+                                {formatDateDisplay(c.evaluatedAt || c.dateValidation)}
+                              </div>
+                            )}
                           </td>
                         </tr>
                       );
@@ -328,37 +377,82 @@ export const OfficialCanvasPrintModal: React.FC<OfficialCanvasPrintModalProps> =
               </div>
             </div>
 
-            {/* 5. DISPOSITIF DE DÉCISION FINALE (SYNTHÈSE OFFICIELLE) */}
-            <div className="border-2 border-slate-900 rounded-lg p-4 bg-slate-50">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-300 pb-3 mb-3">
+            {/* 5. SYNTHÈSE : SCORE, COMPLÉTUDE, CONFORMITÉ & DÉCISION */}
+            <div className="border-2 border-slate-900 rounded-lg p-4 bg-slate-50 space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-b border-slate-300 pb-3">
                 <div>
-                  <span className="text-[10px] font-bold uppercase text-slate-500">{L(lang, 'Résultat de la Décision Finale', 'Final Decision Outcome')}</span>
-                  <h3 className="text-sm font-black text-slate-900 uppercase">
+                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                    {L(lang, 'Décision automatique proposée (indicative)', 'Automated Proposed Decision (Indicative)')}
+                  </span>
+                  <h3 className="text-xs font-black text-slate-900 uppercase mt-0.5">
                     {evaluation.decisionLabelFr}
                   </h3>
+                  <span className="text-[9px] text-slate-500 block mt-0.5">
+                    {L(lang, 'Ne remplace jamais la décision humaine finale.', 'Never replaces the final human decision.')}
+                  </span>
                 </div>
 
-                <div className="text-right">
-                  <span className="text-[10px] text-slate-500 block">{L(lang, 'Score Global Certifié :', 'Certified Overall Score:')}</span>
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                    {L(lang, 'Complétude de l’évaluation', 'Evaluation Completeness')}
+                  </span>
+                  <div className="text-xs font-mono font-bold text-slate-900 mt-0.5">
+                    {evaluation.criteresEvaluesCount} / {evaluation.totalCriteresPhases123} ({evaluation.completudeEvaluationPourcent}%)
+                  </div>
+                  <div className="text-[9px] text-slate-500">
+                    {L(
+                      lang,
+                      `Non évalués : ${evaluation.criteresNonEvaluesCount} • Évalués à 0 % : ${evaluation.criteresAZeroCount}`,
+                      `Not evaluated: ${evaluation.criteresNonEvaluesCount} • Evaluated at 0%: ${evaluation.criteresAZeroCount}`
+                    )}
+                  </div>
+                </div>
+
+                <div className="sm:text-right">
+                  <span className="text-[10px] font-bold uppercase text-slate-500 block">
+                    {L(lang, 'Score pondéré obtenu', 'Weighted Score Obtained')}
+                  </span>
                   <span className="text-base font-black font-mono text-blue-900">
                     {evaluation.scoreTotalPhases123} / 1,00 ({evaluation.scoreTotalPourcent}%)
                   </span>
                 </div>
               </div>
 
+              {sheet.instantaneeHistorique && (
+                <div className="p-2 rounded-md bg-blue-50 border border-blue-200 text-blue-950 text-[10px]">
+                  <strong>{L(lang, 'Instantané historique clôturé conservé :', 'Preserved Finalized Historical Snapshot:')}</strong>{' '}
+                  {sheet.instantaneeHistorique.decision} — {sheet.instantaneeHistorique.scoreTotalPourcent}% ({sheet.instantaneeHistorique.scoreTotalPhases123}/1,00),{' '}
+                  {L(lang, 'clôturé le', 'closed on')} {formatDateDisplay(sheet.instantaneeHistorique.dateCloture)} ({sheet.instantaneeHistorique.auteurCloture}).
+                </div>
+              )}
+
+              {sheet.decisionHumaineFinale && (
+                <div className="p-2 rounded-md bg-slate-100 border border-slate-300 text-slate-900 text-[10px]">
+                  <strong>{L(lang, 'Décision humaine finale enregistrée :', 'Recorded Final Human Decision:')}</strong>{' '}
+                  {sheet.decisionHumaineFinale.decision} — {sheet.decisionHumaineFinale.decideParNom} ({formatDateDisplay(sheet.decisionHumaineFinale.decideLe)})
+                  {sheet.decisionHumaineFinale.commentaire ? ` • ${sheet.decisionHumaineFinale.commentaire}` : ''}
+                </div>
+              )}
+
               {evaluation.criteresBloquantsNOK.length > 0 ? (
-                <div className="p-2.5 rounded-md bg-rose-100 border border-rose-300 text-rose-900 text-[11px] mb-2 font-medium">
-                  <strong>{L(lang, 'Alerte Critères Bloquants :', 'Blocking Criteria Alert:')}</strong>{' '}
-                  {L(
-                    lang,
-                    `Non-conformité sur ${evaluation.criteresBloquantsNOK.length} critère(s) bloquant(s) [N° ${evaluation.criteresBloquantsNOK.map((b) => b.numero).join(', ')}]. La mise en autonomie est formellement bloquée.`,
-                    `Non-compliance on ${evaluation.criteresBloquantsNOK.length} blocking criterion(s) [No. ${evaluation.criteresBloquantsNOK.map((b) => b.numero).join(', ')}]. Autonomy sign-off is strictly blocked.`
-                  )}
+                <div className="p-2.5 rounded-md bg-rose-100 border border-rose-300 text-rose-900 text-[11px] font-medium">
+                  <strong>{L(lang, 'Critères bloquants non conformes :', 'Non-compliant Blocking Criteria:')}</strong>{' '}
+                  {evaluation.criteresBloquantsNOK
+                    .map(
+                      (b) =>
+                        `N°${b.numero} (${b.niveauActuel === 'NON_EVALUE' ? L(lang, 'Non évalué', 'Not evaluated') : `${b.niveauActuel}%`} / ≥${b.niveauRequis}% requis)`
+                    )
+                    .join(', ')}
+                  .
                 </div>
               ) : (
-                <div className="p-2 rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] mb-2 font-medium">
-                  <strong>{L(lang, 'Conformité Qualité :', 'Quality Compliance:')}</strong>{' '}
-                  {L(lang, '100% des critères bloquants obligatoires sont validés conformes.', '100% of mandatory blocking criteria are validated as compliant.')}
+                <div className="p-2 rounded-md bg-emerald-100 border border-emerald-300 text-emerald-900 text-[11px] font-medium">
+                  <strong>{L(lang, 'Conformité Critères Bloquants :', 'Blocking Criteria Compliance:')}</strong>{' '}
+                  {L(
+                    lang,
+                    `Tous les critères bloquants obligatoires atteignent le niveau minimal requis (≥ ${evaluation.niveauMinBloquantRequis} %).`,
+                    `All mandatory blocking criteria meet the minimum required level (≥ ${evaluation.niveauMinBloquantRequis}%).`
+                  )}
                 </div>
               )}
 
@@ -367,10 +461,10 @@ export const OfficialCanvasPrintModal: React.FC<OfficialCanvasPrintModalProps> =
               </p>
             </div>
 
-            {/* 6. CARTOUCHE DES 4 VISAS OFFICIELS AVEC DATE ET HEURE */}
+            {/* 6. CARTOUCHE DES 4 VISAS DE DÉMONSTRATION NON AUTHENTIFIÉS */}
             <div>
               <h3 className="font-bold text-xs uppercase tracking-wider text-slate-800 mb-2">
-                {L(lang, '3. Visas & Signatures Officielles (Horodatage Certifié)', '3. Official Sign-offs & Signatures (Certified Timestamp)')}
+                {L(lang, '3. Visas de Démonstration Non Authentifiés (Prototype)', '3. Unauthenticated Demo Sign-offs (Prototype)')}
               </h3>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -393,8 +487,10 @@ export const OfficialCanvasPrintModal: React.FC<OfficialCanvasPrintModalProps> =
 
                       {visa.estSigne ? (
                         <div className="mt-2 pt-1 border-t border-slate-100 text-[9px] font-mono text-emerald-700">
-                          <div>{L(lang, 'Signé', 'Signed')} : {formatDateDisplay(visa.dateSignature)}</div>
-                          <div className="text-[8px] text-slate-400">PIN: ****</div>
+                          <div>{L(lang, 'Visé', 'Logged')} : {formatDateDisplay(visa.dateSignature)}</div>
+                          <div className="text-[8px] text-amber-700 font-sans">
+                            {L(lang, 'Visa de démonstration non authentifié', 'Unauthenticated demo sign-off')}
+                          </div>
                         </div>
                       ) : (
                         <div className="mt-2 pt-1 border-t border-slate-100 text-[9px] text-slate-400 italic">
@@ -407,9 +503,9 @@ export const OfficialCanvasPrintModal: React.FC<OfficialCanvasPrintModalProps> =
               </div>
             </div>
 
-            {/* Pied de page certificat */}
+            {/* Pied de page prototype */}
             <div className="pt-3 border-t border-slate-200 text-center text-[9px] text-slate-400 font-mono">
-              {L(lang, 'Document généré numériquement via LEONI QualiTrack • Horodatage certifié', 'Digitally generated via LEONI QualiTrack • Certified timestamp')} : {new Date().toISOString()} • {L(lang, 'Usine Bouskoura', 'Bouskoura Plant')}
+              {L(lang, 'Document généré depuis le prototype LEONI QualiTrack (données navigateur • ne constitue pas une validation de production officielle)', 'Generated from LEONI QualiTrack prototype (browser data • not an official production validation)')} : {new Date().toISOString()}
             </div>
 
           </div>

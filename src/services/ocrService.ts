@@ -1,18 +1,38 @@
 /**
- * LEONI QualiTrack - Service Client OCR (Intégration Réelle OCR.space & Hybride GitHub Pages)
- * Permet de numériser des CNI marocaines et documents administratifs (PDF, JPG, PNG)
- * avec stratégie Dual-Engine (Moteur 1 & 2), compression automatique d'image (< 1 Mo)
- * et extraction syntaxique réelle sans fausses données de substitution.
+ * LEONI QualiTrack - Service Client OCR (Proxy serveur uniquement)
+ * Aucune clé API ni appel direct navigateur vers un fournisseur OCR externe.
+ * Sur hébergement statique (GitHub Pages) ou sans clé serveur, l'OCR est désactivé
+ * proprement et la saisie manuelle reste pleinement utilisable.
  */
 
 import { OCRScanResult } from '../types';
-
-export const OCR_SPACE_API_KEY = 'K81967793988957';
 
 export interface ScanDocumentOptions {
   documentType?: 'CNI' | 'DIPLOME' | 'CASIER' | 'MEDICAL' | 'AUTRE';
   requirementCode?: string;
   language?: 'fre' | 'ara' | 'eng';
+}
+
+export type OCRUnavailableCode =
+  | 'OCR_NOT_CONFIGURED'
+  | 'STATIC_HOST'
+  | 'BACKEND_UNREACHABLE'
+  | 'OCR_SERVICE_UNAVAILABLE';
+
+export interface OCRServiceStatus {
+  available: boolean;
+  code: 'OK' | OCRUnavailableCode;
+  message: string;
+}
+
+export class OCRUnavailableError extends Error {
+  public readonly code: OCRUnavailableCode;
+
+  constructor(code: OCRUnavailableCode, message: string) {
+    super(message);
+    this.name = 'OCRUnavailableError';
+    this.code = code;
+  }
 }
 
 /**
@@ -22,6 +42,56 @@ export function isStaticOrGitHubPages(): boolean {
   if (typeof window === 'undefined') return false;
   const host = window.location.hostname.toLowerCase();
   return host.endsWith('github.io') || window.location.protocol === 'file:';
+}
+
+/**
+ * Vérifie si le service OCR côté serveur est disponible et configuré.
+ * Ne tente aucun appel direct vers api.ocr.space.
+ */
+export async function getOCRServiceStatus(): Promise<OCRServiceStatus> {
+  if (isStaticOrGitHubPages()) {
+    return {
+      available: false,
+      code: 'STATIC_HOST',
+      message: 'OCR indisponible sur hébergement statique (aucun serveur backend). Utilisez la saisie manuelle.'
+    };
+  }
+
+  try {
+    const response = await fetch('/api/ocr/status', { method: 'GET' });
+    if (!response.ok) {
+      return {
+        available: false,
+        code: 'BACKEND_UNREACHABLE',
+        message: 'OCR non configuré ou serveur backend indisponible. Utilisez la saisie manuelle.'
+      };
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+      return {
+        available: false,
+        code: 'BACKEND_UNREACHABLE',
+        message: 'OCR indisponible en l’absence de serveur backend. Utilisez la saisie manuelle.'
+      };
+    }
+
+    const data = (await response.json()) as { apiKeyConfigured?: boolean; available?: boolean; message?: string };
+    const isAvailable = Boolean(data.available ?? data.apiKeyConfigured);
+    return {
+      available: isAvailable,
+      code: isAvailable ? 'OK' : 'OCR_NOT_CONFIGURED',
+      message: isAvailable
+        ? 'Service OCR configuré côté serveur.'
+        : data.message || 'OCR non configuré côté serveur. Utilisez la saisie manuelle.'
+    };
+  } catch {
+    return {
+      available: false,
+      code: 'BACKEND_UNREACHABLE',
+      message: 'OCR indisponible (serveur backend injoignable). Utilisez la saisie manuelle.'
+    };
+  }
 }
 
 /**
@@ -606,79 +676,85 @@ export async function cleanseAndValidateWithAI(
 }
 
 /**
- * Appel direct à l'API OCR.space avec stratégie Dual-Engine et gestion native des fichiers PDF et Images
+ * Appel exclusif au proxy serveur /api/ocr/scan-document.
+ * Aucun fallback vers api.ocr.space depuis le navigateur.
  */
-export async function scanDirectWithOCRSpace(
-  input: { file?: File | Blob; base64Image?: string; fileName?: string },
-  docType: string,
-  language: string = 'fre'
+async function callServerOcrProxy(
+  imageBase64: string,
+  fileName: string,
+  documentType: 'CNI' | 'DIPLOME' | 'CASIER' | 'MEDICAL' | 'AUTRE',
+  language: 'fre' | 'ara' | 'eng'
 ): Promise<OCRScanResult> {
-  const fileName = input.fileName || 'document.jpg';
-  const isPdf = fileName.toLowerCase().endsWith('.pdf') || (input.file && input.file.type === 'application/pdf');
-
-  // Moteur 1 est optimal pour les fichiers PDF, Moteur 2 est optimal pour les photos CNI
-  const primaryEngine = isPdf ? '1' : '2';
-
-  const buildFormData = (engine: '1' | '2') => {
-    const fd = new FormData();
-    fd.append('apikey', OCR_SPACE_API_KEY);
-    fd.append('language', language);
-    fd.append('isOverlayRequired', 'false');
-    fd.append('detectOrientation', 'true');
-    fd.append('scale', 'true');
-    fd.append('OCREngine', engine);
-
-    if (isPdf) {
-      fd.append('filetype', 'PDF');
-      fd.append('isSearchablePdfHideTextLayer', 'false');
-    }
-
-    if (input.file) {
-      fd.append('file', input.file, fileName);
-    } else if (input.base64Image) {
-      fd.append('base64Image', input.base64Image);
-      if (isPdf) fd.append('filetype', 'PDF');
-    }
-
-    return fd;
-  };
-
-  const executeOcrRequest = async (engine: '1' | '2'): Promise<string> => {
-    const res = await fetch('https://api.ocr.space/parse/image', {
-      method: 'POST',
-      body: buildFormData(engine)
-    });
-    if (!res.ok) {
-      throw new Error(`OCR.space HTTP ${res.status} ${res.statusText}`);
-    }
-    const data: any = await res.json();
-    if (data.IsErroredOnProcessing && (!data.ParsedResults || data.ParsedResults.length === 0)) {
-      throw new Error(data.ErrorMessage?.[0] || data.ErrorDetails || 'Échec traitement OCR.space');
-    }
-    return (data.ParsedResults || []).map((r: any) => r.ParsedText || '').join('\n');
-  };
-
-  // 1ère tentative avec le moteur principal
-  let rawText = await executeOcrRequest(primaryEngine);
-
-  // Si le moteur principal retourne moins de 5 caractères, retenter immédiatement avec l'autre moteur
-  if (rawText.trim().length < 5) {
-    const secondaryEngine = primaryEngine === '2' ? '1' : '2';
-    try {
-      const retryText = await executeOcrRequest(secondaryEngine);
-      if (retryText.trim().length > rawText.trim().length) {
-        rawText = retryText;
-      }
-    } catch {
-      // Si la 2ème tentative échoue, conserver le résultat de la 1ère
-    }
+  if (isStaticOrGitHubPages()) {
+    throw new OCRUnavailableError(
+      'STATIC_HOST',
+      'OCR indisponible sur hébergement statique (sans backend). Veuillez saisir les informations manuellement.'
+    );
   }
 
-  return parseMoroccanOCRDocument(rawText, docType, fileName);
+  let response: Response;
+  try {
+    response = await fetch('/api/ocr/scan-document', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        imageBase64,
+        documentType,
+        language,
+        fileName
+      })
+    });
+  } catch {
+    throw new OCRUnavailableError(
+      'BACKEND_UNREACHABLE',
+      'OCR indisponible (serveur backend injoignable). Veuillez saisir les informations manuellement.'
+    );
+  }
+
+  if (response.status === 404 || response.status === 405) {
+    throw new OCRUnavailableError(
+      'BACKEND_UNREACHABLE',
+      'OCR indisponible en l’absence de serveur backend. Veuillez saisir les informations manuellement.'
+    );
+  }
+
+  let json: {
+    success?: boolean;
+    code?: string;
+    error?: string;
+    data?: OCRScanResult;
+  } = {};
+
+  try {
+    json = await response.json();
+  } catch {
+    throw new OCRUnavailableError(
+      'OCR_SERVICE_UNAVAILABLE',
+      'OCR non configuré ou réponse serveur invalide. Veuillez saisir les informations manuellement.'
+    );
+  }
+
+  if (response.status === 503 || json.code === 'OCR_NOT_CONFIGURED') {
+    throw new OCRUnavailableError(
+      'OCR_NOT_CONFIGURED',
+      json.error || 'OCR non configuré. Veuillez saisir les informations manuellement.'
+    );
+  }
+
+  if (!response.ok || !json.success || !json.data) {
+    throw new OCRUnavailableError(
+      'OCR_SERVICE_UNAVAILABLE',
+      json.error || 'Service OCR indisponible. Veuillez saisir les informations manuellement.'
+    );
+  }
+
+  return json.data;
 }
 
 /**
- * Numérise un fichier réel (File du navigateur) avec l'API OCR.space puis phase IA
+ * Numérise un fichier réel (File du navigateur) via le proxy serveur uniquement.
  */
 export async function scanDocumentWithOCR(
   file: File,
@@ -687,119 +763,25 @@ export async function scanDocumentWithOCR(
   const resolvedType = options.documentType || mapRequirementToDocType(options.requirementCode);
   const { language = 'fre' } = options;
 
-  // 1. Génération de l'aperçu local
-  const base64Preview = await fileToBase64(file);
-
-  // 2. Optimisation d'image si taille > 800 Ko
-  const fileToUpload = await compressImageIfLarge(file);
-
-  let resultData: OCRScanResult;
-
   if (isStaticOrGitHubPages()) {
-    // Mode direct sur GitHub Pages
-    try {
-      resultData = await scanDirectWithOCRSpace(
-        { file: fileToUpload, fileName: file.name },
-        resolvedType,
-        language
-      );
-    } catch (err: any) {
-      console.warn('[LEONI-OCR] Échec appel direct OCR:', err);
-      resultData = parseMoroccanOCRDocument('', resolvedType, file.name);
-    }
-  } else {
-    // Mode avec proxy Express (développement / production Cloud Run)
-    try {
-      const formData = new FormData();
-      formData.append('apikey', OCR_SPACE_API_KEY);
-
-      // On tente via le proxy serveur
-      const response = await fetch('/api/ocr/scan-document', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          imageBase64: base64Preview,
-          documentType: resolvedType,
-          language,
-          fileName: file.name
-        })
-      });
-
-      if (response.status === 405 || response.status === 404) {
-        // Redirection transparente vers appel direct si hébergeur statique
-        resultData = await scanDirectWithOCRSpace(
-          { file: fileToUpload, fileName: file.name },
-          resolvedType,
-          language
-        );
-      } else if (!response.ok) {
-        throw new Error(`Erreur serveur (${response.status})`);
-      } else {
-        const json = await response.json();
-        resultData = json.data;
-      }
-    } catch (err: any) {
-      console.warn('[LEONI-OCR] Bascule de secours vers API directe:', err);
-      try {
-        resultData = await scanDirectWithOCRSpace(
-          { file: fileToUpload, fileName: file.name },
-          resolvedType,
-          language
-        );
-      } catch {
-        resultData = parseMoroccanOCRDocument('', resolvedType, file.name);
-      }
-    }
+    throw new OCRUnavailableError(
+      'STATIC_HOST',
+      'OCR indisponible sur hébergement statique (sans backend). Veuillez saisir les informations manuellement.'
+    );
   }
 
+  const fileToUpload = await compressImageIfLarge(file);
+  const base64Preview = await fileToBase64(fileToUpload);
+
+  const resultData = await callServerOcrProxy(base64Preview, file.name, resolvedType, language);
   resultData.nomFichier = file.name;
   resultData.apercuUrl = base64Preview;
-
-  // Phase IA : Nettoyage intelligent du contenu et validation des champs
-  try {
-    const aiCleanse = await cleanseAndValidateWithAI(
-      resultData.rawText || '',
-      file.name,
-      resolvedType,
-      {
-        cin: resultData.cinExtraite,
-        nom: resultData.nomExtrait,
-        prenom: resultData.prenomExtrait,
-        dateNaissance: resultData.dateNaissanceExtraite,
-        dateExpiration: resultData.dateExpirationExtraite,
-        adresse: resultData.adresseExtraite
-      }
-    );
-
-    if (aiCleanse) {
-      if (aiCleanse.cin) resultData.cinExtraite = aiCleanse.cin;
-      if (aiCleanse.nom) resultData.nomExtrait = aiCleanse.nom;
-      if (aiCleanse.prenom) resultData.prenomExtrait = aiCleanse.prenom;
-      if (aiCleanse.dateNaissance) resultData.dateNaissanceExtraite = aiCleanse.dateNaissance;
-      if (aiCleanse.dateExpiration) resultData.dateExpirationExtraite = aiCleanse.dateExpiration;
-      if (aiCleanse.adresse) resultData.adresseExtraite = aiCleanse.adresse;
-
-      resultData.confianceScore = Math.max(resultData.confianceScore, aiCleanse.confianceGlobale);
-      resultData.aiValidation = {
-        analyseEffectuee: true,
-        estConformeAgeLegal: aiCleanse.estConformeAgeLegal,
-        correctionsApportees: aiCleanse.correctionsApportees,
-        remarqueSynthese: aiCleanse.remarqueSynthese,
-        modeleUtilise: aiCleanse.modeleUtilise,
-        confianceIA: aiCleanse.confianceGlobale
-      };
-    }
-  } catch (err) {
-    console.warn('[LEONI-OCR] Échec non-bloquant phase IA:', err);
-  }
 
   return resultData;
 }
 
 /**
- * Numérise une image base64 avec l'API OCR.space puis phase IA
+ * Numérise une image base64 via le proxy serveur uniquement.
  */
 export async function scanBase64WithOCR(
   base64Image: string,
@@ -809,105 +791,21 @@ export async function scanBase64WithOCR(
   const resolvedType = options.documentType || mapRequirementToDocType(options.requirementCode);
   const { language = 'fre' } = options;
 
+  if (isStaticOrGitHubPages()) {
+    throw new OCRUnavailableError(
+      'STATIC_HOST',
+      'OCR indisponible sur hébergement statique (sans backend). Veuillez saisir les informations manuellement.'
+    );
+  }
+
   let payloadImage = base64Image;
   if (payloadImage.startsWith('data:image/svg')) {
     payloadImage = await convertSvgToPngDataUrl(payloadImage);
   }
 
-  let resultData: OCRScanResult;
-
-  if (isStaticOrGitHubPages()) {
-    try {
-      resultData = await scanDirectWithOCRSpace(
-        { base64Image: payloadImage, fileName },
-        resolvedType,
-        language
-      );
-    } catch (err: any) {
-      console.warn('[LEONI-OCR] Échec direct OCR:', err);
-      resultData = parseMoroccanOCRDocument('', resolvedType, fileName);
-    }
-  } else {
-    try {
-      const response = await fetch('/api/ocr/scan-document', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          imageBase64: payloadImage,
-          documentType: resolvedType,
-          language,
-          fileName
-        })
-      });
-
-      if (response.status === 405 || response.status === 404) {
-        resultData = await scanDirectWithOCRSpace(
-          { base64Image: payloadImage, fileName },
-          resolvedType,
-          language
-        );
-      } else if (!response.ok) {
-        throw new Error(`Erreur serveur (${response.status})`);
-      } else {
-        const json = await response.json();
-        resultData = json.data;
-      }
-    } catch (err: any) {
-      console.warn('[LEONI-OCR] Bascule de secours vers API directe:', err);
-      try {
-        resultData = await scanDirectWithOCRSpace(
-          { base64Image: payloadImage, fileName },
-          resolvedType,
-          language
-        );
-      } catch {
-        resultData = parseMoroccanOCRDocument('', resolvedType, fileName);
-      }
-    }
-  }
-
+  const resultData = await callServerOcrProxy(payloadImage, fileName, resolvedType, language);
   resultData.nomFichier = fileName;
   resultData.apercuUrl = base64Image;
-
-  // Phase IA : Nettoyage intelligent du contenu et validation des champs
-  try {
-    const aiCleanse = await cleanseAndValidateWithAI(
-      resultData.rawText || '',
-      fileName,
-      resolvedType,
-      {
-        cin: resultData.cinExtraite,
-        nom: resultData.nomExtrait,
-        prenom: resultData.prenomExtrait,
-        dateNaissance: resultData.dateNaissanceExtraite,
-        dateExpiration: resultData.dateExpirationExtraite,
-        adresse: resultData.adresseExtraite
-      }
-    );
-
-    if (aiCleanse) {
-      if (aiCleanse.cin) resultData.cinExtraite = aiCleanse.cin;
-      if (aiCleanse.nom) resultData.nomExtrait = aiCleanse.nom;
-      if (aiCleanse.prenom) resultData.prenomExtrait = aiCleanse.prenom;
-      if (aiCleanse.dateNaissance) resultData.dateNaissanceExtraite = aiCleanse.dateNaissance;
-      if (aiCleanse.dateExpiration) resultData.dateExpirationExtraite = aiCleanse.dateExpiration;
-      if (aiCleanse.adresse) resultData.adresseExtraite = aiCleanse.adresse;
-
-      resultData.confianceScore = Math.max(resultData.confianceScore, aiCleanse.confianceGlobale);
-      resultData.aiValidation = {
-        analyseEffectuee: true,
-        estConformeAgeLegal: aiCleanse.estConformeAgeLegal,
-        correctionsApportees: aiCleanse.correctionsApportees,
-        remarqueSynthese: aiCleanse.remarqueSynthese,
-        modeleUtilise: aiCleanse.modeleUtilise,
-        confianceIA: aiCleanse.confianceGlobale
-      };
-    }
-  } catch (err) {
-    console.warn('[LEONI-OCR] Échec non-bloquant phase IA:', err);
-  }
 
   return resultData;
 }

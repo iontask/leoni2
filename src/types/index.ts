@@ -78,15 +78,36 @@ export interface TrainingContent {
   id: string;
   code: string;
   titreFr: string;
+  titreEn?: string;
   titreAr: string;
   theme: TrainingTheme;
-  typeSupport: 'PDF' | 'IMAGE' | 'VIDEO';
+  typeSupport: import('./documents').TrainingContentMediaType;
+  langue?: 'fr' | 'en' | 'ar' | 'multi';
   jourEcoleRattache: number; // 1..5
   dureeEstimeeMinutes: number;
   urlSupport: string;
+  sourceType?: import('./documents').TrainingContentSourceType;
+  binaryDocumentId?: string;
+  nomFichier?: string;
+  typeMime?: string;
+  tailleOctets?: number;
+  empreinteTechnique?: string;
+  version: number;
+  statut: import('./documents').TrainingContentStatus;
+  dateCreation?: string;
+  datePublication?: string;
+  dateArchivage?: string;
+  auteurNom?: string;
+  auteurMatricule?: string;
+  contenuDemonstration?: boolean;
+  remplaceContentId?: string;
+  historiqueVersions?: import('./documents').TrainingContentVersionSnapshot[];
+  consultationsTechniques?: import('./documents').TrainingContentTechnicalConsultation[];
   descriptionFr?: string;
+  descriptionEn?: string;
   descriptionAr?: string;
-  consulteParRecrues: string[]; // liste des recrueId ayant consulté
+  /** Liste technique des recrueId ayant ouvert le support (ne vaut jamais validation/compréhension). */
+  consulteParRecrues: string[];
 }
 
 export type QuestionType =
@@ -196,6 +217,13 @@ export interface Workstation {
   formateurReferentMatricule: string;
   formateurReferentNom: string;
   prerequis: WorkstationPrerequisites;
+  /** Phase 2B : exigences pratiques configurables par poste (sans duplication des grilles) */
+  exigencesPratiques?: import('./assignmentRecommendation').WorkstationPracticalRequirement[];
+  exigencesPratiquesStatut?: 'BROUILLON' | 'ACTIF';
+  mentionValidationExigencesPratiques?: string;
+  /** Phase 5 : compétences requises et périodicité configurable (3/6/12 mois) pour les employés en poste */
+  competencesRequisesEmployes?: import('./employees').WorkstationCompetencyRequirement[];
+  periodiciteReevaluationMois?: import('./employees').ReevaluationPeriodicityMonths;
   descriptionFr?: string;
   descriptionAr?: string;
 }
@@ -220,7 +248,10 @@ export interface ProductionNeed {
 export interface AssignmentSuggestion {
   workstationId: string;
   workstation: Workstation;
-  scoreCompatibilite: number; // 0..100%
+  /** Score indicatif secondaire (0..100, 0 si données insuffisantes pour compatibilité ascendante) */
+  scoreCompatibilite: number;
+  /** Statut principal Phase 2B (prime toujours sur le score numérique) */
+  statutRecommandation: import('./assignmentRecommendation').WorkstationRecommendationStatus;
   recommande: boolean;
   raisonsCompatibiliteFr: string[];
   raisonsCompatibiliteAr: string[];
@@ -228,6 +259,8 @@ export interface AssignmentSuggestion {
   pointsBloquantsFr?: string[];
   pointsBloquantsAr?: string[];
   besoinOuvert?: ProductionNeed;
+  /** Détail explicable complet produit par AssignmentRecommendationEngine */
+  recommendation: import('./assignmentRecommendation').AssignmentRecommendationResult;
 }
 
 export interface AssignmentRejectionRecord {
@@ -291,10 +324,22 @@ export interface RecruitDocument {
   id: string;
   codeRequirement: string;
   nomFichier: string;
-  typeMime: string; // 'application/pdf' | 'image/jpeg' | 'image/png'
+  typeMime: string; // 'application/pdf' | 'image/jpeg' | 'image/png' | 'image/webp'
   tailleKo: number;
+  tailleOctets?: number;
   dateDepot: string; // ISO
   deposeParMatricule: string;
+  auteurNom?: string;
+  /** Identifiant opaque du binaire stocké dans IndexedDB (jamais de CIN ni donnée nominative). */
+  binaryDocumentId?: string;
+  /** Empreinte technique non cryptographique du binaire stocké. */
+  empreinteTechnique?: string;
+  /** État explicite du binaire associé (IndexedDB, legacy base64 en attente, absent après restauration, ou sans binaire). */
+  stockageBinaireStatut?: import('./documents').RecruitDocumentBinaryStatus;
+  /**
+   * @deprecated Champ hérité pré-Phase 4. Aucun nouveau document ne doit stocker de base64 ici.
+   * Conservé uniquement pour détecter et migrer proprement d'anciens dossiers vers IndexedDB.
+   */
   apercuUrl?: string;
   valide?: boolean;
   estSimule?: boolean;
@@ -333,6 +378,7 @@ export interface Recruit {
   matricule?: string; // Optionnel : une recrue peut exister sans matricule avant attribution SAP
   statutLiaisonSAP?: 'NON_TRANSMIS' | 'TRANSMIS_EN_ATTENTE_MATRICULE' | 'RECONCILIE';
   dateLiaisonSAP?: string;
+  historiqueMatriculesSAP?: import('./sap').RecruitMatriculeHistoryEntry[];
   nom: string;
   prenom: string;
   dateNaissance: string; // ISO YYYY-MM-DD
@@ -371,22 +417,37 @@ export interface Recruit {
   historiqueRefusAffectation?: AssignmentRejectionRecord[];
   traceAffectation?: {
     suggereParSysteme: boolean;
-    scoreSuggestion?: number;
+    scoreSuggestion?: number | null;
     justificationSuggestion?: string;
     decisionPriseParMatricule: string;
     decisionPriseParNom: string;
+    decisionPriseParRole?: UserRole;
     dateDecision: string;
     estDerogation: boolean;
     motifDerogation?: string;
+    /** Phase 2B : traçabilité complète de la recommandation initiale (jamais transformée en COMPATIBLE sur dérogation) */
+    recommendationId?: string;
+    recommendationSnapshotId?: string;
+    dateCalculRecommandation?: string;
+    statutRecommandationInitial?: import('./assignmentRecommendation').WorkstationRecommendationStatus;
+    dataFingerprint?: string;
+    roleSimuleNonAuthentifie?: boolean;
   };
 
   // Suivi Poste (28 jours - Carré Magique)
   joursSuiviCompletes: number; // 0 à 28
-  carreMagiquePointsConformes: number; // /16
+  /** Champ historique /16 conservé pour rétrocompatibilité ; la source de vérité graduée est la fiche Carré Magique. */
+  carreMagiquePointsConformes: number; // /16 (hérité)
+  /** Score Carré Magique calculé par CarreMagiqueEngine (0..100 %), null si aucun critère évalué. */
+  carreMagiqueScorePourcent?: number | null;
+  /** Complétude de l'évaluation Carré Magique (0..100 % des critères évalués). */
+  carreMagiqueCompletudePourcent?: number;
+  /** Version d'échelle utilisée pour le dernier calcul (ex: LEONI_5_LEVELS_DRAFT_V1). */
+  carreMagiqueEvaluationScaleVersion?: string;
   tauxRespectAQL?: number; // %
   derniereEvaluationPoste?: string;
   
-  // Qualification
+  // Qualification (hérités conservés pour rétrocompatibilité)
   qualifiee: boolean;
   dateQualification?: string;
   visaQualite: boolean;
@@ -395,6 +456,13 @@ export interface Recruit {
   visaProduction: boolean;
   visaProductionPar?: string;
   visaProductionDate?: string;
+
+  // Phase 3A : séparation explicite Parcours d'intégration vs Qualification Production
+  parcoursStatut?: import('./qualification').RecruitLifecycle;
+  qualificationProductionStatut?: import('./qualification').ProductionQualificationStatus;
+  qualificationHistorique?: import('./qualification').HistoricalQualificationMetadata;
+  derniereDecisionSnapshotId?: string;
+  versionDecisionQualificationCourante?: number;
   
   // Prolongation éventuelle
   estEnProlongation?: boolean;
@@ -452,13 +520,71 @@ export interface PokaYokeRuleResult {
   messageBlocageAr?: string;
   derogationPossible: boolean;
   rolesHabilitesDerogation: UserRole[];
+  /** Phase 2B : distingue un blocage compétence/exigence d'une impossibilité de conclure (données manquantes) */
+  motifBlocageType?:
+    | 'COMPETENCE_INSUFFISANTE'
+    | 'DONNEES_MANQUANTES'
+    | 'EXIGENCE_EXPIREE_OU_VERSION'
+    | 'PREREQUIS_ECOLE'
+    | 'CARRE_MAGIQUE_INCOMPLET'
+    | 'AUTRE';
+}
+
+export interface StorageSchemaMeta {
+  schemaVersion: number;
+  migratedAt: string;
+  collectionsCount: number;
+  backupStored: boolean;
+}
+
+export type StorageWarningCode =
+  | 'INVALID_COLLECTION_JSON'
+  | 'MIGRATION_FAILED'
+  | 'BACKUP_FAILED'
+  | 'QUOTA_EXCEEDED'
+  | 'STORAGE_WRITE_ERROR'
+  | 'BINARY_MIGRATION_PARTIAL'
+  | 'MISSING_BINARIES_AFTER_RESTORE'
+  | 'BINARY_STORAGE_UNAVAILABLE';
+
+export interface StorageWarning {
+  id: string;
+  code: StorageWarningCode;
+  collection?: string;
+  key?: string;
+  message: string;
+  timestamp: string;
+}
+
+export interface SnapshotRestoreResult {
+  success: boolean;
+  message: string;
+  schemaVersion?: number;
+  restoredCollections: string[];
+  missingCollections: string[];
+  warnings: string[];
+  persistenceSucceeded: boolean;
+  missingBinaryDocumentsCount?: number;
+  missingBinaryDocumentRefs?: Array<{
+    scope: 'RECRUIT_DOCUMENT' | 'TRAINING_CONTENT';
+    entityId: string;
+    label: string;
+    binaryDocumentId: string;
+  }>;
 }
 
 export interface DatabaseSnapshot {
+  schemaVersion?: number;
   version: string;
   timestamp: string;
   auteurNom: string;
   auteurMatricule: string;
+  /** Toujours false : les fichiers binaires IndexedDB ne sont pas embarqués dans le snapshot JSON. */
+  contientBinaires?: false;
+  avertissementBinaires?: string;
+  /** Contrôle d'intégrité non cryptographique (ne constitue ni un chiffrement ni une signature). */
+  integrityChecksum?: string;
+  /** Champ conservé pour compatibilité descendante avec les anciens exports v1.8. */
   checksumSha256: string;
   counts: {
     recruits: number;
@@ -466,6 +592,36 @@ export interface DatabaseSnapshot {
     parameters: number;
     groups: number;
     carreMagiqueSheets: number;
+    documentRequirements?: number;
+    attendanceRecords?: number;
+    trainingContents?: number;
+    questions?: number;
+    schoolTests?: number;
+    testAttempts?: number;
+    workstations?: number;
+    productionNeeds?: number;
+    rejections?: number;
+    gestureReports?: number;
+    qualifDecisions?: number;
+    requalifications90J?: number;
+    validationRights?: number;
+    departures?: number;
+    surveys?: number;
+    practicalExerciseDefinitions?: number;
+    practicalExerciseAttempts?: number;
+    assignmentRecommendationSnapshots?: number;
+    roleValidations?: number;
+    qualificationDecisionSnapshots?: number;
+    validationRightsHistory?: number;
+    employees?: number;
+    competencyDefinitions?: number;
+    employeeCompetencyAssessments?: number;
+    employeePosteQualifications?: number;
+    employmentAssignments?: number;
+    employeeImportBatches?: number;
+    alertRules?: number;
+    competencyAlerts?: number;
+    sapCsvBatches?: number;
   };
   payloadJson: string;
 }
@@ -504,7 +660,14 @@ export interface ISAPStagingArea {
 
 export type Language = 'fr' | 'en' | 'ar';
 
+export * from './evaluationScale';
+export * from './practicalExercises';
+export * from './assignmentRecommendation';
 export * from './carreMagique';
 export * from './qualification';
 export * from './metrics';
 export * from './benchmark';
+export * from './documents';
+export * from './employees';
+export * from './alerts';
+export * from './sap';

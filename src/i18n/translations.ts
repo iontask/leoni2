@@ -11,10 +11,10 @@ export const TRANSLATIONS = {
     appTitle: 'LEONI QualiTrack',
     appSubtitle: 'Plateforme Industrielle d’Intégration & Qualification',
     site: 'Site',
-    userRole: 'Profil / Rôle',
-    connectedAs: 'Connecté en tant que',
+    userRole: 'Simulation de rôle',
+    connectedAs: 'Profil simulé',
     logout: 'Déconnexion',
-    switchRole: 'Changer de profil',
+    switchRole: 'Changer de rôle simulé',
     language: 'Langue',
     searchPlaceholder: 'Rechercher par CIN, nom, matricule ou groupe...',
     allSites: 'Tous les sites LEONI',
@@ -26,6 +26,8 @@ export const TRANSLATIONS = {
     navAffectation: 'Affectation & Tests',
     navSuiviPoste: 'Suivi au Poste (28j)',
     navQualification: 'Validation Qualification',
+    navEmployes: 'Employés en poste',
+    navAlertes: 'Centre d’Alertes',
     navIndicateurs: 'Tableau des Indicateurs',
     navParametrage: 'Paramétrage Central',
     navAudit: 'Journal d’Audit',
@@ -207,8 +209,8 @@ export const TRANSLATIONS = {
     officialDecision: 'Dispositif de Décision Finale',
     scoreSummary: 'Synthèse des Scores Officiels',
     printOfficialCanvas: 'Imprimer le canevas officiel LEONI',
-    signWithPin: 'Viser avec code personnel',
-    personalPinCode: 'Code PIN personnel',
+    signWithPin: 'Visa de démonstration non authentifié',
+    personalPinCode: 'Visa de démonstration',
 
     // Étape 5 - Validation de la Qualification
     qualifTabDecisions: 'Fiche & Décision de Qualification',
@@ -230,7 +232,7 @@ export const TRANSLATIONS = {
     prolongationTitle: 'Prolongation de formation',
     newTargetDate: 'Nouvelle date de fin',
     pilotSiteBadge: 'Site Pilote Maroc',
-    activeRoleLabel: 'Rôle actif',
+    activeRoleLabel: 'Simulation de rôle',
     resetDemoTitle: 'Réinitialiser les données d’exemple LEONI',
     resetDemoConfirm: 'Réinitialiser toutes les données de démo au standard usine LEONI ?',
     pilotTag: '(Pilote)'
@@ -241,10 +243,10 @@ export const TRANSLATIONS = {
     appTitle: 'LEONI QualiTrack',
     appSubtitle: 'Industrial Onboarding & Qualification Platform',
     site: 'Plant Site',
-    userRole: 'Profile / Role',
-    connectedAs: 'Signed in as',
+    userRole: 'Role Simulation',
+    connectedAs: 'Simulated profile',
     logout: 'Sign Out',
-    switchRole: 'Switch Profile',
+    switchRole: 'Switch Simulated Role',
     language: 'Language',
     searchPlaceholder: 'Search by National ID (CIN), name, employee ID, or group...',
     allSites: 'All LEONI Sites',
@@ -256,6 +258,8 @@ export const TRANSLATIONS = {
     navAffectation: 'Assignment & Tests',
     navSuiviPoste: 'Workstation Follow-up (28d)',
     navQualification: 'Qualification Validation',
+    navEmployes: 'Active Employees',
+    navAlertes: 'Alerts Center',
     navIndicateurs: 'KPI Dashboard',
     navParametrage: 'Central Settings',
     navAudit: 'Audit Trail',
@@ -437,8 +441,8 @@ export const TRANSLATIONS = {
     officialDecision: 'Final Decision Panel',
     scoreSummary: 'Official Score Summary',
     printOfficialCanvas: 'Print Official LEONI Template',
-    signWithPin: 'Sign with Personal PIN',
-    personalPinCode: 'Personal PIN Code',
+    signWithPin: 'Unauthenticated Demo Sign-off',
+    personalPinCode: 'Demo Sign-off',
 
     // Étape 5 - Validation de la Qualification
     qualifTabDecisions: 'Qualification Decision & Sheet',
@@ -460,7 +464,7 @@ export const TRANSLATIONS = {
     prolongationTitle: 'Training Extension',
     newTargetDate: 'New Target End Date',
     pilotSiteBadge: 'Morocco Pilot Plant',
-    activeRoleLabel: 'Active Role',
+    activeRoleLabel: 'Role Simulation',
     resetDemoTitle: 'Reset LEONI sample demo data',
     resetDemoConfirm: 'Reset all demo data to LEONI plant defaults?',
     pilotTag: '(Pilot)'
@@ -471,10 +475,10 @@ export const TRANSLATIONS = {
     appTitle: 'ليوني كواليتراك',
     appSubtitle: 'المنصة الصناعية للتأهيل والإدماج - لوني المغرب',
     site: 'الموقع الصناعي',
-    userRole: 'الملف / الدور',
-    connectedAs: 'متصل بصفة',
+    userRole: 'محاكاة الدور',
+    connectedAs: 'الدور المحاكى',
     logout: 'تسجيل الخروج',
-    switchRole: 'تغيير الملف',
+    switchRole: 'تغيير الدور المحاكى',
     language: 'اللغة',
     searchPlaceholder: 'بحث برقم البطاقة الوطنية، الاسم، الرقم المهني أو الفوج...',
     allSites: 'جميع مواقع ليوني',
@@ -486,6 +490,8 @@ export const TRANSLATIONS = {
     navAffectation: 'التوجيه والاختبارات',
     navSuiviPoste: 'تتبع مركز العمل (28 يوماً)',
     navQualification: 'مصادقة التأهيل النهائي',
+    navEmployes: 'الموظفون في المنصب',
+    navAlertes: 'مركز التنبيهات',
     navIndicateurs: 'لوحة المؤشرات',
     navParametrage: 'الإعدادات المركزية',
     navAudit: 'سجل التتبع والتدقيق',
@@ -667,8 +673,8 @@ export const TRANSLATIONS = {
     officialDecision: 'آلية القرار والمصادقة النهائية',
     scoreSummary: 'ملخص النقط والنتائج الرسمية',
     printOfficialCanvas: 'طباعة النموذج الرسمي المعتمد ليوني',
-    signWithPin: 'تأشير الرمز الشخصي',
-    personalPinCode: 'الرمز السري الشخصي PIN',
+    signWithPin: 'تأشيرة تجريبية غير موثقة',
+    personalPinCode: 'تأشيرة تجريبية',
 
     // Étape 5 - Validation de la Qualification
     qualifTabDecisions: 'بطاقة وقرار التأهيل النهائي',
@@ -690,7 +696,7 @@ export const TRANSLATIONS = {
     prolongationTitle: 'تمديد فترة التكوين',
     newTargetDate: 'تاريخ الانتهاء الجديد',
     pilotSiteBadge: 'الموقع النموذجي المغرب',
-    activeRoleLabel: 'الدور النشط',
+    activeRoleLabel: 'محاكاة الدور',
     resetDemoTitle: 'إعادة ضبط بيانات العرض النموذجية ليوني',
     resetDemoConfirm: 'إعادة ضبط جميع بيانات العرض إلى المعيار الرسمي لمصنع ليوني؟',
     pilotTag: '(نموذجي)'
@@ -823,3 +829,55 @@ export function maskCIN(cin: string, role?: UserRole): string {
   const suffix = cin.slice(-2);
   return `${prefix}••••${suffix}`;
 }
+
+export function getRecruitLifecycleLabel(
+  status: import('../types/qualification').RecruitLifecycle,
+  lang: import('../types').Language
+): string {
+  switch (status) {
+    case 'EN_ECOLE':
+      return L(lang, 'Parcours : École (5j)', 'Pathway: School (5d)', 'المسار: المدرسة (5 أيام)');
+    case 'EN_APPRENTISSAGE_POSTE':
+      return L(lang, 'Parcours : Suivi au poste (28j)', 'Pathway: Workstation follow-up (28d)', 'المسار: تتبع المنصب (28 يوماً)');
+    case 'PARCOURS_A_COMPLETER':
+      return L(lang, 'Parcours : À compléter', 'Pathway: Incomplete', 'المسار: غير مكتمل');
+    case 'PARCOURS_VALIDATION_EN_ATTENTE':
+      return L(lang, 'Parcours : Validation en attente', 'Pathway: Pending validation', 'المسار: بانتظار المصادقة');
+    case 'PARCOURS_VALIDE':
+      return L(lang, 'Parcours d’intégration validé', 'Integration pathway validated', 'مسار الإدماج مصادق عليه');
+    case 'PROLONGATION':
+      return L(lang, 'Parcours : Prolongation', 'Pathway: Extension', 'المسار: تمديد');
+    case 'ARCHIVE':
+      return L(lang, 'Parcours : Archivé', 'Pathway: Archived', 'المسار: مؤرشف');
+    default:
+      return status;
+  }
+}
+
+export function getProductionQualificationLabel(
+  status: import('../types/qualification').ProductionQualificationStatus,
+  lang: import('../types').Language,
+  isHistorical?: boolean
+): string {
+  switch (status) {
+    case 'NON_DEMANDEE':
+      return L(lang, 'Qualif. prod : Non demandée', 'Prod. qualif.: Not requested', 'تأهيل الإنتاج: غير مطلوب');
+    case 'INCOMPLETE':
+      return L(lang, 'Qualif. prod : Dossier incomplet', 'Prod. qualif.: Incomplete', 'تأهيل الإنتاج: ملف غير مكتمل');
+    case 'PRETE_POUR_DECISION':
+      return L(lang, 'Qualif. prod : Prête pour décision', 'Prod. qualif.: Ready for decision', 'تأهيل الإنتاج: جاهز للقرار');
+    case 'QUALIFIEE_PRODUCTION':
+      return isHistorical
+        ? L(lang, 'Qualifiée production (historique)', 'Production qualified (historical)', 'مؤهل للإنتاج (تاريخي)')
+        : L(lang, 'Qualifiée production LEONI', 'LEONI Production Qualified', 'مؤهل للإنتاج LEONI');
+    case 'NON_QUALIFIEE':
+      return L(lang, 'Qualif. prod : Non qualifiée', 'Prod. qualif.: Not qualified', 'تأهيل الإنتاج: غير مؤهل');
+    case 'SUSPENDUE':
+      return L(lang, 'Qualif. prod : Suspendue', 'Prod. qualif.: Suspended', 'تأهيل الإنتاج: معلق');
+    case 'EXPIREE':
+      return L(lang, 'Qualif. prod : Expirée', 'Prod. qualif.: Expired', 'تأهيل الإنتاج: منتهي الصلاحية');
+    default:
+      return status;
+  }
+}
+

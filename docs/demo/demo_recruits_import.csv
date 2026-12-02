@@ -1,0 +1,5 @@
+cin;matricule;nom;prenom;dateNaissance;telephone;dateEntree;groupeEcoleId;segmentPrevisionnel
+ZZ200101;;BENCHEKROUN-DEMO;Lina;2002-04-12;+212600200101;2026-12-02;grp-02;Faisceau Habitacle
+ZZ200102;;ELGHAZI-DEMO;Amine;2001-08-19;+212600200102;2026-12-02;grp-02;Faisceau Moteur
+ZZ200103;;MORABET-DEMO;Hajar;2003-01-09;+212600200103;2026-12-02;grp-03;Planche de Bord
+ZZ200104;;INVALIDE-DATE;Test;19/99/2001;+212600200104;2026-12-02;grp-03;Faisceau Habitacle

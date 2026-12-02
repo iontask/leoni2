@@ -19,12 +19,24 @@ import {
   CarreMagiquePhase,
   CarreMagiqueSheet,
   CarreMagiqueVisaRole,
+  CoefficientControlSummary,
+  CompetencyLevel,
   DecisionValidationResult,
   DecisionValidationType,
   DefectTypeDefinition,
+  EvaluationValue,
   ExcelBenchmarkTestCase,
   WorkstationDailyRecord
 } from '../types/carreMagique';
+import {
+  DEFAULT_BLOCKING_CRITERION_MIN_LEVEL,
+  EVALUATION_SCALE_VERSION,
+  deriveComplianceStatusFromEvaluationValue,
+  isEvaluationValue,
+  mapLegacyStatusToEvaluationValue,
+  meetsRequiredCompetencyLevel,
+  normalizeBlockingMinLevel
+} from '../types/evaluationScale';
 import { JobFamily, Recruit, UserProfile, Workstation } from '../types';
 
 /**
@@ -579,26 +591,31 @@ export class CarreMagiqueEngine {
       });
     }
 
-    // Instanciation des critères avec statut
+    // Instanciation des critères avec échelle graduée provisoire (0/25/50/75/100% + NON_EVALUE)
     const criteres: CarreMagiqueCriterion[] = LEONI_CARRE_MAGIQUE_CRITERIA_MASTER.map((m) => {
-      // Pré-remplissage selon l'avancement de la recrue
-      let statut: 'OK' | 'NOK' | 'NON_EVALUE' = 'NON_EVALUE';
+      // Pré-remplissage selon l'avancement de la recrue (sans jamais inventer de niveau intermédiaire)
+      let niveauEvaluation: EvaluationValue = 'NON_EVALUE';
       if ((recruit.joursSuiviCompletes || 0) >= 4 && m.phase === 'PHASE_1') {
-        statut = 'OK';
+        niveauEvaluation = 100;
       } else if ((recruit.joursSuiviCompletes || 0) >= 10 && m.phase === 'PHASE_2') {
-        statut = 'OK';
+        niveauEvaluation = 100;
       } else if ((recruit.joursSuiviCompletes || 0) >= 28 && m.phase === 'PHASE_3') {
-        statut = 'OK';
+        niveauEvaluation = 100;
       }
+      const statut = deriveComplianceStatusFromEvaluationValue(niveauEvaluation);
 
       return {
         ...m,
+        niveauEvaluation,
         statut,
-        observation: statut === 'OK' ? 'Validé en cours de cycle atelier' : undefined,
-        dateValidation: statut === 'OK' ? today : undefined,
-        valideParMatricule: statut === 'OK' ? workstation.formateurReferentMatricule : undefined,
-        valideParNom: statut === 'OK' ? workstation.formateurReferentNom : undefined,
-        valideParRole: statut === 'OK' ? 'FORMATEUR_TERRAIN' : undefined
+        evaluationScaleVersion: EVALUATION_SCALE_VERSION,
+        observation: niveauEvaluation === 100 ? 'Validé en cours de cycle atelier' : undefined,
+        dateValidation: niveauEvaluation === 100 ? today : undefined,
+        evaluatedAt: niveauEvaluation === 100 ? today : undefined,
+        evaluatedBy: niveauEvaluation === 100 ? workstation.formateurReferentNom : undefined,
+        valideParMatricule: niveauEvaluation === 100 ? workstation.formateurReferentMatricule : undefined,
+        valideParNom: niveauEvaluation === 100 ? workstation.formateurReferentNom : undefined,
+        valideParRole: niveauEvaluation === 100 ? 'FORMATEUR_TERRAIN' : undefined
       };
     });
 
@@ -613,7 +630,7 @@ export class CarreMagiqueEngine {
         signeParMatricule: (recruit.joursSuiviCompletes || 0) >= 28 ? workstation.formateurReferentMatricule : undefined,
         signeParNom: (recruit.joursSuiviCompletes || 0) >= 28 ? workstation.formateurReferentNom : undefined,
         dateSignature: (recruit.joursSuiviCompletes || 0) >= 28 ? `${today}T17:00:00Z` : undefined,
-        codePersonnelSaisi: (recruit.joursSuiviCompletes || 0) >= 28 ? '3010' : undefined
+        codePersonnelSaisi: (recruit.joursSuiviCompletes || 0) >= 28 ? 'Visa de démonstration non authentifié' : undefined
       },
       SHIFT_LEADER: {
         role: 'SHIFT_LEADER',
@@ -660,6 +677,8 @@ export class CarreMagiqueEngine {
       dateDebutSuivi: today,
       objectifQualite: options?.objectifQualite || '100% Zéro défaut, autocontrôle Push-Pull systématique',
       objectifProductivite: options?.objectifProductivite || 'Temps de cycle standard 120s (Cadence 100%)',
+      evaluationScaleVersion: EVALUATION_SCALE_VERSION,
+      versionEvaluation: 1,
       suiviJours,
       criteres,
       visas,
@@ -668,7 +687,90 @@ export class CarreMagiqueEngine {
   }
 
   /**
-   * Évalue fidèlement les scores, critères bloquants, progression Poka-Yoke et décision officielle
+   * Résout la valeur graduée d'un critère sans jamais inventer de niveau intermédiaire.
+   */
+  public static resolveCriterionEvaluationValue(criterion: CarreMagiqueCriterion): EvaluationValue {
+    if (isEvaluationValue(criterion.niveauEvaluation)) {
+      return criterion.niveauEvaluation;
+    }
+    return mapLegacyStatusToEvaluationValue(criterion.statut);
+  }
+
+  /**
+   * Contribution brute non arrondie d'un critère : coefficient * (niveau / 100), ou 0 si NON_EVALUE.
+   */
+  public static computeCriterionContribution(coefficient: number, value: EvaluationValue): number {
+    if (!Number.isFinite(coefficient) || coefficient <= 0) return 0;
+    if (value === 'NON_EVALUE') return 0;
+    return coefficient * (value / 100);
+  }
+
+  /**
+   * Vérifie la validité mathématique des coefficients par phase et au global.
+   */
+  public static validateCoefficients(criteres: CarreMagiqueCriterion[]): CoefficientControlSummary {
+    const EPSILON = 1e-6;
+    const anomalies: string[] = [];
+
+    let rawCoeffP1 = 0;
+    let rawCoeffP2 = 0;
+    let rawCoeffP3 = 0;
+    let rawCoeffReq = 0;
+    let hasReqCriteria = false;
+
+    for (const c of criteres) {
+      if (typeof c.coefficient !== 'number' || !Number.isFinite(c.coefficient) || c.coefficient <= 0) {
+        anomalies.push(
+          `Coefficient invalide ou manquant sur le critère N°${c.numero} (${c.libelleFr}) : valeur reçue = ${String(c.coefficient)}.`
+        );
+        continue;
+      }
+      if (c.phase === 'PHASE_1') rawCoeffP1 += c.coefficient;
+      else if (c.phase === 'PHASE_2') rawCoeffP2 += c.coefficient;
+      else if (c.phase === 'PHASE_3') rawCoeffP3 += c.coefficient;
+      else if (c.phase === 'REQUALIFICATION_90J') {
+        rawCoeffReq += c.coefficient;
+        hasReqCriteria = true;
+      }
+    }
+
+    const sommePhase1 = Math.round(rawCoeffP1 * 10000) / 10000;
+    const sommePhase2 = Math.round(rawCoeffP2 * 10000) / 10000;
+    const sommePhase3 = Math.round(rawCoeffP3 * 10000) / 10000;
+    const sommeTotalPhases123 = Math.round((rawCoeffP1 + rawCoeffP2 + rawCoeffP3) * 10000) / 10000;
+    const sommeRequalification = Math.round(rawCoeffReq * 10000) / 10000;
+
+    if (Math.abs(rawCoeffP1 - 0.24) > EPSILON) {
+      anomalies.push(`Somme des coefficients Phase 1 attendue = 0.24, obtenue = ${sommePhase1}.`);
+    }
+    if (Math.abs(rawCoeffP2 - 0.5) > EPSILON) {
+      anomalies.push(`Somme des coefficients Phase 2 attendue = 0.50, obtenue = ${sommePhase2}.`);
+    }
+    if (Math.abs(rawCoeffP3 - 0.26) > EPSILON) {
+      anomalies.push(`Somme des coefficients Phase 3 attendue = 0.26, obtenue = ${sommePhase3}.`);
+    }
+    if (Math.abs(rawCoeffP1 + rawCoeffP2 + rawCoeffP3 - 1.0) > EPSILON) {
+      anomalies.push(`Somme globale des coefficients Phases 1+2+3 attendue = 1.00, obtenue = ${sommeTotalPhases123}.`);
+    }
+    if (hasReqCriteria && Math.abs(rawCoeffReq - 1.0) > EPSILON) {
+      anomalies.push(`Somme des coefficients Requalification 90J attendue = 1.00, obtenue = ${sommeRequalification}.`);
+    }
+
+    return {
+      valide: anomalies.length === 0,
+      sommePhase1,
+      sommePhase2,
+      sommePhase3,
+      sommeTotalPhases123,
+      sommeRequalification,
+      anomalies
+    };
+  }
+
+  /**
+   * Évalue les scores gradués (0/25/50/75/100% + NON_EVALUE), la complétude,
+   * les critères bloquants (avec seuil configurable), la validité des coefficients,
+   * et la décision automatique proposée (qui ne remplace jamais la décision humaine finale).
    */
   public static evaluateSheet(
     sheet: CarreMagiqueSheet,
@@ -678,6 +780,7 @@ export class CarreMagiqueEngine {
       seuilSuiviRenforcePourcent?: number;
       seuilFormationCibleePourcent?: number;
       joursConsecutifsNiveauU?: number;
+      niveauMinCritereBloquant?: CompetencyLevel;
     }
   ): DecisionValidationResult {
     const seuilDefautsMax = params?.seuilDefautsJourRefaireFormation ?? 4;
@@ -685,65 +788,107 @@ export class CarreMagiqueEngine {
     const seuilRenforce = params?.seuilSuiviRenforcePourcent ?? 80;
     const seuilCiblee = params?.seuilFormationCibleePourcent ?? 70;
     const joursRequisU = params?.joursConsecutifsNiveauU ?? 28;
+    const niveauMinBloquantRequis = normalizeBlockingMinLevel(
+      params?.niveauMinCritereBloquant ?? DEFAULT_BLOCKING_CRITERION_MIN_LEVEL
+    );
 
-    // 1. Calcul des scores par phase
+    // 0. Contrôle d'intégrité des coefficients
+    const controlesCoefficients = this.validateCoefficients(sheet.criteres);
+
+    // 1. Calcul des scores par phase SANS arrondi intermédiaire par critère
     let rawScoreP1 = 0;
     let rawScoreP2 = 0;
     let rawScoreP3 = 0;
     let rawScoreReq = 0;
 
     const bloquantsNOK: DecisionValidationResult['criteresBloquantsNOK'] = [];
+    const criteresNonEvalues: DecisionValidationResult['criteresNonEvalues'] = [];
     let bloquantsTotal = 0;
     let bloquantsOK = 0;
+    let totalCriteresPhases123 = 0;
+    let criteresEvaluesCount = 0;
+    let criteresNonEvaluesCount = 0;
+    let criteresAZeroCount = 0;
 
     let p1AllOk = true;
     let p2AllOk = true;
     let p3AllOk = true;
 
     for (const c of sheet.criteres) {
-      const isOk = c.statut === 'OK';
-      const pts = isOk ? c.coefficient : 0;
+      const level = this.resolveCriterionEvaluationValue(c);
+      const isEvaluated = level !== 'NON_EVALUE';
+      const pts = this.computeCriterionContribution(c.coefficient, level);
+      const requiredLevel: CompetencyLevel =
+        c.niveauRequis !== undefined ? normalizeBlockingMinLevel(c.niveauRequis) : niveauMinBloquantRequis;
 
-      if (c.estBloquant) {
+      const isPhase123 = c.phase === 'PHASE_1' || c.phase === 'PHASE_2' || c.phase === 'PHASE_3';
+      if (isPhase123) {
+        totalCriteresPhases123++;
+        if (isEvaluated) {
+          criteresEvaluesCount++;
+          if (level === 0) {
+            criteresAZeroCount++;
+          }
+        } else {
+          criteresNonEvaluesCount++;
+          criteresNonEvalues.push({
+            id: c.id,
+            numero: c.numero,
+            libelleFr: c.libelleFr,
+            libelleAr: c.libelleAr,
+            phase: c.phase,
+            estBloquant: c.estBloquant
+          });
+        }
+      }
+
+      if (c.estBloquant && isPhase123) {
         bloquantsTotal++;
-        if (isOk) {
+        if (meetsRequiredCompetencyLevel(level, requiredLevel)) {
           bloquantsOK++;
         } else {
           bloquantsNOK.push({
             numero: c.numero,
             libelleFr: c.libelleFr,
             libelleAr: c.libelleAr,
-            phase: c.phase
+            phase: c.phase,
+            niveauActuel: level,
+            niveauRequis: requiredLevel
           });
         }
       }
 
+      const isFullyMastered = level === 100;
       if (c.phase === 'PHASE_1') {
         rawScoreP1 += pts;
-        if (!isOk) p1AllOk = false;
+        if (!isFullyMastered) p1AllOk = false;
       } else if (c.phase === 'PHASE_2') {
         rawScoreP2 += pts;
-        if (!isOk) p2AllOk = false;
+        if (!isFullyMastered) p2AllOk = false;
       } else if (c.phase === 'PHASE_3') {
         rawScoreP3 += pts;
-        if (!isOk) p3AllOk = false;
+        if (!isFullyMastered) p3AllOk = false;
       } else if (c.phase === 'REQUALIFICATION_90J') {
         rawScoreReq += pts;
       }
     }
 
-    // Arrondis certifiés à 4 décimales pour éviter les imprécisions flottantes JS
+    // Arrondi uniquement en fin de calcul de phase / global (aucune dérive d'arrondi cumulé)
+    const rawTotalPhases123 = rawScoreP1 + rawScoreP2 + rawScoreP3;
     const scoreP1 = Math.round(rawScoreP1 * 10000) / 10000;
     const scoreP2 = Math.round(rawScoreP2 * 10000) / 10000;
     const scoreP3 = Math.round(rawScoreP3 * 10000) / 10000;
-    const scoreTotalPhases123 = Math.round((scoreP1 + scoreP2 + scoreP3) * 10000) / 10000;
-    const scoreTotalPourcent = Math.round(scoreTotalPhases123 * 10000) / 100;
+    const scoreTotalPhases123 = Math.round(rawTotalPhases123 * 10000) / 10000;
+    const scoreTotalPourcent = Math.round(rawTotalPhases123 * 10000) / 100;
     const scoreRequalification = Math.round(rawScoreReq * 10000) / 10000;
-    const scoreRequalificationPourcent = Math.round(scoreRequalification * 10000) / 100;
+    const scoreRequalificationPourcent = Math.round(rawScoreReq * 10000) / 100;
+
+    const completudeEvaluationPourcent =
+      totalCriteresPhases123 > 0 ? Math.round((criteresEvaluesCount / totalCriteresPhases123) * 100) : 0;
+    const evaluationComplete = totalCriteresPhases123 > 0 && criteresNonEvaluesCount === 0;
 
     // 2. Progression Poka-yoke par phases
-    // Règle : Un seul critère NOK empêche de passer au niveau suivant.
-    const niveauIValide = p1AllOk;
+    const niveauIValide = totalCriteresPhases123 > 0 && p1AllOk;
     const niveauLValide = niveauIValide && p2AllOk;
     const niveauUValide = niveauLValide && p3AllOk;
 
@@ -759,7 +904,6 @@ export class CarreMagiqueEngine {
     ).length;
 
     for (const row of sheet.suiviJours) {
-      // Vérification Poka-Yoke défauts journaliers (> seuilDefautsMax)
       if (row.nombreDefauts > seuilDefautsMax) {
         aDeclencheAlerteDefauts = true;
         if (jourAlerteDefaut === null) {
@@ -768,7 +912,6 @@ export class CarreMagiqueEngine {
         }
       }
 
-      // Série Q & P
       if (row.objectifQualiteAtteint && row.objectifProductiviteAtteint) {
         serieQP++;
         if (serieQP > maxSerieQP) maxSerieQP = serieQP;
@@ -779,7 +922,7 @@ export class CarreMagiqueEngine {
 
     const niveauUAcquisParSerie = maxSerieQP >= joursRequisU;
 
-    // 4. Dispositif de décision finale (Canevas Décision Validation LEONI)
+    // 4. Décision automatique proposée (ne remplace jamais la décision humaine finale)
     const tousBloquantsOK = bloquantsNOK.length === 0;
 
     let decision: DecisionValidationType;
@@ -788,6 +931,7 @@ export class CarreMagiqueEngine {
     let explicationFr: string;
     let explicationAr: string;
     let estVerrouillePokaYoke = false;
+    let decisionProposeeIncomplete = false;
     let messageVerrouillageFr: string | undefined;
     let messageVerrouillageAr: string | undefined;
 
@@ -802,46 +946,81 @@ export class CarreMagiqueEngine {
       messageVerrouillageFr = explicationFr;
       messageVerrouillageAr = explicationAr;
     }
-    // RÈGLE POKA-YOKE : Critères bloquants obligatoirement OK (15, 16, 17, 18, 20, 26, 29)
-    else if (!tousBloquantsOK) {
-      const listeNumeros = bloquantsNOK.map((b) => b.numero).join(', ');
-      decision = scoreTotalPourcent >= 70 ? 'FORMATION_CIBLEE' : 'NON_VALIDE_PROLONGATION';
-      decisionLabelFr = 'Validation bloquée — Critère(s) bloquant(s) NOK';
-      decisionLabelAr = 'المصادقة موقوفة — عدم استيفاء معايير حاسمة إجبارية';
-      explicationFr = `Échec sur ${bloquantsNOK.length} critère(s) bloquant(s) [N° ${listeNumeros}]. Même avec un score de ${scoreTotalPourcent}%, la qualification autonome est strictement interdite tant que ces critères ne sont pas conformes.`;
-      explicationAr = `عدم مطابقة ${bloquantsNOK.length} معيار حاسم [رقم ${listeNumeros}]. حتى بنقطة ${scoreTotalPourcent}%، يُمنع المرور للاستقلالية دون استيفاء هذه المعايير.`;
+    // CONTRÔLE BARÈME : Coefficients incohérents ou manquants
+    else if (!controlesCoefficients.valide) {
+      decision = 'NON_VALIDE_PROLONGATION';
+      decisionLabelFr = 'Calcul bloqué — Anomalie sur les coefficients du barème';
+      decisionLabelAr = 'الحساب موقوف — خلل في معاملات سلم التنقيط';
+      explicationFr = `Anomalie de barème détectée : ${controlesCoefficients.anomalies.join(' ')}`;
+      explicationAr = `تم رصد خلل في معاملات التقييم يمنع اقتراح المصادقة التلقائية.`;
       estVerrouillePokaYoke = true;
+      decisionProposeeIncomplete = true;
       messageVerrouillageFr = explicationFr;
       messageVerrouillageAr = explicationAr;
     }
-    // Si tous les critères bloquants sont conformes, application des seuils de score
+    // RÈGLE POKA-YOKE : Critères bloquants obligatoirement >= niveauMinBloquantRequis (défaut 100 %)
+    else if (!tousBloquantsOK) {
+      const detailsBloquants = bloquantsNOK
+        .map(
+          (b) =>
+            `N°${b.numero} (${b.niveauActuel === 'NON_EVALUE' ? 'Non évalué' : `${b.niveauActuel}%`} / ${b.niveauRequis}% requis)`
+        )
+        .join(', ');
+      decision = scoreTotalPourcent >= 70 ? 'FORMATION_CIBLEE' : 'NON_VALIDE_PROLONGATION';
+      decisionLabelFr = 'Proposition bloquée — Critère(s) bloquant(s) non conforme(s)';
+      decisionLabelAr = 'المصادقة موقوفة — عدم استيفاء معايير حاسمة إجبارية';
+      explicationFr = `${bloquantsNOK.length} critère(s) bloquant(s) non conforme(s) [${detailsBloquants}]. Même avec un score de ${scoreTotalPourcent}%, la proposition autonome est bloquée tant que chaque critère bloquant n'atteint pas son niveau minimal requis.`;
+      explicationAr = `عدم مطابقة ${bloquantsNOK.length} معيار حاسم. حتى بنقطة ${scoreTotalPourcent}%، يُمنع اقتراح الاستقلالية دون استيفاء المستوى الأدنى المطلوب لكل معيار حاسم.`;
+      estVerrouillePokaYoke = true;
+      decisionProposeeIncomplete = !evaluationComplete;
+      messageVerrouillageFr = explicationFr;
+      messageVerrouillageAr = explicationAr;
+    }
+    // CRITÈRES OBLIGATOIRES NON ÉVALUÉS : proposition incomplète / bloquée
+    else if (!evaluationComplete) {
+      const listeManquants = criteresNonEvalues.map((c) => `N°${c.numero}`).join(', ');
+      decision = scoreTotalPourcent >= 70 ? 'FORMATION_CIBLEE' : 'NON_VALIDE_PROLONGATION';
+      decisionLabelFr = 'Proposition incomplète — Critère(s) obligatoire(s) non évalué(s)';
+      decisionLabelAr = 'تقييم غير مكتمل — معايير إجبارية غير مقيّمة';
+      explicationFr = `${criteresNonEvaluesCount} critère(s) obligatoire(s) restent « Non évalué » [${listeManquants}] (complétude ${completudeEvaluationPourcent}%). La proposition automatique est bloquée jusqu'à l'évaluation complète de la grille.`;
+      explicationAr = `تبقى ${criteresNonEvaluesCount} معايير إجبارية غير مقيّمة (نسبة الاكتمال ${completudeEvaluationPourcent}%). يبقى الاقتراح التلقائي موقوفاً حتى إتمام التقييم.`;
+      estVerrouillePokaYoke = true;
+      decisionProposeeIncomplete = true;
+      messageVerrouillageFr = explicationFr;
+      messageVerrouillageAr = explicationAr;
+    }
+    // Tous les critères évalués + tous les bloquants conformes : application des seuils provisoires
     else if (scoreTotalPourcent >= seuilAutonome) {
       decision = 'AUTONOME';
-      decisionLabelFr = 'Opérateur autonome (Niveau U validé)';
-      decisionLabelAr = 'عامل مستقل ومؤهل بالكامل (المستوى U)';
-      explicationFr = `Excellence opérationnelle : Score de ${scoreTotalPourcent}% (≥ ${seuilAutonome}%) et 100% des critères bloquants validés. L'opérateur est qualifié pour opérer seul en production.`;
-      explicationAr = `كفاءة تامة : نقطة ${scoreTotalPourcent}% وجميع المعايير الحاسمة مستوفاة. العامل مؤهل للاشتغال المستقل بالإنتاج.`;
+      decisionLabelFr = 'Proposition : Opérateur autonome (Niveau U)';
+      decisionLabelAr = 'اقتراح : عامل مستقل ومؤهل بالكامل (المستوى U)';
+      explicationFr = `Score de ${scoreTotalPourcent}% (≥ ${seuilAutonome}%), complétude 100% et tous les critères bloquants ≥ ${niveauMinBloquantRequis}%. Proposition soumise à validation humaine finale.`;
+      explicationAr = `نقطة ${scoreTotalPourcent}% مع اكتمال التقييم 100% واستيفاء جميع المعايير الحاسمة. الاقتراح خاضع للقرار البشري النهائي.`;
     } else if (scoreTotalPourcent >= seuilRenforce) {
       decision = 'VALIDE_SUIVI_RENFORCE';
-      decisionLabelFr = 'Validé avec suivi renforcé';
-      decisionLabelAr = 'مصادق عليه مع تتبع معزز';
-      explicationFr = `Score satisfaisant de ${scoreTotalPourcent}% (entre ${seuilRenforce}% et ${seuilAutonome - 1}%). Qualification accordée sous surveillance d’un tuteur de ligne pendant 14 jours.`;
-      explicationAr = `نقطة مقبولة ${scoreTotalPourcent}%. المصادقة مشروطة بمواكبة مؤطر الخط لمدة 14 يوماً إضافية.`;
+      decisionLabelFr = 'Proposition : Validé avec suivi renforcé';
+      decisionLabelAr = 'اقتراح : مصادق عليه مع تتبع معزز';
+      explicationFr = `Score de ${scoreTotalPourcent}% (entre ${seuilRenforce}% et ${seuilAutonome - 0.01}%). Accompagnement renforcé recommandé avant autonomie complète.`;
+      explicationAr = `نقطة مقبولة ${scoreTotalPourcent}%. يوصى بمواكبة معززة لمدة 14 يوماً قبل الاستقلالية الكاملة.`;
     } else if (scoreTotalPourcent >= seuilCiblee) {
       decision = 'FORMATION_CIBLEE';
-      decisionLabelFr = 'Formation complémentaire ciblée requise';
-      decisionLabelAr = 'تكوين تكميلي محدد الأهداف مطلوب';
-      explicationFr = `Score partiel de ${scoreTotalPourcent}% (entre ${seuilCiblee}% et ${seuilRenforce - 1}%). Nécessite une reprise ciblée des gestes non maîtrisés avant nouvelle évaluation.`;
+      decisionLabelFr = 'Proposition : Formation complémentaire ciblée requise';
+      decisionLabelAr = 'اقتراح : تكوين تكميلي محدد الأهداف مطلوب';
+      explicationFr = `Score partiel de ${scoreTotalPourcent}% (entre ${seuilCiblee}% et ${seuilRenforce - 0.01}%). Nécessite une reprise ciblée des gestes non maîtrisés avant nouvelle évaluation.`;
       explicationAr = `نقطة جزئية ${scoreTotalPourcent}%. يتطلب إعادة تكوين مركز على الحركات الناقصة قبل إعادة التقييم.`;
     } else {
       decision = 'NON_VALIDE_PROLONGATION';
-      decisionLabelFr = 'Non validé — Prolongation de la formation';
-      decisionLabelAr = 'غير مصادق عليه — تمديد فترة التدريب';
+      decisionLabelFr = 'Proposition : Non validé — Prolongation de la formation';
+      decisionLabelAr = 'اقتراح : غير مصادق عليه — تمديد فترة التدريب';
       explicationFr = `Score insuffisant de ${scoreTotalPourcent}% (< ${seuilCiblee}%). Prolongation formelle du cycle au poste de 14 jours ou réorientation.`;
       explicationAr = `نقطة غير كافية ${scoreTotalPourcent}%. تمديد رسمي لفترة التدريب بمركز العمل لمدة 14 يوماً.`;
     }
 
+    const estSimulationSurHistoriqueCloture = Boolean(sheet.estCloturee && sheet.instantaneeHistorique);
+
     return {
+      evaluationScaleVersion: sheet.evaluationScaleVersion || EVALUATION_SCALE_VERSION,
+      niveauMinBloquantRequis,
       scorePhase1: scoreP1,
       scorePhase2: scoreP2,
       scorePhase3: scoreP3,
@@ -849,10 +1028,19 @@ export class CarreMagiqueEngine {
       scoreTotalPourcent,
       scoreRequalification,
       scoreRequalificationPourcent,
+      totalCriteresPhases123,
+      criteresEvaluesCount,
+      criteresNonEvaluesCount,
+      criteresAZeroCount,
+      completudeEvaluationPourcent,
+      evaluationComplete,
+      decisionProposeeIncomplete,
+      criteresNonEvalues,
       criteresBloquantsTotal: bloquantsTotal,
       criteresBloquantsOK: bloquantsOK,
       criteresBloquantsNOK: bloquantsNOK,
       tousBloquantsOK,
+      controlesCoefficients,
       decision,
       decisionLabelFr,
       decisionLabelAr,
@@ -867,12 +1055,15 @@ export class CarreMagiqueEngine {
       messageVerrouillageFr,
       messageVerrouillageAr,
       joursCompletes: completedDays,
-      joursRequis: 28
+      joursRequis: 28,
+      estSimulationSurHistoriqueCloture,
+      instantaneeHistoriquePreserve: sheet.instantaneeHistorique
     };
   }
 
   /**
-   * Exécute les 3 tests automatiques clés vérifiant la stricte concordance numérique avec le fichier Excel officiel LEONI
+   * Exécute les tests automatiques vérifiant la concordance numérique du barème pondéré
+   * (compatible avec l'échelle graduée provisoire 0/25/50/75/100 % à valider par LEONI).
    */
   public static runExcelBenchmarkTests(): ExcelBenchmarkTestCase[] {
     const dummyRecruit: Recruit = {
@@ -920,15 +1111,15 @@ export class CarreMagiqueEngine {
     const results: ExcelBenchmarkTestCase[] = [];
 
     // =========================================================================
-    // CAS 1 : Tout OK (Score = 1,00 / 100%, 0 bloquant NOK -> Opérateur autonome)
+    // CAS 1 : Tout à 100 % (Score = 1,00 / 100%, 0 bloquant NOK -> AUTONOME)
     // =========================================================================
     {
       const sheet = this.createInitialSheet(dummyRecruit, dummyWorkstation);
       sheet.criteres = sheet.criteres.map((c) => ({
         ...c,
+        niveauEvaluation: 100,
         statut: 'OK'
       }));
-      // 28 jours Q & P tenus
       sheet.suiviJours = sheet.suiviJours.map((j) => ({
         ...j,
         ponctualite: 'A_L_HEURE',
@@ -953,13 +1144,19 @@ export class CarreMagiqueEngine {
           reussi: evalRes.scoreTotalPourcent === 100
         },
         {
+          nom: 'Complétude évaluation == 100%',
+          attendu: 100,
+          obtenu: evalRes.completudeEvaluationPourcent,
+          reussi: evalRes.completudeEvaluationPourcent === 100
+        },
+        {
           nom: 'Critères bloquants NOK == 0',
           attendu: 0,
           obtenu: evalRes.criteresBloquantsNOK.length,
           reussi: evalRes.criteresBloquantsNOK.length === 0
         },
         {
-          nom: 'Décision finale == AUTONOME',
+          nom: 'Décision proposée == AUTONOME',
           attendu: 'AUTONOME',
           obtenu: evalRes.decision,
           reussi: evalRes.decision === 'AUTONOME'
@@ -976,9 +1173,10 @@ export class CarreMagiqueEngine {
 
       results.push({
         id: 'test-case-1-tout-ok',
-        titreFr: 'Cas 1 : Fiche 100% Conforme (Tout OK)',
-        titreAr: 'الحالة 1 : استيفاء 100% لكافة المعايير (كل شيء مطابق)',
-        description: 'Vérifie que pour toutes les réponses OK, le score atteint exactement 1,00 (0,24 + 0,50 + 0,26), aucun critère bloquant n’est en échec et la décision est "Opérateur autonome".',
+        titreFr: 'Cas 1 : Fiche 100 % Conforme (Tous critères à 100 %)',
+        titreAr: 'الحالة 1 : استيفاء 100% لكافة المعايير',
+        description:
+          'Vérifie que pour tous les critères évalués à 100 %, le score atteint exactement 1,00 (0,24 + 0,50 + 0,26), la complétude est à 100 %, aucun critère bloquant n’est en échec et la décision proposée est "AUTONOME".',
         scoreAttendu: 1.0,
         decisionAttendue: 'AUTONOME',
         bloquantsNOKAttendus: [],
@@ -991,16 +1189,15 @@ export class CarreMagiqueEngine {
     }
 
     // ==========================================================================================
-    // CAS 2 : Un critère bloquant NOK malgré un score élevé (Critère 26 NOK, score = 0,95 / 95%)
+    // CAS 2 : Critère bloquant N°26 à 0 % malgré un score élevé (score = 0,95 / 95%)
     // ==========================================================================================
     {
       const sheet = this.createInitialSheet(dummyRecruit, dummyWorkstation);
       sheet.criteres = sheet.criteres.map((c) => {
-        // Maintient le zéro défaut (Critère 26, coeff 0.05) est mis à NOK !
         if (c.numero === 26) {
-          return { ...c, statut: 'NOK' };
+          return { ...c, niveauEvaluation: 0, statut: 'NOK' };
         }
-        return { ...c, statut: 'OK' };
+        return { ...c, niveauEvaluation: 100, statut: 'OK' };
       });
 
       const evalRes = this.evaluateSheet(sheet);
@@ -1013,7 +1210,7 @@ export class CarreMagiqueEngine {
           reussi: Math.abs(evalRes.scoreTotalPhases123 - 0.95) < 0.0001
         },
         {
-          nom: 'Critère bloquant 26 identifié comme NOK',
+          nom: 'Critère bloquant 26 identifié comme non conforme',
           attendu: true,
           obtenu: evalRes.criteresBloquantsNOK.some((b) => b.numero === 26),
           reussi: evalRes.criteresBloquantsNOK.some((b) => b.numero === 26)
@@ -1036,9 +1233,10 @@ export class CarreMagiqueEngine {
 
       results.push({
         id: 'test-case-2-bloquant-nok',
-        titreFr: 'Cas 2 : Critère bloquant N°26 NOK avec score élevé (95%)',
+        titreFr: 'Cas 2 : Critère bloquant N°26 à 0 % avec score élevé (95 %)',
         titreAr: 'الحالة 2 : عدم استيفاء معيار حاسم (رقم 26) رغم نقطة مرتفعة (95%)',
-        description: 'Vérifie que l’échec sur le critère bloquant 26 ("Maintient le zéro défaut", coeff 0,05) bloque impérativement la qualification autonome même si la note est de 95% (≥ 90%).',
+        description:
+          'Vérifie que l’échec sur le critère bloquant 26 ("Maintient le zéro défaut", coeff 0,05) bloque impérativement la proposition autonome même si la note est de 95 % (≥ 90 %).',
         scoreAttendu: 0.95,
         decisionAttendue: 'FORMATION_CIBLEE',
         bloquantsNOKAttendus: [26],
@@ -1051,22 +1249,16 @@ export class CarreMagiqueEngine {
     }
 
     // =========================================================================
-    // CAS 3 : Score de 75 % (Tous bloquants OK -> Formation complémentaire ciblée)
+    // CAS 3 : Score de 75 % (Tous bloquants à 100 % -> Formation ciblée)
     // =========================================================================
     {
       const sheet = this.createInitialSheet(dummyRecruit, dummyWorkstation);
-      // Pour obtenir exactement 0.75 :
-      // Total possible = 1.00. Nous devons retirer 0.25 de critères NON bloquants.
-      // - Phase 1 : critère 1 (0.03), 2 (0.02), 3 (0.02) NOK -> -0.07
-      // - Phase 2 : critère 12 (0.02), 13 (0.02), 14 (0.04) NOK -> -0.08 (tous bloquants 15,16,17,18,20 restent OK)
-      // - Phase 3 : critère 24 (0.05), 28 (0.05) NOK -> -0.10 (bloquants 26, 29 restent OK)
-      // Somme déduite = 0.07 + 0.08 + 0.10 = 0.25. Score restant = 1.00 - 0.25 = 0.75 (75%) !
       sheet.criteres = sheet.criteres.map((c) => {
-        const nokList = [1, 2, 3, 12, 13, 14, 24, 28];
-        if (nokList.includes(c.numero as number)) {
-          return { ...c, statut: 'NOK' };
+        const zeroList = [1, 2, 3, 12, 13, 14, 24, 28];
+        if (zeroList.includes(c.numero as number)) {
+          return { ...c, niveauEvaluation: 0, statut: 'NOK' };
         }
-        return { ...c, statut: 'OK' };
+        return { ...c, niveauEvaluation: 100, statut: 'OK' };
       });
 
       const evalRes = this.evaluateSheet(sheet);
@@ -1098,10 +1290,66 @@ export class CarreMagiqueEngine {
         id: 'test-case-3-score-75',
         titreFr: 'Cas 3 : Score calibré à 75 % (Palier 70-79 %)',
         titreAr: 'الحالة 3 : نقطة محددة بـ 75% (المستوى 70-79%)',
-        description: 'Vérifie qu’un profil obtenant exactement 75 % (0,75) avec 100 % des critères bloquants validés est orienté vers "Formation complémentaire ciblée".',
+        description:
+          'Vérifie qu’un profil obtenant exactement 75 % (0,75) avec 100 % des critères bloquants validés est orienté vers "Formation complémentaire ciblée".',
         scoreAttendu: 0.75,
         decisionAttendue: 'FORMATION_CIBLEE',
         bloquantsNOKAttendus: [],
+        statutTest: allPassed ? 'PASSE' : 'ECHOUE',
+        scoreCalcule: evalRes.scoreTotalPhases123,
+        decisionCalculee: evalRes.decision,
+        bloquantsNOKCalcules: evalRes.criteresBloquantsNOK.map((b) => b.numero),
+        assertions
+      });
+    }
+
+    // =========================================================================
+    // CAS 4 : Échelle graduée (75 % sur bloquant = non conforme si requis 100 %)
+    // =========================================================================
+    {
+      const sheet = this.createInitialSheet(dummyRecruit, dummyWorkstation);
+      sheet.criteres = sheet.criteres.map((c) => {
+        // Critère 15 (bloquant, coeff 0.08) évalué à 75 % -> contribution = 0.06 (-0.02 vs 1.00 => 0.98)
+        if (c.numero === 15) {
+          return { ...c, niveauEvaluation: 75, statut: 'NOK' };
+        }
+        return { ...c, niveauEvaluation: 100, statut: 'OK' };
+      });
+
+      const evalRes = this.evaluateSheet(sheet);
+
+      const assertions = [
+        {
+          nom: 'Contribution critère 15 (coeff 0.08 × 75%) == 0.06 -> Total == 0.98',
+          attendu: 0.98,
+          obtenu: evalRes.scoreTotalPhases123,
+          reussi: Math.abs(evalRes.scoreTotalPhases123 - 0.98) < 0.0001
+        },
+        {
+          nom: 'Critère bloquant 15 à 75 % non conforme (requis 100 %)',
+          attendu: true,
+          obtenu: evalRes.criteresBloquantsNOK.some((b) => b.numero === 15 && b.niveauActuel === 75),
+          reussi: evalRes.criteresBloquantsNOK.some((b) => b.numero === 15 && b.niveauActuel === 75)
+        },
+        {
+          nom: 'Proposition bloquée malgré 98 % -> FORMATION_CIBLEE',
+          attendu: 'FORMATION_CIBLEE',
+          obtenu: evalRes.decision,
+          reussi: evalRes.decision === 'FORMATION_CIBLEE' && evalRes.estVerrouillePokaYoke
+        }
+      ];
+
+      const allPassed = assertions.every((a) => a.reussi);
+
+      results.push({
+        id: 'test-case-4-echelle-graduee-75-bloquant',
+        titreFr: 'Cas 4 : Échelle graduée provisoire — Bloquant N°15 à 75 % (Requis 100 %)',
+        titreAr: 'الحالة 4 : السلم المتدرج المؤقت — معيار حاسم رقم 15 بمستوى 75%',
+        description:
+          'Vérifie qu’un critère bloquant (N°15, coeff 0,08) évalué à 75 % contribue exactement 0,06 au score global (98 %) tout en restant non conforme au seuil bloquant de 100 %.',
+        scoreAttendu: 0.98,
+        decisionAttendue: 'FORMATION_CIBLEE',
+        bloquantsNOKAttendus: [15],
         statutTest: allPassed ? 'PASSE' : 'ECHOUE',
         scoreCalcule: evalRes.scoreTotalPhases123,
         decisionCalculee: evalRes.decision,

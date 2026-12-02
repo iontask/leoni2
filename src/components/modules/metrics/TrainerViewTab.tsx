@@ -19,7 +19,7 @@ import {
   ConsolidatedDashboardData,
   DrilldownTarget
 } from '../../../types/metrics';
-import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel } from '../../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel, maskCIN } from '../../../i18n/translations';
 import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
 
 interface TrainerViewTabProps {
@@ -137,11 +137,15 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-2xl sm:text-3xl font-black text-emerald-700 font-mono mt-1">
-              {data.tauxPresenceGlobalPourcent}%
+              {data.tauxPresenceGlobalPourcent !== null
+                ? `${data.tauxPresenceGlobalPourcent}%`
+                : <span className="text-sm font-sans font-semibold text-slate-500">{L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')}</span>}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
               <span>
-                {L(lang, `${activeRecruits.length} pointés à l’heure`, `${activeRecruits.length} clocked in on time`)}
+                {data.tauxPresenceGlobalPourcent !== null
+                  ? L(lang, `${activeRecruits.length} suivi(s) actif(s)`, `${activeRecruits.length} active trainee(s)`)
+                  : L(lang, 'Aucun pointage enregistré', 'No attendance recorded')}
               </span>
               <span className="text-emerald-700 font-semibold group-hover:underline">
                 {L(lang, 'Détail →', 'Details →')}
@@ -238,7 +242,10 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
                   'Evaluation of trainer support and shop-floor onboarding'
                 ),
                 recrues: activeRecruits.slice(0, 5),
-                valeurAffichee: `${data.satisfactionGlobaleSur5}/5`
+                valeurAffichee:
+                  data.satisfactionGlobaleSur5 !== null
+                    ? `${data.satisfactionGlobaleSur5}/5`
+                    : L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')
               })
             }
             className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer group col-span-2 lg:col-span-1"
@@ -250,11 +257,26 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
               <Smile className="w-4 h-4 text-blue-600" />
             </div>
             <div className="text-2xl sm:text-3xl font-black text-blue-900 font-mono mt-1">
-              {data.satisfactionGlobaleSur5} <span className="text-sm font-normal text-slate-400">/5</span>
+              {data.satisfactionGlobaleSur5 !== null ? (
+                <>
+                  {data.satisfactionGlobaleSur5}{' '}
+                  <span className="text-sm font-normal text-slate-400">/5</span>
+                </>
+              ) : (
+                <span className="text-sm font-sans font-semibold text-slate-500">
+                  {L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')}
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
               <span>
-                {L(lang, `${data.satisfactionGlobalePourcent}% d’adhésion`, `${data.satisfactionGlobalePourcent}% positive`)}
+                {data.satisfactionGlobalePourcent !== null
+                  ? L(
+                      lang,
+                      `${data.satisfactionGlobalePourcent}% d’adhésion`,
+                      `${data.satisfactionGlobalePourcent}% positive`
+                    )
+                  : L(lang, 'Aucune enquête saisie', 'No survey submitted')}
               </span>
               <span className="text-blue-600 font-semibold group-hover:underline">
                 {L(lang, 'Avis →', 'Reviews →')}
@@ -302,7 +324,7 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
                       <RecruitStatusBadge status={recruit.statut} size="sm" lang={lang} />
                     </div>
                     <div className="text-[11px] text-slate-500 font-mono">
-                      <span>CIN: {recruit.cin}</span>
+                      <span>CIN: {maskCIN(recruit.cin, currentUser.role)}</span>
                       <span> • </span>
                       <span className="font-sans text-slate-700">
                         {getTypologyLabel(recruit.typologiePoste, lang)}
@@ -364,22 +386,33 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
             </h3>
 
             <div className="space-y-2.5">
-              {data.defautsRecurrents.slice(0, 4).map((def) => (
-                <div key={def.code} className="space-y-1">
-                  <div className="flex justify-between text-xs font-semibold">
-                    <span className="text-slate-800 truncate">{def.typeLibelleFr}</span>
-                    <span className="font-mono text-amber-800">
-                      {def.totalDefauts} ({def.pourcentage}%)
-                    </span>
-                  </div>
-                  <div className="w-full bg-slate-100 rounded-full h-2">
-                    <div
-                      className="bg-amber-500 h-2 rounded-full"
-                      style={{ width: `${def.pourcentage}%` }}
-                    />
-                  </div>
+              {data.defautsRecurrents.length === 0 ? (
+                <div className="p-3 bg-slate-50 border border-dashed border-slate-200 rounded-xl text-xs text-slate-500">
+                  {L(
+                    lang,
+                    'Données insuffisantes — aucun défaut déclaré sur les fiches Carré Magique.',
+                    'Insufficient data — no defects logged on Magic Square sheets.',
+                    'بيانات غير كافية — لم يتم تسجيل أي عيوب في بطاقات المربع السحري.'
+                  )}
                 </div>
-              ))}
+              ) : (
+                data.defautsRecurrents.slice(0, 4).map((def) => (
+                  <div key={def.code} className="space-y-1">
+                    <div className="flex justify-between text-xs font-semibold">
+                      <span className="text-slate-800 truncate">{def.typeLibelleFr}</span>
+                      <span className="font-mono text-amber-800">
+                        {def.totalDefauts} ({def.pourcentage}%)
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-100 rounded-full h-2">
+                      <div
+                        className="bg-amber-500 h-2 rounded-full"
+                        style={{ width: `${def.pourcentage}%` }}
+                      />
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 
@@ -399,13 +432,21 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
                 <span className="text-slate-400 block font-semibold">
                   {L(lang, 'Clarté pédagogique', 'Instruction Clarity')}
                 </span>
-                <span className="text-base font-bold font-mono text-blue-900">4.8 / 5</span>
+                <span className="text-base font-bold font-mono text-blue-900">
+                  {data.moyenneClarteSur5 !== null
+                    ? `${data.moyenneClarteSur5} / 5`
+                    : L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')}
+                </span>
               </div>
               <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
                 <span className="text-slate-400 block font-semibold">
                   {L(lang, 'Accompagnement', 'Coaching Support')}
                 </span>
-                <span className="text-base font-bold font-mono text-blue-900">4.8 / 5</span>
+                <span className="text-base font-bold font-mono text-blue-900">
+                  {data.moyenneAccompagnementSur5 !== null
+                    ? `${data.moyenneAccompagnementSur5} / 5`
+                    : L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')}
+                </span>
               </div>
             </div>
 
@@ -414,11 +455,14 @@ export const TrainerViewTab: React.FC<TrainerViewTabProps> = ({
                 {L(lang, 'Dernier commentaire consigné :', 'Latest logged comment:')}
               </div>
               <p className="italic text-slate-600 text-[11px]">
-                {L(
-                  lang,
-                  "« Les explications sur la détection des inversions de voies sont très claires et m'ont évité de commettre des erreurs dès les premiers jours. »",
-                  '"The explanations on detecting cavity-inversion errors are very clear and helped me avoid mistakes right from the first days."'
-                )}
+                {data.dernierCommentaireSatisfaction
+                  ? `« ${data.dernierCommentaireSatisfaction} »`
+                  : L(
+                      lang,
+                      'Données insuffisantes — aucun commentaire d’enquête enregistré.',
+                      'Insufficient data — no survey comment recorded yet.',
+                      'بيانات غير كافية — لا يوجد تعليق مسجل بعد.'
+                    )}
               </p>
             </div>
           </div>

@@ -140,15 +140,35 @@ export interface ConsolidatedDashboardData {
   defautsParOperateur: OperatorDefectSummary[];
   operateursAvecAlertePokaYoke: OperatorDefectSummary[];
 
-  // 8. Taux de présence, tests et satisfaction
-  tauxPresenceGlobalPourcent: number;
-  moyenneNoteTheorieSur20: number;
-  moyenneNotePratiqueSur20: number;
-  moyenneScoreCarreMagiquePourcent: number;
-  satisfactionGlobaleSur5: number;
-  satisfactionGlobalePourcent: number;
-  recommandationNPSMoyen: number;
+  // 8. Taux de présence, tests et satisfaction (null si données insuffisantes — zéro valeur fabriquée)
+  tauxPresenceGlobalPourcent: number | null;
+  moyenneNoteTheorieSur20: number | null;
+  moyenneNotePratiqueSur20: number | null;
+  moyenneScoreCarreMagiquePourcent: number | null;
+  satisfactionGlobaleSur5: number | null;
+  satisfactionGlobalePourcent: number | null;
+  recommandationNPSMoyen: number | null;
+  moyenneClarteSur5: number | null;
+  moyenneAccompagnementSur5: number | null;
+  dernierCommentaireSatisfaction: string | null;
+  tauxObjectifCadencePourcent: number | null;
+  tauxQualiteLignePourcent: number | null;
   enquetesSatisfaction: OperatorSatisfactionSurvey[];
+
+  // 9. Phase 3A : Séparation stricte Parcours validé vs Qualification production vs Dossiers incomplets
+  indicateursQualificationPhase3A?: {
+    totalRecruesActives: number;
+    parcoursValidesCount: number;
+    tauxParcoursValidePourcent: number;
+    qualifiesProductionPhase3ACount: number;
+    qualifiesHistoriquesCount: number;
+    qualifiesProductionTotalCount: number;
+    tauxQualificationProductionPourcent: number;
+    tauxQualificationProductionStrictPhase3APourcent: number;
+    dossiersIncompletsCount: number;
+    tauxDossiersIncompletsPourcent: number;
+    nonQualifieesCount: number;
+  };
 }
 
 export type MetricsDashboardView = 'FORMATEUR' | 'PRODUCTION' | 'DIRECTION';

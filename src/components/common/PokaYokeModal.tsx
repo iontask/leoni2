@@ -14,6 +14,7 @@ interface PokaYokeModalProps {
   isOpen: boolean;
   onClose: () => void;
   result: PokaYokeRuleResult;
+  action?: string;
   currentUser: UserProfile;
   lang: Language;
   onConfirmDerogation?: (reason: string) => Promise<void>;
@@ -23,6 +24,7 @@ export const PokaYokeModal: React.FC<PokaYokeModalProps> = ({
   isOpen,
   onClose,
   result,
+  action,
   currentUser,
   lang,
   onConfirmDerogation
@@ -37,6 +39,17 @@ export const PokaYokeModal: React.FC<PokaYokeModalProps> = ({
   const canDerogate =
     result.derogationPossible &&
     PokaYokeEngine.canGrantDerogation(currentUser.role, result.rolesHabilitesDerogation);
+  const isAssignmentAction =
+    action === 'AFFECTATION_POSTE' || action === 'AFFECTATION_POSTE_CRITIQUE';
+
+  const blockingTypeLabel =
+    result.motifBlocageType === 'DONNEES_MANQUANTES'
+      ? L(lang, 'Données pratiques manquantes', 'Missing practical data', 'بيانات تطبيقية ناقصة')
+      : result.motifBlocageType === 'COMPETENCE_INSUFFISANTE'
+      ? L(lang, 'Compétence pratique insuffisante', 'Insufficient practical skill', 'كفاءة تطبيقية غير كافية')
+      : result.motifBlocageType === 'EXIGENCE_EXPIREE_OU_VERSION'
+      ? L(lang, 'Évaluation expirée ou version de grille incompatible', 'Expired assessment or incompatible rubric version', 'تقييم منتهي الصلاحية أو إصدار شبكة غير متوافق')
+      : null;
 
   const handleDerogationSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,6 +113,12 @@ export const PokaYokeModal: React.FC<PokaYokeModalProps> = ({
 
         {/* Corps d'explication claire en une phrase */}
         <div className="p-6 space-y-4">
+          {blockingTypeLabel && (
+            <div className="inline-flex items-center px-2.5 py-1 rounded-md bg-rose-100 border border-rose-200 text-rose-900 text-[11px] font-bold">
+              {blockingTypeLabel}
+            </div>
+          )}
+
           <div className="p-4 rounded-lg bg-rose-100/60 border border-rose-200 text-sm font-medium text-rose-950 flex gap-3 items-start">
             <AlertOctagon className="w-5 h-5 text-rose-700 shrink-0 mt-0.5" />
             <p className="leading-relaxed">
@@ -151,8 +170,26 @@ export const PokaYokeModal: React.FC<PokaYokeModalProps> = ({
                 <p className="text-xs font-semibold text-rose-600">{errorMsg}</p>
               )}
 
-              <div className="p-3 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-900 leading-normal">
-                {t.pokaYokeWarning}
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-md text-xs text-amber-900 leading-normal space-y-1.5">
+                <p>{t.pokaYokeWarning}</p>
+                {isAssignmentAction && (
+                  <p className="font-semibold text-amber-950">
+                    {L(
+                      lang,
+                      'Important : une affectation dérogatoire enregistre uniquement une exception tracée. Elle ne crée ni exercice pratique validé, ni score, ni habilitation ou qualification production LEONI.',
+                      'Important: a waiver assignment records a traced exception only. It never creates a validated practical exercise, score, or official LEONI production qualification.',
+                      'مهم: يسجل التعيين الاستثنائي استثناءً موثقًا فقط ولا ينشئ أي تمرين تطبيقي مصادق عليه أو درجة أو تأهيل إنتاجي رسمي.'
+                    )}
+                  </p>
+                )}
+                <p className="text-[11px] text-amber-800">
+                  {L(
+                    lang,
+                    `Prototype de démonstration : rôle actif simulé et non authentifié (${getRoleLabel(currentUser.role, lang)}). Journalisation locale navigateur.`,
+                    `Demo prototype: active role is simulated and unauthenticated (${getRoleLabel(currentUser.role, lang)}). Local browser audit log.`,
+                    `نموذج تجريبي: الدور النشط محاكى وغير مصادق عليه (${getRoleLabel(currentUser.role, lang)}). سجل محلي في المتصفح.`
+                  )}
+                </p>
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-2">

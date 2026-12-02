@@ -20,7 +20,7 @@ import {
   SchoolGroup,
   UserProfile
 } from '../../../types';
-import { TRANSLATIONS, L } from '../../../i18n/translations';
+import { TRANSLATIONS, L, maskCIN } from '../../../i18n/translations';
 import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
 
 interface SchoolDecisionTabProps {
@@ -48,10 +48,11 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
 }) => {
   const t = TRANSLATIONS[lang];
   const [activeModalRecruit, setActiveModalRecruit] = useState<Recruit | null>(null);
-  const [decision, setDecision] = useState<SchoolFinalDecision>('ADMIS');
-  const [noteTheorie, setNoteTheorie] = useState<number>(15);
-  const [notePratique, setNotePratique] = useState<number>(16);
-  const [observations, setObservations] = useState<string>('Excellente maîtrise du geste de sertissage et respect 5S.');
+  const [decision, setDecision] = useState<SchoolFinalDecision>('A_REVOIR');
+  const [noteTheorieInput, setNoteTheorieInput] = useState<string>('');
+  const [notePratiqueInput, setNotePratiqueInput] = useState<string>('');
+  const [observations, setObservations] = useState<string>('');
+  const [scoreError, setScoreError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [copiedPhones, setCopiedPhones] = useState<boolean>(false);
   const [copiedTemplate, setCopiedTemplate] = useState<boolean>(false);
@@ -60,25 +61,51 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
 
   const handleOpenDecisionModal = (recruit: Recruit) => {
     setActiveModalRecruit(recruit);
-    setNoteTheorie(recruit.ecoleScoreTheorie || 15);
-    setNotePratique(recruit.ecoleScorePratique || 16);
+    setScoreError(null);
+    setObservations('');
+    const existingTh = typeof recruit.ecoleScoreTheorie === 'number' ? recruit.ecoleScoreTheorie : null;
+    const existingPr = typeof recruit.ecoleScorePratique === 'number' ? recruit.ecoleScorePratique : null;
+    setNoteTheorieInput(existingTh !== null ? String(existingTh) : '');
+    setNotePratiqueInput(existingPr !== null ? String(existingPr) : '');
     setDecision(
-      (recruit.ecoleScoreTheorie || 15) >= 14 && (recruit.ecoleScorePratique || 16) >= 14
+      existingTh !== null && existingPr !== null && existingTh >= 14 && existingPr >= 14
         ? 'ADMIS'
         : 'A_REVOIR'
     );
   };
 
+  const parsedTheorie = noteTheorieInput.trim() === '' ? NaN : Number(noteTheorieInput);
+  const parsedPratique = notePratiqueInput.trim() === '' ? NaN : Number(notePratiqueInput);
+  const areScoresValid =
+    Number.isFinite(parsedTheorie) &&
+    parsedTheorie >= 0 &&
+    parsedTheorie <= 20 &&
+    Number.isFinite(parsedPratique) &&
+    parsedPratique >= 0 &&
+    parsedPratique <= 20;
+
   const handleConfirmDecision = async () => {
     if (!activeModalRecruit || !canValidate) return;
+    if (!areScoresValid) {
+      setScoreError(
+        L(
+          lang,
+          'Veuillez saisir explicitement les notes théorique et pratique entre 0 et 20 (aucune note n’est pré-remplie par défaut).',
+          'Please explicitly enter both theory and practical scores between 0 and 20 (no passing score is fabricated by default).',
+          'يرجى إدخال نقطتي النظري والتطبيقي بين 0 و20 صراحةً.'
+        )
+      );
+      return;
+    }
+    setScoreError(null);
     setIsSubmitting(true);
     try {
       await onFinalizeDecision(
         activeModalRecruit.id,
         decision,
-        noteTheorie,
-        notePratique,
-        observations
+        parsedTheorie,
+        parsedPratique,
+        observations.trim()
       );
       setActiveModalRecruit(null);
     } finally {
@@ -174,7 +201,7 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
                     <RecruitStatusBadge status={recruit.statut} size="sm" lang={lang} />
                   </div>
                   <div className="flex items-center gap-3 text-xs text-slate-500 font-mono">
-                    <span>CIN: {recruit.cin}</span>
+                    <span>CIN: {maskCIN(recruit.cin, currentUser.role)}</span>
                     <span>•</span>
                     <span>{L(lang, 'Jours:', 'Days:', 'الأيام:')} {recruit.ecoleJoursValides || 0}/5</span>
                     <span>•</span>
@@ -267,7 +294,12 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
 
       {/* Modal de décision officielle de fin d'école */}
       {activeModalRecruit && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label={L(lang, 'Décision finale de fin d’école', 'Final School Graduation Decision', 'قرار التخرج النهائي')}
+        >
           <div className="bg-white rounded-2xl max-w-lg w-full shadow-2xl border border-slate-200 overflow-hidden">
             <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div>
@@ -275,13 +307,14 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
                   {L(lang, 'Décision finale de fin d’école :', 'Final School Graduation Decision:', 'قرار التخرج النهائي:')} {activeModalRecruit.nom} {activeModalRecruit.prenom}
                 </h3>
                 <p className="text-xs text-slate-500 font-mono">
-                  CIN : {activeModalRecruit.cin} • {L(lang, 'Session :', 'Session:', 'الفوج:')} {currentGroup.code}
+                  CIN : {maskCIN(activeModalRecruit.cin, currentUser.role)} • {L(lang, 'Session :', 'Session:', 'الفوج:')} {currentGroup.code}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setActiveModalRecruit(null)}
-                className="w-8 h-8 rounded-lg bg-slate-200 text-slate-600 hover:bg-slate-300 flex items-center justify-center text-xs font-bold"
+                aria-label={t.close}
+                className="w-8 h-8 rounded-lg bg-slate-200 text-slate-600 hover:bg-slate-300 flex items-center justify-center text-xs font-bold cursor-pointer"
               >
                 ✕
               </button>
@@ -339,43 +372,52 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    {L(lang, 'Note Théorique (/20)', 'Theory Score (/20)', 'نقطة النظري (/20)')}
+                    {L(lang, 'Note Théorique (/20) *', 'Theory Score (/20) *', 'نقطة النظري (/20) *')}
                   </label>
                   <input
                     type="number"
                     min={0}
                     max={20}
                     step={0.5}
-                    value={noteTheorie}
-                    onChange={(e) => setNoteTheorie(Number(e.target.value))}
+                    value={noteTheorieInput}
+                    placeholder="0 – 20"
+                    onChange={(e) => setNoteTheorieInput(e.target.value)}
                     className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 font-mono font-bold text-sm text-blue-900"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                    {L(lang, 'Note Pratique (/20)', 'Practical Score (/20)', 'نقطة التطبيقي (/20)')}
+                    {L(lang, 'Note Pratique École (héritée /20) *', 'School Practical Score (legacy /20) *', 'نقطة التطبيقي (/20) *')}
                   </label>
                   <input
                     type="number"
                     min={0}
                     max={20}
                     step={0.5}
-                    value={notePratique}
-                    onChange={(e) => setNotePratique(Number(e.target.value))}
+                    value={notePratiqueInput}
+                    placeholder="0 – 20"
+                    onChange={(e) => setNotePratiqueInput(e.target.value)}
                     className="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 font-mono font-bold text-sm text-blue-900"
                   />
                 </div>
               </div>
 
+              {scoreError && (
+                <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
+                  {scoreError}
+                </div>
+              )}
+
               {/* Observations */}
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
-                  {L(lang, 'Observations et avis formateur (enregistré à l’audit)', 'Trainer observations & feedback (logged in audit)', 'ملاحظات المدرب (مسجلة في التدقيق)')}
+                  {L(lang, 'Observations et avis formateur (journal local)', 'Trainer observations & feedback (local log)', 'ملاحظات المدرب (مسجلة محلياً)')}
                 </label>
                 <textarea
                   rows={3}
                   value={observations}
+                  placeholder={L(lang, 'Saisissez vos observations factuelles...', 'Enter factual trainer observations...', 'أدخل ملاحظات المدرب الفعلية...')}
                   onChange={(e) => setObservations(e.target.value)}
                   className="w-full p-2.5 rounded-xl border border-slate-300 text-xs"
                 />
@@ -386,17 +428,17 @@ export const SchoolDecisionTab: React.FC<SchoolDecisionTabProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveModalRecruit(null)}
-                className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100"
+                className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
                 {t.cancel}
               </button>
               <button
                 type="button"
-                disabled={isSubmitting}
+                disabled={isSubmitting || !areScoresValid}
                 onClick={handleConfirmDecision}
-                className="min-h-[44px] px-5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold cursor-pointer shadow-xs"
+                className="min-h-[44px] px-5 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer shadow-xs"
               >
-                {L(lang, 'Signer & Transférer au poste', 'Sign & Transfer to Station', 'توقيع وتحويل إلى المركز')}
+                {L(lang, 'Enregistrer la décision école (démo)', 'Record School Decision (demo)', 'تسجيل قرار المدرسة (تجريبي)')}
               </button>
             </div>
           </div>

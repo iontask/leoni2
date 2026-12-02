@@ -3,7 +3,7 @@
  * Câblage automobile - LEONI Maroc
  */
 
-import React, { useState, useEffect, useTransition } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import {
   AuditLog,
   Language,
@@ -11,38 +11,83 @@ import {
   RecruitStatus,
   SchoolGroup,
   Site,
-  StationTypology,
   SystemParameter,
   UserProfile,
   Workstation,
   PokaYokeRuleResult,
   DocumentRequirement,
-  MatchingResult
+  MatchingResult,
+  StorageWarning,
+  AssignmentRecommendationResult
 } from './types';
+import { maskCinForSnapshot } from './engine/qualificationEligibilityEngine';
 import { repositoryInstance } from './repositories/storageRepository';
 import { PaginatedResult } from './repositories/types';
 import { Navbar } from './components/layout/Navbar';
 import { Sidebar, AppModule } from './components/layout/Sidebar';
 import { RecruitsModule } from './components/modules/RecruitsModule';
-import { SchoolModule } from './components/modules/SchoolModule';
-import { AssignmentModule } from './components/modules/AssignmentModule';
-import { WorkstationFollowupModule } from './components/modules/WorkstationFollowupModule';
-import { QualificationModule } from './components/modules/QualificationModule';
-import { MetricsModule } from './components/modules/MetricsModule';
-import { SettingsModule } from './components/modules/SettingsModule';
-import { AuditModule } from './components/modules/AuditModule';
-import { RecruitDetailModal } from './components/common/RecruitDetailModal';
 import { PokaYokeModal } from './components/common/PokaYokeModal';
-import { MassImportModal } from './components/common/MassImportModal';
-import { TabletRecruitForm } from './components/common/TabletRecruitForm';
-import { MatchingReviewModal } from './components/common/MatchingReviewModal';
-import { SAPLiaisonModal } from './components/common/SAPLiaisonModal';
 import { PokaYokeEngine } from './engine/pokaYoke';
-import { TRANSLATIONS, getSiteDisplayName } from './i18n/translations';
+import { TRANSLATIONS, getSiteDisplayName, L } from './i18n/translations';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
-import { DemoModeOverlay } from './components/common/DemoModeOverlay';
 import { DEMO_TOUR_STEPS } from './data/demoTourSteps';
 import { useDemoFeatureListener } from './utils/demoBridge';
+
+// Code-splitting des modules secondaires et modales lourdes (réduction réelle du bundle initial)
+const SchoolModule = lazy(() =>
+  import('./components/modules/SchoolModule').then((m) => ({ default: m.SchoolModule }))
+);
+const AssignmentModule = lazy(() =>
+  import('./components/modules/AssignmentModule').then((m) => ({ default: m.AssignmentModule }))
+);
+const WorkstationFollowupModule = lazy(() =>
+  import('./components/modules/WorkstationFollowupModule').then((m) => ({
+    default: m.WorkstationFollowupModule
+  }))
+);
+const QualificationModule = lazy(() =>
+  import('./components/modules/QualificationModule').then((m) => ({
+    default: m.QualificationModule
+  }))
+);
+const EmployeesCompetencyModule = lazy(() =>
+  import('./components/modules/EmployeesCompetencyModule').then((m) => ({
+    default: m.EmployeesCompetencyModule
+  }))
+);
+const AlertsModule = lazy(() =>
+  import('./components/modules/AlertsModule').then((m) => ({ default: m.AlertsModule }))
+);
+const MetricsModule = lazy(() =>
+  import('./components/modules/MetricsModule').then((m) => ({ default: m.MetricsModule }))
+);
+const SettingsModule = lazy(() =>
+  import('./components/modules/SettingsModule').then((m) => ({ default: m.SettingsModule }))
+);
+const AuditModule = lazy(() =>
+  import('./components/modules/AuditModule').then((m) => ({ default: m.AuditModule }))
+);
+
+const RecruitDetailModal = lazy(() =>
+  import('./components/common/RecruitDetailModal').then((m) => ({ default: m.RecruitDetailModal }))
+);
+const MassImportModal = lazy(() =>
+  import('./components/common/MassImportModal').then((m) => ({ default: m.MassImportModal }))
+);
+const TabletRecruitForm = lazy(() =>
+  import('./components/common/TabletRecruitForm').then((m) => ({ default: m.TabletRecruitForm }))
+);
+const MatchingReviewModal = lazy(() =>
+  import('./components/common/MatchingReviewModal').then((m) => ({
+    default: m.MatchingReviewModal
+  }))
+);
+const SAPLiaisonModal = lazy(() =>
+  import('./components/common/SAPLiaisonModal').then((m) => ({ default: m.SAPLiaisonModal }))
+);
+const DemoModeOverlay = lazy(() =>
+  import('./components/common/DemoModeOverlay').then((m) => ({ default: m.DemoModeOverlay }))
+);
 
 export default function App() {
   const [lang, setLang] = useState<Language>(() => {
@@ -79,6 +124,10 @@ export default function App() {
     totalPages: 1
   });
   const [allRecruits, setAllRecruits] = useState<Recruit[]>([]);
+  const [employeesCount, setEmployeesCount] = useState<number>(0);
+  const [openAlertsCount, setOpenAlertsCount] = useState<number>(0);
+  const [overdueAlertsCount, setOverdueAlertsCount] = useState<number>(0);
+  const [deepLinkEmployeeId, setDeepLinkEmployeeId] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [searchQuery, setSearchQuery] = useState('');
@@ -106,17 +155,38 @@ export default function App() {
     result: PokaYokeRuleResult;
     action: string;
     targetRecruit?: Recruit;
+    targetWorkstation?: Workstation;
+    expectedDataFingerprint?: string;
+    onSuccess?: () => Promise<void> | void;
   }>({
     isOpen: false,
     result: { autorise: true, derogationPossible: false, rolesHabilitesDerogation: [] },
     action: ''
   });
 
-  const [isPending, startTransition] = useTransition();
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false);
+  const [storageWarnings, setStorageWarnings] = useState<StorageWarning[]>([]);
 
-  // Initialisation et chargement des repositories
+  // Fermeture Escape pour la modale de confirmation de réinitialisation
+  useEffect(() => {
+    if (!isResetConfirmOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsResetConfirmOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isResetConfirmOpen]);
+
+  // Initialisation et chargement des repositories + abonnement aux alertes stockage local
   useEffect(() => {
     loadInitialData();
+    void repositoryInstance.migrateLegacyBase64DocumentsToIndexedDb().catch(() => {
+      // Migration contrôlée : en cas d'indisponibilité IndexedDB, les métadonnées restent intactes
+    });
+    const unsubscribe = repositoryInstance.subscribeStorageWarnings((warnings) => {
+      setStorageWarnings(warnings);
+    });
+    return unsubscribe;
   }, []);
 
   // Synchronisation de la direction RTL/LTR et persistance de la langue
@@ -160,7 +230,7 @@ export default function App() {
 
   const loadRecruits = async () => {
     try {
-      const [paginated, allForSite] = await Promise.all([
+      const [paginated, allForSite, activeEmployees, openSiteAlerts] = await Promise.all([
         repositoryInstance.getAll({
           page: currentPage,
           pageSize,
@@ -172,10 +242,23 @@ export default function App() {
           page: 1,
           pageSize: 50000,
           siteId: currentSiteId
+        }),
+        repositoryInstance.getAllEmployees({
+          page: 1,
+          pageSize: 1,
+          siteId: currentSiteId,
+          statut: 'ACTIF'
+        }),
+        repositoryInstance.getCompetencyAlerts({
+          siteId: currentSiteId,
+          status: 'OPEN'
         })
       ]);
       setPaginatedRecruits(paginated);
       setAllRecruits(allForSite.data);
+      setEmployeesCount(activeEmployees.total);
+      setOpenAlertsCount(openSiteAlerts.length);
+      setOverdueAlertsCount(openSiteAlerts.filter((a) => a.severity === 'OVERDUE').length);
     } catch (err) {
       console.error('[LEONI-UI] Erreur lors du chargement des recrues:', err);
     }
@@ -199,7 +282,7 @@ export default function App() {
     }
   };
 
-  // Handlers Étape 2 : Réconciliation SAP
+  // Handlers Étape 2 : Réconciliation SAP (CIN masqué dans les retours d'erreur)
   const handleReconcileSAPBatch = async (items: Array<{ cin: string; matricule: string }>) => {
     if (!currentUser) throw new Error('Utilisateur non connecté');
     let successCount = 0;
@@ -209,29 +292,29 @@ export default function App() {
         await repositoryInstance.reconcileRecruitWithSAP(item.cin, item.matricule, currentUser);
         successCount++;
       } catch (e: unknown) {
-        errors.push(`CIN ${item.cin}: ${e instanceof Error ? e.message : 'Erreur'}`);
+        errors.push(`CIN ${maskCinForSnapshot(item.cin)}: ${e instanceof Error ? e.message : 'Erreur'}`);
       }
     }
     await refreshAll();
     return { successCount, errors };
   };
 
-  // Handlers Étape 2 : Validation Rapprochement Matching
+  // Handlers Étape 2 : Validation Rapprochement Matching (aucune fabrication de matricule SAP ni de test pratique)
   const handleConfirmMatchingRapprochement = async (
     rule: 'CONSERVER_HISTORIQUE_ET_NOUVEAU_MATRICULE' | 'REPRISE_MATRICULE_EXISTANT',
     previousRecruit: Recruit
   ) => {
     if (!currentUser) return;
-    const generatedMatricule =
+    const reusedMatricule =
       rule === 'REPRISE_MATRICULE_EXISTANT' && previousRecruit.matricule
         ? previousRecruit.matricule
-        : `LEO-26-${Math.floor(6000 + Math.random() * 3000)}`;
+        : undefined;
 
     await repositoryInstance.createRecruit(
       {
         cin: previousRecruit.cin,
-        matricule: generatedMatricule,
-        statutLiaisonSAP: 'RECONCILIE',
+        matricule: reusedMatricule,
+        statutLiaisonSAP: reusedMatricule ? 'RECONCILIE' : 'NON_TRANSMIS',
         nom: previousRecruit.nom,
         prenom: previousRecruit.prenom,
         dateNaissance: previousRecruit.dateNaissance,
@@ -243,7 +326,7 @@ export default function App() {
         segmentPrevisionnel: 'Faisceau Habitacle',
         ecoleJoursValides: previousRecruit.ecoleJoursValides || 0,
         ecoleValidee: previousRecruit.ecoleValidee || false,
-        testPratiqueValide: previousRecruit.testPratiqueValide || false,
+        testPratiqueValide: false,
         joursSuiviCompletes: 0,
         carreMagiquePointsConformes: 0,
         qualifiee: false,
@@ -260,25 +343,6 @@ export default function App() {
 
     setMatchingModalState({ isOpen: false, result: null, tentativeData: {} });
     setIsNewRecruitOpen(false);
-    await refreshAll();
-  };
-
-  // Handler Étape 2 : Dépôt de document
-  const handleUploadDocument = async (recruitId: string, reqCode: string, fileName: string) => {
-    if (!currentUser) return;
-    await repositoryInstance.attachDocumentToRecruit(
-      recruitId,
-      {
-        id: `doc-${Date.now()}`,
-        codeRequirement: reqCode,
-        nomFichier: fileName,
-        typeMime: fileName.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
-        tailleKo: 350,
-        dateDepot: new Date().toISOString(),
-        deposeParMatricule: currentUser.matricule
-      },
-      currentUser
-    );
     await refreshAll();
   };
 
@@ -342,27 +406,43 @@ export default function App() {
   });
 
   const handleResetDemo = () => {
-    if (window.confirm(TRANSLATIONS[lang].resetDemoConfirm)) {
-      repositoryInstance.resetToDemoData();
-      refreshAll();
-    }
+    setIsResetConfirmOpen(true);
+  };
+
+  const handleConfirmResetDemo = async () => {
+    setIsResetConfirmOpen(false);
+    repositoryInstance.resetToDemoData();
+    await refreshAll();
   };
 
   // Traitement Poka-Yoke & Dérogation
-  const triggerPokaYoke = (action: string, recruit: Recruit, ws?: Workstation) => {
+  const triggerPokaYoke = (
+    action: string,
+    recruit: Recruit,
+    ws?: Workstation,
+    options?: {
+      recommendation?: AssignmentRecommendationResult;
+      expectedDataFingerprint?: string;
+      onSuccess?: () => Promise<void> | void;
+    }
+  ) => {
     if (!currentUser) return;
     const check = PokaYokeEngine.evaluate(action as any, {
       recruit,
       currentUser,
       parameters,
-      workstation: ws
+      workstation: ws,
+      recommendation: options?.recommendation
     });
 
     setPokaYokeState({
       isOpen: true,
       result: check,
       action,
-      targetRecruit: recruit
+      targetRecruit: recruit,
+      targetWorkstation: ws,
+      expectedDataFingerprint: options?.expectedDataFingerprint,
+      onSuccess: options?.onSuccess
     });
   };
 
@@ -374,160 +454,35 @@ export default function App() {
       pokaYokeState.action === 'AFFECTATION_POSTE' ||
       pokaYokeState.action === 'AFFECTATION_POSTE_CRITIQUE'
     ) {
-      await repositoryInstance.update(
+      if (!pokaYokeState.targetWorkstation) {
+        throw new Error(
+          'Aucun poste cible sélectionné. Veuillez initier la dérogation d’affectation depuis le module Affectation en choisissant un poste précis.'
+        );
+      }
+
+      // Phase 2B : aucune valeur fabriquée (ni testPratiqueValide, ni poste/ligne codé en dur, ni statut converti en COMPATIBLE)
+      await repositoryInstance.assignRecruitToWorkstation(
         rec.id,
-        {
-          statut: 'EN_APPRENTISSAGE_POSTE',
-          typologiePoste: 'PLANCHE_ASSEMBLAGE',
-          ligneAffectation: 'Ligne 1 (Dérogation)',
-          segmentAffectation: 'Habitacle',
-          joursSuiviCompletes: 1,
-          testPratiqueValide: true
-        },
+        pokaYokeState.targetWorkstation.id,
         currentUser,
-        reason,
-        true
+        {
+          estDerogation: true,
+          motifDerogation: reason,
+          expectedDataFingerprint: pokaYokeState.expectedDataFingerprint
+        }
       );
-    } else if (
-      pokaYokeState.action === 'VISA_QUALIFICATION_QUALITE' ||
-      pokaYokeState.action === 'VISA_QUALIFICATION_PRODUCTION' ||
-      pokaYokeState.action === 'VALIDATION_FINALE_QUALIFICATION'
-    ) {
-      await repositoryInstance.update(
-        rec.id,
-        {
-          statut: 'QUALIFIE_AUTONOME',
-          qualifiee: true,
-          visaQualite: true,
-          visaQualitePar: `${currentUser.prenom} ${currentUser.nom}`,
-          visaProduction: true,
-          visaProductionPar: `${currentUser.prenom} ${currentUser.nom}`
-        },
-        currentUser,
-        reason,
-        true
+    } else {
+      throw new Error(
+        'Les décisions et dérogations de qualification doivent être enregistrées depuis le module Qualification (Phase 3A) afin de produire un instantané immuable.'
       );
     }
 
+    const onSuccessCallback = pokaYokeState.onSuccess;
     setPokaYokeState((prev) => ({ ...prev, isOpen: false }));
     await refreshAll();
-  };
-
-  // Actions École
-  const handleValidateSchoolDay = async (recruitId: string, dayNumber: number) => {
-    if (!currentUser) return;
-    await repositoryInstance.update(
-      recruitId,
-      { ecoleJoursValides: dayNumber },
-      currentUser,
-      `Validation de présence et acquisition Jour ${dayNumber} École`
-    );
-    await refreshAll();
-  };
-
-  const handleValidateSchoolFinal = async (recruitId: string) => {
-    if (!currentUser) return;
-    await repositoryInstance.update(
-      recruitId,
-      {
-        ecoleValidee: true,
-        ecoleJoursValides: 5,
-        ecoleScoreTheorie: 16,
-        ecoleScorePratique: 17
-      },
-      currentUser,
-      'Validation officielle de fin de cycle école de câblage'
-    );
-    await refreshAll();
-  };
-
-  // Action Affectation
-  const handleAssignStation = async (
-    recruitId: string,
-    typology: StationTypology,
-    ligne: string,
-    segment: string
-  ) => {
-    if (!currentUser) return;
-    await repositoryInstance.update(
-      recruitId,
-      {
-        statut: 'EN_APPRENTISSAGE_POSTE',
-        typologiePoste: typology,
-        ligneAffectation: ligne,
-        segmentAffectation: segment,
-        joursSuiviCompletes: 1,
-        carreMagiquePointsConformes: 12
-      },
-      currentUser,
-      `Affectation formelle au poste ${typology} (${ligne})`
-    );
-    await refreshAll();
-  };
-
-  // Action Suivi au Poste
-  const handleUpdateFollowupDay = async (
-    recruitId: string,
-    daysCount: number,
-    carreMagiqueScore: number
-  ) => {
-    if (!currentUser) return;
-    await repositoryInstance.update(
-      recruitId,
-      {
-        joursSuiviCompletes: daysCount,
-        carreMagiquePointsConformes: carreMagiqueScore
-      },
-      currentUser,
-      `Pointage tutorat poste : Jour ${daysCount}/28 et Carré Magique ${carreMagiqueScore}/16`
-    );
-    await refreshAll();
-  };
-
-  // Actions Qualification
-  const handleSignQualityVisa = async (recruitId: string) => {
-    if (!currentUser) return;
-    await repositoryInstance.update(
-      recruitId,
-      {
-        visaQualite: true,
-        visaQualitePar: `${currentUser.prenom} ${currentUser.nom}`,
-        visaQualiteDate: new Date().toISOString()
-      },
-      currentUser,
-      'Visa officiel Qualité apposé'
-    );
-    await refreshAll();
-  };
-
-  const handleSignProductionVisa = async (recruitId: string) => {
-    if (!currentUser) return;
-    await repositoryInstance.update(
-      recruitId,
-      {
-        visaProduction: true,
-        visaProductionPar: `${currentUser.prenom} ${currentUser.nom}`,
-        visaProductionDate: new Date().toISOString()
-      },
-      currentUser,
-      'Visa officiel Fabrication / RFM apposé'
-    );
-    await refreshAll();
-  };
-
-  const handleFinalizeQualification = async (recruitId: string) => {
-    if (!currentUser) return;
-    await repositoryInstance.update(
-      recruitId,
-      {
-        statut: 'QUALIFIE_AUTONOME',
-        qualifiee: true,
-        dateQualification: new Date().toISOString()
-      },
-      currentUser,
-      'Qualification finale validée en production autonome'
-    );
-    await refreshAll();
+    if (onSuccessCallback) {
+      await onSuccessCallback();
+    }
   };
 
   // Action Paramétrage
@@ -577,6 +532,86 @@ export default function App() {
         />
       )}
 
+      {/* Bandeau discret et permanent de transparence prototype */}
+      <div
+        role="status"
+        className="bg-amber-50 border-b border-amber-200/90 text-amber-950 text-[11px] sm:text-xs font-medium px-3 sm:px-6 py-1.5"
+      >
+        <div className="max-w-[1680px] mx-auto flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {L(
+              lang,
+              'Prototype – données fictives stockées localement – ne pas importer de documents personnels réels.',
+              'Prototype – fictional data stored locally – do not upload real personal documents.',
+              'نموذج تجريبي – بيانات افتراضية مخزنة محلياً – يُرجى عدم استيراد وثائق شخصية حقيقية.'
+            )}
+          </span>
+          <span className="text-[10px] font-mono text-amber-800/90">
+            Schema v{repositoryInstance.getSchemaVersion()} • localStorage
+          </span>
+        </div>
+      </div>
+
+      {/* Alertes stockage local (QuotaExceededError consolidé, clé JSON isolée ou échec de migration) */}
+      {storageWarnings.length > 0 && (() => {
+        const quotaWarnings = storageWarnings.filter((w) => w.code === 'QUOTA_EXCEEDED');
+        const otherWarnings = storageWarnings.filter((w) => w.code !== 'QUOTA_EXCEEDED');
+        return (
+          <div role="alert" className="bg-rose-50 border-b border-rose-200 text-rose-950 px-3 sm:px-6 py-2">
+            <div className="max-w-[1680px] mx-auto space-y-1.5">
+              {quotaWarnings.length > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <span className="font-medium">
+                    <strong className="font-bold">[QUOTA_EXCEEDED]</strong>{' '}
+                    {L(
+                      lang,
+                      `Espace localStorage saturé (${quotaWarnings.length} collection(s) non persistée(s) dans le navigateur). Vos données restent en mémoire pour cette session.`,
+                      `Browser localStorage quota exceeded (${quotaWarnings.length} collection(s) not saved). Your data remains in memory for this session.`,
+                      `امتلأت مساحة التخزين المحلي للمتصفح (${quotaWarnings.length} مجموعات لم تُحفظ). تبقى بياناتك محفوظة في الذاكرة لهذه الجلسة.`
+                    )}
+                  </span>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => repositoryInstance.reclaimLocalStorageSpace()}
+                      className="px-2.5 py-1 rounded-md bg-rose-700 hover:bg-rose-800 text-white font-bold cursor-pointer"
+                    >
+                      {L(
+                        lang,
+                        'Libérer l’espace (purger caches v1–v9)',
+                        'Free space (purge v1–v9 cache)',
+                        'تحرير المساحة (حذف ذاكرة v1–v9)'
+                      )}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => repositoryInstance.clearStorageWarnings()}
+                      className="text-rose-800 hover:text-rose-950 font-bold underline cursor-pointer"
+                    >
+                      {L(lang, 'Tout fermer', 'Dismiss all', 'إغلاق الكل')}
+                    </button>
+                  </div>
+                </div>
+              )}
+              {otherWarnings.map((warning) => (
+                <div key={warning.id} className="flex items-start justify-between gap-3 text-xs">
+                  <span className="font-medium">
+                    <strong className="font-bold">[{warning.code}]</strong> {warning.message}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => repositoryInstance.dismissStorageWarning(warning.id)}
+                    className="text-rose-800 hover:text-rose-950 font-bold underline shrink-0 cursor-pointer"
+                  >
+                    {L(lang, 'Fermer', 'Dismiss', 'إغلاق')}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Corps principal : Sidebar Dynamique + Module actif */}
       <div className="flex-1 max-w-[1680px] w-full mx-auto flex flex-col lg:flex-row">
         {currentUser && (
@@ -587,6 +622,9 @@ export default function App() {
             lang={lang}
             recruits={allRecruits}
             auditLogs={auditLogs}
+            employeesCount={employeesCount}
+            openAlertsCount={openAlertsCount}
+            overdueAlertsCount={overdueAlertsCount}
             currentSiteName={currentSite ? getSiteDisplayName(currentSite.nom, lang) : undefined}
           />
         )}
@@ -594,162 +632,206 @@ export default function App() {
         <main data-demo-target="main-workspace" className="flex-1 p-3 sm:p-5 lg:p-6 overflow-x-hidden">
           <ErrorBoundary moduleName={`Module ${activeModule}`} lang={lang}>
             {currentUser && activeModule === 'DOSSIERS' && (
-            <RecruitsModule
-              paginatedRecruits={paginatedRecruits}
-              currentPage={currentPage}
-              pageSize={pageSize}
-              searchQuery={searchQuery}
-              selectedStatus={selectedStatus}
-              onPageChange={(p) => setCurrentPage(p)}
-              onPageSizeChange={(s) => {
-                setPageSize(s);
-                setCurrentPage(1);
-              }}
-              onSearchChange={(q) => {
-                setSearchQuery(q);
-                setCurrentPage(1);
-              }}
-              onStatusFilterChange={(st) => {
-                setSelectedStatus(st);
-                setCurrentPage(1);
-              }}
-              onSelectRecruit={(r) => {
-                setSelectedRecruit(r);
-                setIsDetailOpen(true);
-              }}
-              onOpenMassImport={() => setIsMassImportOpen(true)}
-              onOpenNewRecruit={() => setIsNewRecruitOpen(true)}
-              onOpenSAPLiaison={() => setIsSAPLiaisonOpen(true)}
-              currentUser={currentUser}
-              parameters={parameters}
-              lang={lang}
-            />
-          )}
+              <RecruitsModule
+                paginatedRecruits={paginatedRecruits}
+                currentPage={currentPage}
+                pageSize={pageSize}
+                searchQuery={searchQuery}
+                selectedStatus={selectedStatus}
+                onPageChange={(p) => setCurrentPage(p)}
+                onPageSizeChange={(s) => {
+                  setPageSize(s);
+                  setCurrentPage(1);
+                }}
+                onSearchChange={(q) => {
+                  setSearchQuery(q);
+                  setCurrentPage(1);
+                }}
+                onStatusFilterChange={(st) => {
+                  setSelectedStatus(st);
+                  setCurrentPage(1);
+                }}
+                onSelectRecruit={(r) => {
+                  setSelectedRecruit(r);
+                  setIsDetailOpen(true);
+                }}
+                onOpenMassImport={() => setIsMassImportOpen(true)}
+                onOpenNewRecruit={() => setIsNewRecruitOpen(true)}
+                onOpenSAPLiaison={() => setIsSAPLiaisonOpen(true)}
+                currentUser={currentUser}
+                parameters={parameters}
+                lang={lang}
+              />
+            )}
 
-          {currentUser && activeModule === 'ECOLE' && (
-            <SchoolModule
-              recruits={allRecruits}
-              groups={groups}
-              trainers={users}
-              currentUser={currentUser}
-              parameters={parameters}
-              lang={lang}
-              onValidateSchoolDay={handleValidateSchoolDay}
-              onValidateSchoolFinal={handleValidateSchoolFinal}
-              onSelectRecruit={(r) => {
-                setSelectedRecruit(r);
-                setIsDetailOpen(true);
-              }}
-              onRefreshParent={refreshAll}
-            />
+            <Suspense
+              fallback={
+                <div
+                  role="status"
+                  className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500 font-medium"
+                >
+                  {L(lang, 'Chargement du module...', 'Loading module...', 'جارٍ تحميل الوحدة...')}
+                </div>
+              }
+            >
+              {currentUser && activeModule === 'ECOLE' && (
+                <SchoolModule
+                  recruits={allRecruits}
+                  groups={groups}
+                  trainers={users}
+                  currentUser={currentUser}
+                  parameters={parameters}
+                  lang={lang}
+                  onSelectRecruit={(r) => {
+                    setSelectedRecruit(r);
+                    setIsDetailOpen(true);
+                  }}
+                  onRefreshParent={refreshAll}
+                />
+              )}
 
-          )}
+              {currentUser && activeModule === 'AFFECTATION' && (
+                <AssignmentModule
+                  recruits={allRecruits}
+                  currentUser={currentUser}
+                  parameters={parameters}
+                  lang={lang}
+                  onTriggerPokaYoke={(act, r, ws, opts) => triggerPokaYoke(act, r, ws, opts)}
+                  onSelectRecruit={(r) => {
+                    setSelectedRecruit(r);
+                    setIsDetailOpen(true);
+                  }}
+                  onRefreshParent={refreshAll}
+                />
+              )}
 
-          {currentUser && activeModule === 'AFFECTATION' && (
-            <AssignmentModule
-              recruits={allRecruits}
-              currentUser={currentUser}
-              parameters={parameters}
-              lang={lang}
-              onAssignStation={handleAssignStation}
-              onTriggerPokaYoke={(act, r, ws) => triggerPokaYoke(act, r, ws)}
-              onSelectRecruit={(r) => {
-                setSelectedRecruit(r);
-                setIsDetailOpen(true);
-              }}
-              onRefreshParent={refreshAll}
-            />
-          )}
+              {currentUser && activeModule === 'SUIVI_POSTE' && (
+                <WorkstationFollowupModule
+                  recruits={allRecruits}
+                  currentUser={currentUser}
+                  parameters={parameters}
+                  lang={lang}
+                  onSelectRecruit={(r) => {
+                    setSelectedRecruit(r);
+                    setIsDetailOpen(true);
+                  }}
+                  onRefreshParent={refreshAll}
+                />
+              )}
 
-          {currentUser && activeModule === 'SUIVI_POSTE' && (
-            <WorkstationFollowupModule
-              recruits={allRecruits}
-              currentUser={currentUser}
-              parameters={parameters}
-              lang={lang}
-              onUpdateFollowupDay={handleUpdateFollowupDay}
-              onSelectRecruit={(r) => {
-                setSelectedRecruit(r);
-                setIsDetailOpen(true);
-              }}
-              onRefreshParent={refreshAll}
-            />
-          )}
+              {currentUser && activeModule === 'QUALIFICATION' && (
+                <QualificationModule
+                  recruits={allRecruits}
+                  currentUser={currentUser}
+                  parameters={parameters}
+                  lang={lang}
+                  onSelectRecruit={(r) => {
+                    setSelectedRecruit(r);
+                    setIsDetailOpen(true);
+                  }}
+                  onRefreshParent={refreshAll}
+                />
+              )}
 
-          {currentUser && activeModule === 'QUALIFICATION' && (
-            <QualificationModule
-              recruits={allRecruits}
-              currentUser={currentUser}
-              parameters={parameters}
-              lang={lang}
-              onSignQualityVisa={handleSignQualityVisa}
-              onSignProductionVisa={handleSignProductionVisa}
-              onFinalizeQualification={handleFinalizeQualification}
-              onTriggerPokaYoke={(act, r) => triggerPokaYoke(act, r)}
-              onSelectRecruit={(r) => {
-                setSelectedRecruit(r);
-                setIsDetailOpen(true);
-              }}
-              onRefreshParent={refreshAll}
-            />
-          )}
+              {currentUser && activeModule === 'EMPLOYES' && (
+                <EmployeesCompetencyModule
+                  currentSiteId={currentSiteId}
+                  sites={sites}
+                  currentUser={currentUser}
+                  parameters={parameters}
+                  lang={lang}
+                  initialEmployeeId={deepLinkEmployeeId}
+                  onClearInitialEmployee={() => setDeepLinkEmployeeId(null)}
+                  onRefreshParent={refreshAll}
+                />
+              )}
 
-          {currentUser && activeModule === 'INDICATEURS' && (
-            <MetricsModule
-              recruits={allRecruits}
-              parameters={parameters}
-              currentUser={currentUser}
-              siteName={currentSite ? getSiteDisplayName(currentSite.nom, lang) : 'LEONI Bouskoura'}
-              lang={lang}
-              onSelectRecruit={(r) => {
-                setSelectedRecruit(r);
-                setIsDetailOpen(true);
-              }}
-            />
-          )}
+              {currentUser && activeModule === 'ALERTES' && (
+                <AlertsModule
+                  currentSiteId={currentSiteId}
+                  sites={sites}
+                  currentUser={currentUser}
+                  lang={lang}
+                  onOpenEmployeeDossier={(empId) => {
+                    setDeepLinkEmployeeId(empId);
+                    setActiveModule('EMPLOYES');
+                  }}
+                  onOpenRecruitDossier={async (recId) => {
+                    const found = await repositoryInstance.getRecruitById(recId);
+                    if (found) {
+                      setSelectedRecruit(found);
+                      setIsDetailOpen(true);
+                    }
+                  }}
+                  onRefreshParent={refreshAll}
+                />
+              )}
 
-          {currentUser && activeModule === 'PARAMETRAGE' && (
-            <SettingsModule
-              parameters={parameters}
-              currentUser={currentUser}
-              lang={lang}
-              onUpdateParameter={handleUpdateParameter}
-            />
-          )}
+              {currentUser && activeModule === 'INDICATEURS' && (
+                <MetricsModule
+                  recruits={allRecruits}
+                  parameters={parameters}
+                  currentUser={currentUser}
+                  siteName={currentSite ? getSiteDisplayName(currentSite.nom, lang) : 'LEONI Bouskoura'}
+                  lang={lang}
+                  onSelectRecruit={(r) => {
+                    setSelectedRecruit(r);
+                    setIsDetailOpen(true);
+                  }}
+                />
+              )}
 
-          {currentUser && activeModule === 'AUDIT' && (
-            <AuditModule
-              logs={auditLogs}
-              recruits={allRecruits}
-              currentUser={currentUser}
-              lang={lang}
-              onRefreshParent={refreshAll}
-            />
-          )}
+              {currentUser && activeModule === 'PARAMETRAGE' && (
+                <SettingsModule
+                  parameters={parameters}
+                  currentUser={currentUser}
+                  lang={lang}
+                  onUpdateParameter={handleUpdateParameter}
+                />
+              )}
+
+              {currentUser && activeModule === 'AUDIT' && (
+                <AuditModule
+                  logs={auditLogs}
+                  recruits={allRecruits}
+                  currentUser={currentUser}
+                  lang={lang}
+                  onRefreshParent={refreshAll}
+                />
+              )}
+            </Suspense>
           </ErrorBoundary>
         </main>
       </div>
 
-      {/* Fiche détaillée de la recrue */}
-      {currentUser && (
-        <RecruitDetailModal
-          recruit={selectedRecruit}
-          isOpen={isDetailOpen}
-          onClose={() => {
-            setIsDetailOpen(false);
-            setSelectedRecruit(null);
-          }}
-          currentUser={currentUser}
-          parameters={parameters}
-          requirements={requirements}
-          lang={lang}
-          onOpenPokaYokeAction={(action, rec) => {
-            setIsDetailOpen(false);
-            triggerPokaYoke(action, rec);
-          }}
-          onUploadDoc={handleUploadDocument}
-          onRefreshParent={refreshAll}
-        />
+      {/* Fiche détaillée de la recrue (chargée à la demande) */}
+      {currentUser && isDetailOpen && (
+        <Suspense
+          fallback={
+            <div role="status" className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center text-white text-sm font-semibold">
+              {L(lang, 'Ouverture du dossier...', 'Opening record...', 'جارٍ فتح الملف...')}
+            </div>
+          }
+        >
+          <RecruitDetailModal
+            recruit={selectedRecruit}
+            isOpen={isDetailOpen}
+            onClose={() => {
+              setIsDetailOpen(false);
+              setSelectedRecruit(null);
+            }}
+            currentUser={currentUser}
+            parameters={parameters}
+            requirements={requirements}
+            lang={lang}
+            onNavigateToModule={(mod) => {
+              setIsDetailOpen(false);
+              setSelectedRecruit(null);
+              handleSelectModule(mod);
+            }}
+            onRefreshParent={refreshAll}
+          />
+        </Suspense>
       )}
 
       {/* Modal Poka-Yoke & Dérogation */}
@@ -758,80 +840,130 @@ export default function App() {
           isOpen={pokaYokeState.isOpen}
           onClose={() => setPokaYokeState((prev) => ({ ...prev, isOpen: false }))}
           result={pokaYokeState.result}
+          action={pokaYokeState.action}
           currentUser={currentUser}
           lang={lang}
           onConfirmDerogation={handleConfirmDerogation}
         />
       )}
 
-      {/* Modal Import en masse (avec simulation et haute capacité) */}
-      {currentUser && (
-        <MassImportModal
-          isOpen={isMassImportOpen}
-          onClose={() => setIsMassImportOpen(false)}
-          currentUser={currentUser}
-          currentSiteId={currentSiteId}
-          lang={lang}
-          onImportComplete={handleMassImport}
-        />
+      {/* Modal Import en masse (chargée à la demande) */}
+      {currentUser && isMassImportOpen && (
+        <Suspense fallback={null}>
+          <MassImportModal
+            isOpen={isMassImportOpen}
+            onClose={() => setIsMassImportOpen(false)}
+            currentUser={currentUser}
+            currentSiteId={currentSiteId}
+            lang={lang}
+            onImportComplete={handleMassImport}
+          />
+        </Suspense>
       )}
 
-      {/* Saisie Tablette Rapide (< 3 min) avec checklist et OCR */}
-      {currentUser && (
-        <TabletRecruitForm
-          isOpen={isNewRecruitOpen}
-          onClose={() => setIsNewRecruitOpen(false)}
-          currentSite={currentSite}
-          groups={groups}
-          requirements={requirements}
-          currentUser={currentUser}
-          parameters={parameters}
-          lang={lang}
-          onCreated={handleCreateRecruit}
-          onTriggerMatchingModal={(result, tentativeData) => {
-            setMatchingModalState({
-              isOpen: true,
-              result,
-              tentativeData
-            });
-          }}
-        />
+      {/* Saisie Tablette Rapide (< 3 min) avec checklist et OCR (chargée à la demande) */}
+      {currentUser && isNewRecruitOpen && (
+        <Suspense fallback={null}>
+          <TabletRecruitForm
+            isOpen={isNewRecruitOpen}
+            onClose={() => setIsNewRecruitOpen(false)}
+            currentSite={currentSite}
+            groups={groups}
+            requirements={requirements}
+            currentUser={currentUser}
+            parameters={parameters}
+            lang={lang}
+            onCreated={handleCreateRecruit}
+            onTriggerMatchingModal={(result, tentativeData) => {
+              setMatchingModalState({
+                isOpen: true,
+                result,
+                tentativeData
+              });
+            }}
+          />
+        </Suspense>
       )}
 
-      {/* Modal de Rapprochement Multisite (Matching) */}
-      {currentUser && (
-        <MatchingReviewModal
-          isOpen={matchingModalState.isOpen}
-          onClose={() => setMatchingModalState({ isOpen: false, result: null, tentativeData: {} })}
-          matchingResult={matchingModalState.result}
-          tentativeData={matchingModalState.tentativeData}
-          currentUser={currentUser}
-          lang={lang}
-          onConfirmRapprochement={handleConfirmMatchingRapprochement}
-        />
+      {/* Modal de Rapprochement Multisite (chargée à la demande) */}
+      {currentUser && matchingModalState.isOpen && (
+        <Suspense fallback={null}>
+          <MatchingReviewModal
+            isOpen={matchingModalState.isOpen}
+            onClose={() => setMatchingModalState({ isOpen: false, result: null, tentativeData: {} })}
+            matchingResult={matchingModalState.result}
+            tentativeData={matchingModalState.tentativeData}
+            currentUser={currentUser}
+            currentSiteName={currentSite ? getSiteDisplayName(currentSite.nom, lang) : undefined}
+            lang={lang}
+            onConfirmRapprochement={handleConfirmMatchingRapprochement}
+          />
+        </Suspense>
       )}
 
-      {/* Modal Adaptateur Isolé SAP RH */}
-      {currentUser && (
-        <SAPLiaisonModal
-          isOpen={isSAPLiaisonOpen}
-          onClose={() => setIsSAPLiaisonOpen(false)}
-          recruits={allRecruits}
-          currentSite={currentSite}
-          currentUser={currentUser}
-          lang={lang}
-          onReconcileBatch={handleReconcileSAPBatch}
-        />
+      {/* Modal Adaptateur Isolé SAP RH CSV de démonstration (chargée à la demande) */}
+      {currentUser && isSAPLiaisonOpen && (
+        <Suspense fallback={null}>
+          <SAPLiaisonModal
+            isOpen={isSAPLiaisonOpen}
+            onClose={() => setIsSAPLiaisonOpen(false)}
+            recruits={allRecruits}
+            currentSite={currentSite}
+            currentUser={currentUser}
+            lang={lang}
+            onRefreshAll={refreshAll}
+            onReconcileBatch={handleReconcileSAPBatch}
+          />
+        </Suspense>
       )}
 
-      {/* Mode Présentation Board LEONI International (Flèches & Snippets) */}
-      <DemoModeOverlay
-        isOpen={isDemoMode}
-        currentStepIndex={demoStepIndex}
-        onChangeStep={setDemoStepIndex}
-        onSelectModule={setActiveModule}
-        onClose={() => setIsDemoMode(false)}
-      />
+      {/* Mode Présentation Board LEONI International (chargé à la demande) */}
+      {isDemoMode && (
+        <Suspense fallback={null}>
+          <DemoModeOverlay
+            isOpen={isDemoMode}
+            currentStepIndex={demoStepIndex}
+            onChangeStep={setDemoStepIndex}
+            onSelectModule={setActiveModule}
+            onClose={() => setIsDemoMode(false)}
+          />
+        </Suspense>
+      )}
+
+      {/* Modale accessible de confirmation de réinitialisation démo (remplace window.confirm) */}
+      {isResetConfirmOpen && (
+        <div
+          className="fixed inset-0 z-70 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-demo-dialog-title"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4">
+            <h2 id="reset-demo-dialog-title" className="text-base font-bold text-slate-900">
+              {L(lang, 'Réinitialiser les données de démonstration', 'Reset demonstration data', 'إعادة ضبط البيانات التجريبية')}
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {TRANSLATIONS[lang].resetDemoConfirm}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setIsResetConfirmOpen(false)}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                {TRANSLATIONS[lang].cancel}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmResetDemo}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+              >
+                {L(lang, 'Réinitialiser', 'Reset', 'إعادة الضبط')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

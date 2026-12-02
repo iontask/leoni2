@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="240" viewBox="0 0 640 240">
+  <rect width="640" height="240" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="2"/>
+  <rect x="24" y="24" width="592" height="44" rx="8" fill="#1e3a8a"/>
+  <text x="320" y="52" text-anchor="middle" font-family="sans-serif" font-size="16" font-weight="bold" fill="#ffffff">ILLUSTRATION DE DEMONSTRATION — QUESTION Q5</text>
+  <text x="320" y="122" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="bold" fill="#0f172a">Support fictif de demonstration — non valide par LEONI</text>
+  <text x="320" y="152" text-anchor="middle" font-family="sans-serif" font-size="12" fill="#475569">Illustration locale remplacant les liens externes generiques (ne constitue pas une instruction operatoire).</text>
+</svg>

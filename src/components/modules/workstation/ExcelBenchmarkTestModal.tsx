@@ -76,8 +76,9 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
               <p className="text-xs text-slate-300 mt-0.5">
                 {L(
                   lang,
-                  'Vérification unitaire sur les 3 cas d’école du canevas officiel LEONI (Somme 1,00, Bloquants et Décision).',
-                  'Unit verification across the 3 reference scenarios of the official LEONI canvas (Sum 1.00, Blocking Criteria, and Decision).'
+                  'Vérification unitaire du barème pondéré (Somme 1,00, critères bloquants, échelle provisoire 0/25/50/75/100 % à valider par LEONI).',
+                  'Unit verification of the weighted scoring matrix (Sum 1.00, blocking criteria, provisional 0/25/50/75/100% scale pending LEONI validation).',
+                  'التحقق الوحدوي من سلم التنقيط الموزون (مجموع 1.00، المعايير الحاسمة، السلم المؤقت 0/25/50/75/100% بانتظار مصادقة ليوني).'
                 )}
               </p>
             </div>
@@ -98,7 +99,14 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
             {allPassed ? (
               <div className="flex items-center gap-2 text-emerald-700 bg-emerald-100/80 px-3.5 py-1.5 rounded-xl border border-emerald-300 text-xs font-bold">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>{L(lang, '3 / 3 Scénarios validés avec succès (Tolérance ε < 0,0001)', '3 / 3 Scenarios passed successfully (Tolerance ε < 0.0001)')}</span>
+                <span>
+                  {L(
+                    lang,
+                    `${passedTests} / ${totalTests} Scénarios validés avec succès (Tolérance ε < 0,0001)`,
+                    `${passedTests} / ${totalTests} Scenarios passed successfully (Tolerance ε < 0.0001)`,
+                    `تمت المصادقة على ${passedTests} / ${totalTests} سيناريوهات بنجاح (تفاوت ε < 0.0001)`
+                  )}
+                </span>
               </div>
             ) : (
               <div className="flex items-center gap-2 text-rose-700 bg-rose-100/80 px-3.5 py-1.5 rounded-xl border border-rose-300 text-xs font-bold">
@@ -214,7 +222,14 @@ export const ExcelBenchmarkTestModal: React.FC<ExcelBenchmarkTestModalProps> = (
         <div className="p-5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <Award className="w-4 h-4 text-emerald-600" />
-            <span>{L(lang, 'Moteur certifié pour le déploiement sur les postes de travail LEONI Bouskoura.', 'Engine certified for deployment on LEONI Bouskoura workstations.')}</span>
+            <span>
+              {L(
+                lang,
+                'Contrôle mathématique du prototype — échelle provisoire 0/25/50/75/100 % à valider par RH Learning & Qualité LEONI.',
+                'Prototype mathematical verification — provisional 0/25/50/75/100% scale pending LEONI HR Learning & Quality validation.',
+                'تحقق رياضي للنموذج الأولي — سلم مؤقت 0/25/50/75/100% بانتظار مصادقة الموارد البشرية والجودة ليوني.'
+              )}
+            </span>
           </div>
 
           <button

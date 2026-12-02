@@ -15,16 +15,17 @@ import {
   Filter
 } from 'lucide-react';
 import { Recruit, Language, UserProfile } from '../../../types';
-import { AuditEvidenceBundle, QualificationDecisionRecord } from '../../../types/qualification';
-import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel, getDocRequirementLabel } from '../../../i18n/translations';
-import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
+import { AuditEvidenceBundle, DEMO_VISA_NOTICE, TECHNICAL_INTEGRITY_HASH_NOTICE } from '../../../types/qualification';
+import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel, getDocRequirementLabel, maskCIN } from '../../../i18n/translations';
+import { RecruitStatusBadge, SeparatedQualificationBadges } from '../../common/RecruitStatusBadge';
+import { CarreMagiqueEngine } from '../../../engine/carreMagiqueEngine';
 import { repositoryInstance } from '../../../repositories/storageRepository';
 
 interface AuditVaultTabProps {
   recruits: Recruit[];
   currentUser: UserProfile;
   lang: Language;
-  onOpenPassport: (recruit: Recruit) => void;
+  onOpenPassport: (recruit: Recruit, snapshotId?: string) => void;
   onSelectRecruit: (recruit: Recruit) => void;
 }
 
@@ -126,7 +127,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
           <div className="bg-slate-800 border border-slate-700 px-3.5 py-2 rounded-xl text-center">
             <span className="text-[10px] text-slate-400 block font-semibold">{L(lang, 'Indice Complétude', 'Completeness Index')}</span>
             <span className="text-sm font-mono font-bold text-blue-400">
-              {bundle?.indiceCompletudePreuves || 96}%
+              {bundle ? `${bundle.indiceCompletudePreuves}%` : '—'}
             </span>
           </div>
         </div>
@@ -201,7 +202,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
         <div className="lg:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden flex flex-col max-h-[700px]">
           <div className="p-3.5 border-b border-slate-100 bg-slate-50 flex items-center justify-between text-xs">
             <span className="font-bold text-slate-700">{L(lang, "Dossiers d'opérateurs", 'Operator Records')} ({filteredRecruits.length})</span>
-            <span className="text-slate-400 font-mono">SHA-256 Index</span>
+            <span className="text-slate-400 font-mono">{L(lang, 'Index local', 'Local Index')}</span>
           </div>
 
           <div className="divide-y divide-slate-100 overflow-y-auto flex-1">
@@ -222,14 +223,16 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                     <RecruitStatusBadge status={recruit.statut} size="sm" lang={lang} />
                   </div>
                   <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono mt-1">
-                    <span>{recruit.cin}</span>
+                    <span>{maskCIN(recruit.cin, currentUser.role)}</span>
                     <span>•</span>
-                    <span>{recruit.matricule || `L-OPR-${recruit.cin.slice(-4)}`}</span>
+                    <span>{recruit.matricule || recruit.id}</span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-slate-600 mt-1">
                     <span>{getTypologyLabel(recruit.typologiePoste, lang)}</span>
-                    <span className="font-bold text-emerald-700 font-mono">
-                      {recruit.statut === 'QUALIFIE_AUTONOME' ? L(lang, '100% Preuves', '100% Evidence') : L(lang, '90% Preuves', '90% Evidence')}
+                    <span className="font-semibold text-slate-500 font-mono">
+                      {recruit.statut === 'QUALIFIE_AUTONOME'
+                        ? L(lang, 'Dossier qualifié', 'Qualified file')
+                        : L(lang, 'Dossier à inspecter', 'Inspect file')}
                     </span>
                   </div>
                 </div>
@@ -245,14 +248,14 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
               {/* En-tête du dossier d'audit */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-4">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-base font-bold text-slate-900">
                       {selectedRecruit.nom} {selectedRecruit.prenom}
                     </h3>
-                    <RecruitStatusBadge status={selectedRecruit.statut} size="sm" lang={lang} />
+                    <SeparatedQualificationBadges recruit={selectedRecruit} lang={lang} size="sm" />
                   </div>
                   <p className="text-xs text-slate-500 font-mono mt-0.5">
-                    {t.cin} : {selectedRecruit.cin} • {L(lang, 'Matricule', 'Employee ID')} : {selectedRecruit.matricule || `L-OPR-${selectedRecruit.cin.slice(-4)}`} • {L(lang, 'Site', 'Plant')} : {selectedRecruit.siteId}
+                    {t.cin} : {maskCIN(selectedRecruit.cin, currentUser.role)} • {L(lang, 'Matricule', 'Employee ID')} : {selectedRecruit.matricule || selectedRecruit.id} • {L(lang, 'Site', 'Plant')} : {selectedRecruit.siteId}
                   </p>
                 </div>
 
@@ -319,7 +322,7 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                       : 'border-transparent text-slate-500 hover:text-slate-800'
                   }`}
                 >
-                  {L(lang, '4. Visas Certifiés', '4. Certified Sign-offs')} ({bundle.historiqueVisas.length})
+                  {L(lang, '4. Visas (démo) & Instantanés', '4. Demo Visas & Snapshots')} ({(bundle.roleValidations?.length || 0) + bundle.historiqueVisas.length})
                 </button>
                 <button
                   type="button"
@@ -336,38 +339,50 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
 
               {/* Contenu de l'onglet actif */}
               <div className="space-y-4">
-                {/* 1. Carré Magique */}
-                {activeEvidenceTab === 'CARRE_MAGIQUE' && (
-                  <div className="space-y-4 text-xs">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">{L(lang, 'Phase 1 (Niveau I)', 'Phase 1 (Level I)')}</span>
-                        <span className="font-bold text-slate-800 font-mono text-sm">0,24 / 0,24</span>
-                        <div className="text-[10px] text-emerald-700 font-bold mt-0.5">{L(lang, '100% Maîtrisé J1-J4', '100% Mastered D1-D4')}</div>
+                {/* 1. Carré Magique (calcul réel — zéro valeur codée en dur) */}
+                {activeEvidenceTab === 'CARRE_MAGIQUE' && (() => {
+                  const cmEval = bundle.ficheCarreMagique
+                    ? CarreMagiqueEngine.evaluateSheet(bundle.ficheCarreMagique)
+                    : null;
+                  return cmEval ? (
+                    <div className="space-y-4 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                          <span className="text-slate-400 block font-semibold">{L(lang, 'Phase 1 (Niveau I)', 'Phase 1 (Level I)')}</span>
+                          <span className="font-bold text-slate-800 font-mono text-sm">{cmEval.scorePhase1.toFixed(2)} / 0.24</span>
+                        </div>
+                        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                          <span className="text-slate-400 block font-semibold">{L(lang, 'Phase 2 (Niveau L)', 'Phase 2 (Level L)')}</span>
+                          <span className="font-bold text-slate-800 font-mono text-sm">{cmEval.scorePhase2.toFixed(2)} / 0.50</span>
+                        </div>
+                        <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                          <span className="text-slate-400 block font-semibold">{L(lang, 'Phase 3 (Niveau U)', 'Phase 3 (Level U)')}</span>
+                          <span className="font-bold text-slate-800 font-mono text-sm">{cmEval.scorePhase3.toFixed(2)} / 0.26</span>
+                        </div>
                       </div>
-                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">{L(lang, 'Phase 2 (Niveau L)', 'Phase 2 (Level L)')}</span>
-                        <span className="font-bold text-slate-800 font-mono text-sm">0,50 / 0,50</span>
-                        <div className="text-[10px] text-emerald-700 font-bold mt-0.5">{L(lang, 'Autocontrôle & Zéro Défaut', 'Self-Inspection & Zero Defects')}</div>
-                      </div>
-                      <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">{L(lang, 'Phase 3 (Niveau U)', 'Phase 3 (Level U)')}</span>
-                        <span className="font-bold text-slate-800 font-mono text-sm">0,26 / 0,26</span>
-                        <div className="text-[10px] text-emerald-700 font-bold mt-0.5">{L(lang, 'Cadence & Test Vigilance', 'Takt Rate & Vigilance Test')}</div>
-                      </div>
-                    </div>
 
-                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl space-y-1">
-                      <div className="font-bold text-emerald-950 flex items-center justify-between">
-                        <span>{L(lang, 'Score Officiel Carré Magique : 1,00 / 1,00 (100%)', 'Official Magic Square Score: 1.00 / 1.00 (100%)')}</span>
-                        <span className="text-xs font-mono text-emerald-800">{L(lang, 'Conforme barème Excel officiel', 'Official Excel scoring compliant')}</span>
+                      <div className={`p-3 border rounded-xl space-y-1 ${cmEval.tousBloquantsOK && cmEval.criteresNonEvaluesCount === 0 ? 'bg-emerald-50 border-emerald-200 text-emerald-950' : 'bg-amber-50 border-amber-200 text-amber-950'}`}>
+                        <div className="font-bold flex items-center justify-between">
+                          <span>
+                            {L(lang, 'Score calculé Carré Magique', 'Calculated Magic Square Score')} : {cmEval.scoreTotalPhases123.toFixed(2)} / 1.00 ({cmEval.scoreTotalPourcent}%)
+                          </span>
+                          <span className="text-xs font-mono">
+                            {L(lang, 'Complétude', 'Completeness')} : {cmEval.completudeEvaluationPourcent}%
+                          </span>
+                        </div>
+                        <p className="text-[11px]">
+                          {cmEval.criteresBloquantsNOK.length === 0
+                            ? L(lang, 'Critères bloquants conformes.', 'Blocking criteria compliant.')
+                            : L(lang, `${cmEval.criteresBloquantsNOK.length} critère(s) bloquant(s) non conforme(s).`, `${cmEval.criteresBloquantsNOK.length} blocking criterion(s) non-compliant.`)}
+                        </p>
                       </div>
-                      <p className="text-emerald-800 text-[11px]">
-                        {L(lang, 'Les 7 critères bloquants (15, 16, 17, 18, 20, 26, 29) sont certifiés sans défaillance.', 'All 7 blocking criteria (15, 16, 17, 18, 20, 26, 29) are certified without defect.')}
-                      </p>
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-950">
+                      {L(lang, 'Aucune fiche Carré Magique évaluée disponible pour cette recrue (donnée manquante).', 'No evaluated Magic Square sheet available for this recruit (missing data).')}
+                    </div>
+                  );
+                })()}
 
                 {/* 2. École & Tests */}
                 {activeEvidenceTab === 'ECOLE_TESTS' && (
@@ -375,34 +390,123 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
                         <span className="text-slate-400 block font-semibold">{L(lang, 'Assiduité École', 'School Attendance')}</span>
-                        <span className="font-mono font-bold text-slate-900 text-sm">5 / 5 {L(lang, 'jours', 'days')}</span>
+                        <span className="font-mono font-bold text-slate-900 text-sm">
+                          {selectedRecruit.ecoleJoursValides} / 5 {L(lang, 'jours', 'days')}
+                        </span>
                       </div>
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
                         <span className="text-slate-400 block font-semibold">{L(lang, 'Test Théorique', 'Theoretical Exam')}</span>
                         <span className="font-mono font-bold text-slate-900 text-sm">
-                          {selectedRecruit.ecoleScoreTheorie || 17}/20
+                          {selectedRecruit.ecoleScoreTheorie !== undefined
+                            ? `${selectedRecruit.ecoleScoreTheorie}/20`
+                            : '—'}
                         </span>
                       </div>
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">{L(lang, 'Test Pratique', 'Practical Exam')}</span>
+                        <span className="text-slate-400 block font-semibold">{L(lang, 'Note Pratique École (héritée)', 'School Practical Score (legacy)')}</span>
                         <span className="font-mono font-bold text-slate-900 text-sm">
-                          {selectedRecruit.ecoleScorePratique || 16}/20
+                          {selectedRecruit.ecoleScorePratique !== undefined
+                            ? `${selectedRecruit.ecoleScorePratique}/20`
+                            : '—'}
                         </span>
                       </div>
                       <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                        <span className="text-slate-400 block font-semibold">{L(lang, 'Geste Dextérité', 'Dexterity Gesture')}</span>
-                        <span className="font-mono font-bold text-emerald-700 text-sm">{L(lang, 'Validé (IA & Formateur)', 'Validated (AI & Trainer)')}</span>
+                        <span className="text-slate-400 block font-semibold">{L(lang, 'Exercices pratiques structurés', 'Structured practical exercises')}</span>
+                        <span
+                          className={`font-mono font-bold text-sm ${
+                            (bundle.preuvesPratiquesStructurees?.tentativesValidesCount ?? 0) > 0
+                              ? 'text-emerald-700'
+                              : 'text-amber-700'
+                          }`}
+                        >
+                          {(bundle.preuvesPratiquesStructurees?.tentativesValidesCount ?? 0) > 0
+                            ? L(
+                                lang,
+                                `${bundle.preuvesPratiquesStructurees?.tentativesValidesCount} validé(s) (formateur)`,
+                                `${bundle.preuvesPratiquesStructurees?.tentativesValidesCount} validated (trainer)`
+                              )
+                            : L(lang, 'Aucun validé', 'None validated')}
+                        </span>
                       </div>
                     </div>
+
+                    {/* Preuves pratiques structurées (Phase 2A/2B) */}
+                    <div className="border border-slate-200 rounded-xl p-3 bg-white space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-800">
+                          {L(lang, 'Preuves pratiques structurées (grilles BROUILLON)', 'Structured practical evidence (DRAFT rubrics)')}
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-500">
+                          {bundle.preuvesPratiquesStructurees?.tentativesValidesCount ?? 0} {L(lang, 'valide(s)', 'valid')}
+                        </span>
+                      </div>
+                      {bundle.preuvesPratiquesStructurees && bundle.preuvesPratiquesStructurees.famillesValidees.length > 0 ? (
+                        <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                          {bundle.preuvesPratiquesStructurees.famillesValidees.map((fam) => (
+                            <span
+                              key={fam}
+                              className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold font-mono text-[10px]"
+                            >
+                              {fam}
+                            </span>
+                          ))}
+                          {bundle.preuvesPratiquesStructurees.derniereDateValidation && (
+                            <span className="text-slate-500 font-mono text-[10px]">
+                              • {L(lang, 'Dernière validation', 'Last validation')}:{' '}
+                              {formatDateDisplay(bundle.preuvesPratiquesStructurees.derniereDateValidation)}
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-slate-500">
+                          {L(lang, 'Aucune tentative pratique structurée validée enregistrée pour cette recrue.', 'No validated structured practical exercise attempt recorded for this recruit.')}
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Historique pratique hérité (lecture seule, clairement distingué) */}
+                    {bundle.preuvesPratiquesHistoriques &&
+                      (bundle.preuvesPratiquesHistoriques.hasLegacyGestureReport ||
+                        bundle.preuvesPratiquesHistoriques.hasLegacyBooleanValide) && (
+                        <div className="border border-amber-200 rounded-xl p-3 bg-amber-50/50 space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="font-bold text-amber-950">
+                              {L(lang, 'Historique pratique hérité (lecture seule — hors grilles structurées)', 'Legacy practical history (read-only — outside structured rubrics)')}
+                            </span>
+                            {bundle.preuvesPratiquesHistoriques.legacyGestureResultat && (
+                              <span
+                                className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                                  bundle.preuvesPratiquesHistoriques.estPreuvePositiveHistorique
+                                    ? 'bg-slate-200 text-slate-800'
+                                    : 'bg-rose-100 text-rose-800'
+                                }`}
+                              >
+                                {bundle.preuvesPratiquesHistoriques.legacyGestureResultat}
+                                {!bundle.preuvesPratiquesHistoriques.estPreuvePositiveHistorique &&
+                                  ` — ${L(lang, 'Ne vaut pas preuve positive', 'Not positive proof')}`}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-amber-900">
+                            {bundle.preuvesPratiquesHistoriques.noteCompatibiliteTemporaire}
+                          </p>
+                        </div>
+                      )}
 
                     <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/70">
                       <div className="font-bold text-slate-800 mb-1">{L(lang, "Détails de l'admission :", 'Admission details:')}</div>
                       <p className="text-slate-600 text-[11px]">
-                        {L(
-                          lang,
-                          `Validation du cursus école de formation prononcée le ${formatDateDisplay(selectedRecruit.dateValidationEcole || '2026-09-20')}. Aucun avertissement ni absence répertoriée.`,
-                          `Training school completion validated on ${formatDateDisplay(selectedRecruit.dateValidationEcole || '2026-09-20')}. No warnings or absences recorded.`
-                        )}
+                        {selectedRecruit.dateValidationEcole
+                          ? L(
+                              lang,
+                              `Validation du cursus école enregistrée le ${formatDateDisplay(selectedRecruit.dateValidationEcole)}.`,
+                              `Training school completion recorded on ${formatDateDisplay(selectedRecruit.dateValidationEcole)}.`
+                            )
+                          : L(
+                              lang,
+                              'Date de validation école non renseignée.',
+                              'Training school validation date not recorded.'
+                            )}
                       </p>
                     </div>
                   </div>
@@ -433,36 +537,102 @@ export const AuditVaultTab: React.FC<AuditVaultTabProps> = ({
                   </div>
                 )}
 
-                {/* 4. Visas Certifiés */}
+                {/* 4. Visas de démonstration & Instantanés de décision Phase 3A */}
                 {activeEvidenceTab === 'VISAS' && (
-                  <div className="space-y-2 text-xs">
-                    {bundle.historiqueVisas.length > 0 ? (
-                      bundle.historiqueVisas.map((v, i) => (
-                        <div
-                          key={i}
-                          className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between"
-                        >
-                          <div>
-                            <div className="font-bold text-slate-900">{v.titre}</div>
-                            <div className="text-[11px] text-slate-500">
-                              {L(lang, 'Signataire', 'Signatory')} : <strong className="text-slate-800">{v.signataire}</strong> ({v.role})
+                  <div className="space-y-3 text-xs">
+                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+                      <strong>{DEMO_VISA_NOTICE[lang]}</strong> —{' '}
+                      {L(
+                        lang,
+                        'Les visas ci-dessous sont enregistrés sur rôles simulés sans authentification ni signature électronique certifiée.',
+                        'The visas below are recorded using simulated roles without authentication or certified e-signatures.'
+                      )}
+                    </div>
+
+                    {bundle.roleValidations && bundle.roleValidations.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="font-bold text-slate-700 uppercase text-[10px]">
+                          {L(lang, 'Visas formalisés Phase 3A', 'Formalized Phase 3A Visas')} ({bundle.roleValidations.length})
+                        </div>
+                        {bundle.roleValidations.map((rv) => (
+                          <div
+                            key={rv.id}
+                            className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between gap-2"
+                          >
+                            <div>
+                              <div className="font-bold text-slate-900">
+                                {rv.typeValidation} ({rv.decision} / {rv.statutCourant})
+                              </div>
+                              <div className="text-[11px] text-slate-600">
+                                {rv.utilisateurSimuleNom} ({rv.roleSimuleUtilise}) • {rv.mentionDemonstration}
+                              </div>
+                              {rv.commentaire && (
+                                <div className="text-[10px] text-slate-500 italic">« {rv.commentaire} »</div>
+                              )}
+                            </div>
+                            <div className="text-right font-mono text-[10px] text-slate-500">
+                              <div>{formatDateDisplay(rv.dateValidation)}</div>
+                              <div>{rv.empreinteDonneesValidees}</div>
                             </div>
                           </div>
-                          <div className="text-right">
-                            <span className="font-mono text-[10px] text-slate-400 block">
-                              {formatDateDisplay(v.horodatage)}
-                            </span>
-                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                              {v.codePersonnel}
-                            </span>
-                          </div>
-                        </div>
-                      ))
-                    ) : (
-                      <div className="p-4 text-center text-slate-400">
-                        {L(lang, 'Aucun visa enregistré dans ce dossier.', 'No sign-offs recorded in this file.')}
+                        ))}
                       </div>
                     )}
+
+                    {bundle.decisionSnapshots && bundle.decisionSnapshots.length > 0 && (
+                      <div className="space-y-1.5 pt-2 border-t border-slate-200">
+                        <div className="font-bold text-slate-700 uppercase text-[10px]">
+                          {L(lang, 'Instantanés immuables de décision', 'Immutable Decision Snapshots')} ({bundle.decisionSnapshots.length})
+                        </div>
+                        {bundle.decisionSnapshots.map((snap) => (
+                          <div
+                            key={snap.id}
+                            className="p-3 bg-emerald-50/40 border border-emerald-200 rounded-xl space-y-1"
+                          >
+                            <div className="flex items-center justify-between font-bold text-slate-900">
+                              <span>
+                                v{snap.versionDecision} — {snap.decisionProduction}
+                              </span>
+                              <span className="font-mono text-[10px] text-slate-500">
+                                {formatDateDisplay(snap.dateDecision)}
+                              </span>
+                            </div>
+                            <div className="text-[10px] font-mono text-slate-600">
+                              CIN: {snap.operateurResume.cinMasquee} • Hash: {snap.empreinteIntegriteTechnique}
+                            </div>
+                            <div className="text-[10px] italic text-slate-500">
+                              {TECHNICAL_INTEGRITY_HASH_NOTICE[lang]}
+                            </div>
+                            {selectedRecruit && (
+                              <div className="pt-1 flex justify-end">
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenPassport(selectedRecruit, snap.id)}
+                                  className="text-[11px] font-bold text-blue-700 hover:text-blue-900 flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Printer className="w-3.5 h-3.5" />
+                                  <span>
+                                    {L(
+                                      lang,
+                                      `Consulter Passeport v${snap.versionDecision}`,
+                                      `View Passport v${snap.versionDecision}`,
+                                      `معاينة الجواز v${snap.versionDecision}`
+                                    )}
+                                  </span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {(!bundle.roleValidations || bundle.roleValidations.length === 0) &&
+                      bundle.historiqueVisas.length === 0 && (
+                        <div className="p-4 text-center text-slate-400">
+                          {L(lang, 'Aucun visa enregistré dans ce dossier.', 'No sign-offs recorded in this file.')}
+                        </div>
+                      )}
                   </div>
                 )}
 

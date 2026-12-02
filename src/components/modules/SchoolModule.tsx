@@ -54,8 +54,8 @@ interface SchoolModuleProps {
   currentUser: UserProfile;
   parameters: SystemParameter[];
   lang: Language;
-  onValidateSchoolDay: (recruitId: string, dayNumber: number) => Promise<void>;
-  onValidateSchoolFinal: (recruitId: string) => Promise<void>;
+  onValidateSchoolDay?: (recruitId: string, dayNumber: number) => Promise<void>;
+  onValidateSchoolFinal?: (recruitId: string) => Promise<void>;
   onSelectRecruit: (recruit: Recruit) => void;
   onRefreshParent?: () => Promise<void>;
 }
@@ -96,13 +96,18 @@ export const SchoolModule: React.FC<SchoolModuleProps> = ({
   const [testAttempts, setTestAttempts] = useState<TestAttempt[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
+  const canManageSupports = repositoryInstance.canRoleManageTrainingContents(currentUser.role);
+
   // Charger les données de l'école
   const loadSchoolData = async () => {
     try {
       setIsLoading(true);
       const [att, cnt, qst, tst, attempts] = await Promise.all([
         repositoryInstance.getAttendance(selectedGroupId),
-        repositoryInstance.getTrainingContents(),
+        repositoryInstance.getTrainingContents(undefined, undefined, {
+          includeDrafts: canManageSupports,
+          includeArchived: canManageSupports
+        }),
         repositoryInstance.getAllQuestions(),
         repositoryInstance.getAllTests(),
         repositoryInstance.getTestAttempts()
@@ -119,7 +124,7 @@ export const SchoolModule: React.FC<SchoolModuleProps> = ({
 
   useEffect(() => {
     loadSchoolData();
-  }, [selectedGroupId]);
+  }, [selectedGroupId, currentUser.role]);
 
   // Filtrer les recrues du groupe sélectionné
   const groupRecruits = recruits.filter((r) => r.groupeEcoleId === selectedGroupId);
@@ -141,7 +146,7 @@ export const SchoolModule: React.FC<SchoolModuleProps> = ({
 
   // --- Handlers Tab 2: Supports ---
   const handleMarkConsulted = async (contentId: string, recruitId: string) => {
-    await repositoryInstance.markContentConsulted(contentId, recruitId);
+    await repositoryInstance.markContentConsulted(contentId, recruitId, currentUser);
     await loadSchoolData();
   };
 
@@ -374,6 +379,7 @@ export const SchoolModule: React.FC<SchoolModuleProps> = ({
             currentUser={currentUser}
             lang={lang}
             onMarkConsulted={handleMarkConsulted}
+            onRefreshSupports={loadSchoolData}
           />
         )}
 

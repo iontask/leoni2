@@ -18,7 +18,7 @@ import {
   SchoolGroup,
   UserProfile
 } from '../../../types';
-import { TRANSLATIONS, L } from '../../../i18n/translations';
+import { TRANSLATIONS, L, maskCIN } from '../../../i18n/translations';
 import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
 
 interface SchoolAttendanceTabProps {
@@ -320,7 +320,7 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
                         <RecruitStatusBadge status={recruit.statut} size="sm" lang={lang} />
                       </div>
                       <div className="flex items-center gap-2 text-xs text-slate-500 font-mono mt-0.5">
-                        <span>CIN: {recruit.cin}</span>
+                        <span>CIN: {maskCIN(recruit.cin, currentUser.role)}</span>
                         <span>•</span>
                         <span>{L(lang, 'Matr:', 'ID:', 'الرقم:')} {recruit.matricule || L(lang, 'En attente SAP', 'Pending SAP', 'في انتظار SAP')}</span>
                         <span>•</span>
@@ -403,7 +403,11 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
 
       {/* Modal tactile d'ajustement du pointage (Retard, Absence, Abandon) */}
       {activeModalRecruit && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
           <div className="bg-white rounded-2xl max-w-md w-full shadow-xl border border-slate-200 overflow-hidden animate-scale-up">
             <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div>
@@ -411,7 +415,7 @@ export const SchoolAttendanceTab: React.FC<SchoolAttendanceTabProps> = ({
                   {L(lang, 'Ajustement du pointage', 'Adjust Attendance', 'تعديل نقطة الحضور')} : {L(lang, `J${selectedDay}`, `D${selectedDay}`, `ي${selectedDay}`)}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {activeModalRecruit.nom} {activeModalRecruit.prenom} (CIN: {activeModalRecruit.cin})
+                  {activeModalRecruit.nom} {activeModalRecruit.prenom} (CIN: {maskCIN(activeModalRecruit.cin, currentUser.role)})
                 </p>
               </div>
               <button

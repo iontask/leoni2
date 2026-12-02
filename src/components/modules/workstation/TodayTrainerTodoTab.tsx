@@ -18,7 +18,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { Recruit, UserProfile, Language } from '../../../types';
-import { CarreMagiqueSheet, WorkstationDailyRecord } from '../../../types/carreMagique';
+import { CarreMagiqueSheet, CompetencyLevel, WorkstationDailyRecord } from '../../../types/carreMagique';
 import { CarreMagiqueEngine } from '../../../engine/carreMagiqueEngine';
 import { TRANSLATIONS, L, formatDateDisplay, maskCIN } from '../../../i18n/translations';
 
@@ -26,6 +26,11 @@ interface TodayTrainerTodoTabProps {
   recruits: Recruit[];
   currentUser: UserProfile;
   lang: Language;
+  evalParams?: {
+    seuilDefautsMax?: number;
+    joursRequisNiveauU?: number;
+    niveauMinCritereBloquant?: CompetencyLevel;
+  };
   onSelectRecruit: (recruit: Recruit) => void;
   onQuickRecordDay: (recruitId: string, dayRecord: WorkstationDailyRecord) => Promise<void>;
   sheetsByRecruitId: Record<string, CarreMagiqueSheet>;
@@ -35,6 +40,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
   recruits,
   currentUser,
   lang,
+  evalParams,
   onSelectRecruit,
   onQuickRecordDay,
   sheetsByRecruitId
@@ -138,7 +144,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
         ) : (
           activeFollowupRecruits.map((recruit) => {
             const sheet = sheetsByRecruitId[recruit.id];
-            const evalResult = sheet ? CarreMagiqueEngine.evaluateSheet(sheet) : null;
+            const evalResult = sheet ? CarreMagiqueEngine.evaluateSheet(sheet, evalParams) : null;
             const nextDay = Math.min(28, (recruit.joursSuiviCompletes || 0) + 1);
             const hasAlertDefects = recruit.statut === 'NON_QUALIFIE_PROLONGATION' || evalResult?.estVerrouillePokaYoke;
 
@@ -250,7 +256,11 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
 
       {/* Quick Day Record Modal */}
       {selectedQuickDayRecruit && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+        >
           <div className="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
@@ -258,7 +268,7 @@ export const TodayTrainerTodoTab: React.FC<TodayTrainerTodoTabProps> = ({
                   {L(lang, 'Pointage Rapide au Poste — J', 'Quick Workstation Check-in — Day ')}{Math.min(28, (selectedQuickDayRecruit.joursSuiviCompletes || 0) + 1)}
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {L(lang, 'Opérateur', 'Operator')} : <strong>{selectedQuickDayRecruit.nom} {selectedQuickDayRecruit.prenom}</strong> ({selectedQuickDayRecruit.matricule || selectedQuickDayRecruit.cin})
+                  {L(lang, 'Opérateur', 'Operator')} : <strong>{selectedQuickDayRecruit.nom} {selectedQuickDayRecruit.prenom}</strong> ({selectedQuickDayRecruit.matricule || maskCIN(selectedQuickDayRecruit.cin, currentUser.role)})
                 </p>
               </div>
 

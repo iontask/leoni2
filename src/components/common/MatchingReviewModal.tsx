@@ -16,7 +16,7 @@ import {
   Clock
 } from 'lucide-react';
 import { MatchingResult, Recruit, UserProfile, Language } from '../../types';
-import { TRANSLATIONS, L, formatDateDisplay, getStatusLabel } from '../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getStatusLabel, maskCIN } from '../../i18n/translations';
 
 interface MatchingReviewModalProps {
   isOpen: boolean;
@@ -24,6 +24,7 @@ interface MatchingReviewModalProps {
   matchingResult: MatchingResult | null;
   tentativeData: Partial<Recruit>;
   currentUser: UserProfile;
+  currentSiteName?: string;
   lang: Language;
   onConfirmRapprochement: (
     rule: 'CONSERVER_HISTORIQUE_ET_NOUVEAU_MATRICULE' | 'REPRISE_MATRICULE_EXISTANT',
@@ -37,6 +38,7 @@ export const MatchingReviewModal: React.FC<MatchingReviewModalProps> = ({
   matchingResult,
   tentativeData,
   currentUser,
+  currentSiteName,
   lang,
   onConfirmRapprochement
 }) => {
@@ -91,7 +93,7 @@ export const MatchingReviewModal: React.FC<MatchingReviewModalProps> = ({
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-slate-500 uppercase tracking-wider">
                 <span>{L(lang, 'Historique Antérieur', 'Prior History', 'السجل السابق')}</span>
-                <span className="font-mono text-amber-700 font-bold">{prev.cin}</span>
+                <span className="font-mono text-amber-700 font-bold">{maskCIN(prev.cin, currentUser.role)}</span>
               </div>
               <div className="text-sm font-bold text-slate-900">
                 {prev.nom} {prev.prenom}
@@ -107,13 +109,13 @@ export const MatchingReviewModal: React.FC<MatchingReviewModalProps> = ({
             <div className="p-4 rounded-xl bg-blue-50/50 border border-blue-200 space-y-2">
               <div className="flex items-center justify-between text-xs font-bold text-blue-700 uppercase tracking-wider">
                 <span>{L(lang, 'Nouveau Dossier d’Entrée', 'New Onboarding File', 'ملف الإدماج الجديد')}</span>
-                <span className="font-mono text-blue-900 font-bold">{tentativeData.cin || prev.cin}</span>
+                <span className="font-mono text-blue-900 font-bold">{maskCIN(tentativeData.cin || prev.cin, currentUser.role)}</span>
               </div>
               <div className="text-sm font-bold text-slate-900">
                 {tentativeData.nom || prev.nom} {tentativeData.prenom || prev.prenom}
               </div>
               <div className="space-y-1 text-xs text-slate-600">
-                <div>{L(lang, 'Site cible :', 'Target plant:', 'الموقع المستهدف:')} <strong className="text-slate-800">{L(lang, 'LEONI Bouskoura (Pilote)', 'LEONI Bouskoura (Pilot)', 'ليوني بوسكورة (نموذجي)')}</strong></div>
+                <div>{L(lang, 'Site cible :', 'Target plant:', 'الموقع المستهدف:')} <strong className="text-slate-800">{currentSiteName || L(lang, 'Site actif', 'Active plant', 'الموقع النشط')}</strong></div>
                 <div>{t.entryDate} : {formatDateDisplay(tentativeData.dateEntree)}</div>
                 <div>{L(lang, 'Liaison proposée :', 'Proposed link:', 'الربط المقترح:')} <span className="font-semibold text-emerald-700">{L(lang, 'Rapprochement validé', 'Match validated', 'مطابقة مصادق عليها')}</span></div>
               </div>
@@ -129,10 +131,10 @@ export const MatchingReviewModal: React.FC<MatchingReviewModalProps> = ({
               <input type="radio" name="regle" checked={selectedRule === 'CONSERVER_HISTORIQUE_ET_NOUVEAU_MATRICULE'} onChange={() => setSelectedRule('CONSERVER_HISTORIQUE_ET_NOUVEAU_MATRICULE')} className="mt-0.5 text-blue-700" />
               <div className="text-xs">
                 <strong className="text-slate-900 block font-bold">
-                  {L(lang, '(Recommandé) Conserver l’historique antérieur & Attribuer un nouveau matricule local', '(Recommended) Keep prior history & Assign a new local Employee ID', '(موصى به) الاحتفاظ بالسجل السابق وإسناد رقم مهني جديد')}
+                  {L(lang, '(Recommandé) Conserver l’historique antérieur & Attendre un nouveau matricule SAP', '(Recommended) Keep prior history & Await new SAP Employee ID', '(موصى به) الاحتفاظ بالسجل السابق وانتظار رقم مهني جديد من SAP')}
                 </strong>
                 <p className="text-slate-500 mt-0.5">
-                  {L(lang, 'Assure la continuité du dossier sans conflit de numérotation SAP pour le site de Bouskoura.', 'Maintains full file continuity without SAP numbering conflicts at Bouskoura.', 'يضمن استمرارية الملف دون تعارض في ترقيم SAP.')}
+                  {L(lang, 'Le dossier est créé sans matricule fictif (statut NON_TRANSMIS), jusqu’à réconciliation CSV SAP.', 'The file is created without fabricating a fake Employee ID (status NON_TRANSMIS) until SAP CSV reconciliation.', 'يُنشأ الملف دون اختلاق رقم مهني وهمي حتى تتم المطابقة عبر CSV الخاص بـ SAP.')}
                 </p>
               </div>
             </label>
@@ -141,7 +143,7 @@ export const MatchingReviewModal: React.FC<MatchingReviewModalProps> = ({
               <input type="radio" name="regle" checked={selectedRule === 'REPRISE_MATRICULE_EXISTANT'} onChange={() => setSelectedRule('REPRISE_MATRICULE_EXISTANT')} className="mt-0.5 text-blue-700" />
               <div className="text-xs">
                 <strong className="text-slate-900 block font-bold">
-                  {L(lang, `Reprendre l’ancien matricule (${prev.matricule})`, `Reuse existing Employee ID (${prev.matricule})`, `إعادة استخدام الرقم المهني السابق (${prev.matricule})`)}
+                  {L(lang, `Reprendre l’ancien matricule (${prev.matricule || 'N/A'})`, `Reuse existing Employee ID (${prev.matricule || 'N/A'})`, `إعادة استخدام الرقم المهني السابق (${prev.matricule || 'N/A'})`)}
                 </strong>
                 <p className="text-slate-500 mt-0.5">
                   {L(lang, 'Réutilise l’identifiant RH précédent s’il s’agit d’une mutation directe inter-sites LEONI.', 'Reuses the prior HR identifier for direct inter-plant LEONI transfers.', 'يعيد استخدام المعرف السابق في حالة انتقال مباشر بين مواقع ليوني.')}
@@ -151,7 +153,7 @@ export const MatchingReviewModal: React.FC<MatchingReviewModalProps> = ({
           </div>
 
           <div className="p-3 rounded-lg bg-amber-100/70 text-amber-950 text-xs">
-            {L(lang, 'Cette validation sera enregistrée dans le journal d’audit avec signature de', 'This validation will be logged in the audit trail signed by', 'سيتم تسجيل هذه المصادقة في سجل التدقيق بتوقيع')}{' '}
+            {L(lang, 'Cette validation sera consignée dans le journal d’audit local sous le rôle simulé de', 'This validation will be logged in the local audit trail under the simulated role of', 'سيتم تسجيل هذه المصادقة في سجل التدقيق المحلي تحت الدور المحاكى لـ')}{' '}
             <strong>{currentUser.prenom} {currentUser.nom}</strong> ({currentUser.matricule}).
           </div>
 

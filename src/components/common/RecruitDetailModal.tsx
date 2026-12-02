@@ -6,7 +6,7 @@
  * et archivage (soft-delete) avec motif obligatoire consigné.
  */
 
-import React, { useState, useRef } from 'react';
+import React, { Suspense, lazy, useState, useRef, useEffect } from 'react';
 import {
   X,
   Building2,
@@ -31,12 +31,21 @@ import {
   Loader2,
   Sparkles
 } from 'lucide-react';
-import { Recruit, UserProfile, Language, SystemParameter, DocumentRequirement, RecruitDocument } from '../../types';
+import { Recruit, UserProfile, Language, SystemParameter, DocumentRequirement } from '../../types';
+import {
+  ANTIVIRUS_PRODUCTION_NOTICE,
+  PRODUCTION_AUTH_DOC_REMINDER,
+  TrainingContentMediaType,
+  getDocumentNotice
+} from '../../types/documents';
 import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel, getRoleLabel, getDocRequirementLabel, maskCIN } from '../../i18n/translations';
 import { RecruitStatusBadge } from './RecruitStatusBadge';
 import { MetricsEngine } from '../../engine/metrics';
 import { repositoryInstance } from '../../repositories/storageRepository';
-import { scanDocumentWithOCR, fileToBase64 } from '../../services/ocrService';
+import { scanDocumentWithOCR, getOCRServiceStatus, OCRServiceStatus } from '../../services/ocrService';
+const DocumentViewerModal = lazy(() =>
+  import('../viewers/DocumentViewerModal').then((m) => ({ default: m.DocumentViewerModal }))
+);
 
 interface RecruitDetailModalProps {
   recruit: Recruit | null;
@@ -46,8 +55,7 @@ interface RecruitDetailModalProps {
   parameters: SystemParameter[];
   requirements?: DocumentRequirement[];
   lang: Language;
-  onOpenPokaYokeAction?: (action: string, recruit: Recruit) => void;
-  onUploadDoc?: (recruitId: string, reqCode: string, fileName: string) => Promise<void>;
+  onNavigateToModule?: (module: 'AFFECTATION' | 'QUALIFICATION') => void;
   onRefreshParent?: () => Promise<void>;
 }
 
@@ -59,21 +67,54 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
   parameters,
   requirements = [],
   lang,
-  onOpenPokaYokeAction,
-  onUploadDoc,
+  onNavigateToModule,
   onRefreshParent
 }) => {
   const [archiveModalOpen, setArchiveModalOpen] = useState(false);
   const [motifArchivage, setMotifArchivage] = useState('');
   const [isSubmittingArchive, setIsSubmittingArchive] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
-  const [consultationNotice, setConsultationNotice] = useState<string | null>(null);
-  const [scanningReqCode, setScanningReqCode] = useState<string | null>(null);
+  const [consultationNotice, setConsultationNotice] = useState<{ type: 'info' | 'error'; text: string } | null>(null);
+  const [uploadingReqCode, setUploadingReqCode] = useState<string | null>(null);
+  const [uploadMode, setUploadMode] = useState<'DIRECT' | 'OCR'>('DIRECT');
   const [activeReqCodeForUpload, setActiveReqCodeForUpload] = useState<string | null>(null);
+  const [openingDocCode, setOpeningDocCode] = useState<string | null>(null);
+  const [docViewerState, setDocViewerState] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle?: string;
+    mediaType: TrainingContentMediaType | 'UNAVAILABLE';
+    blob?: Blob | null;
+    mimeType?: string;
+    fileName?: string;
+    isSensitive?: boolean;
+    unavailableReason?: string;
+  }>({
+    isOpen: false,
+    title: '',
+    mediaType: 'UNAVAILABLE'
+  });
+  const [ocrStatus, setOcrStatus] = useState<OCRServiceStatus>({
+    available: false,
+    code: 'OCR_NOT_CONFIGURED',
+    message: 'OCR non configuré'
+  });
   const fileInputDetailRef = useRef<HTMLInputElement | null>(null);
 
-  const handleTriggerDocScan = (reqCode: string) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    getOCRServiceStatus().then((status) => {
+      if (active) setOcrStatus(status);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
+
+  const handleTriggerDocUpload = (reqCode: string, mode: 'DIRECT' | 'OCR') => {
     setActiveReqCodeForUpload(reqCode);
+    setUploadMode(mode);
     if (fileInputDetailRef.current) {
       fileInputDetailRef.current.value = '';
       fileInputDetailRef.current.click();
@@ -84,75 +125,66 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
     const file = e.target.files?.[0];
     if (!file || !activeReqCodeForUpload || !recruit) return;
     const targetCode = activeReqCodeForUpload;
-    setScanningReqCode(targetCode);
+    const mode = uploadMode;
+    setUploadingReqCode(targetCode);
     setConsultationNotice(null);
 
     try {
-      const base64Data = await fileToBase64(file);
-      const ocrRes = await scanDocumentWithOCR(file, { requirementCode: targetCode });
+      let confianceScore: number | undefined;
+      let estSimule: boolean | undefined;
 
-      const newDoc: RecruitDocument = {
-        id: `doc-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-        codeRequirement: targetCode,
-        nomFichier: file.name,
-        typeMime: file.type || 'image/jpeg',
-        tailleKo: Math.max(1, Math.round(file.size / 1024)),
-        dateDepot: new Date().toISOString(),
-        deposeParMatricule: currentUser.matricule,
-        valide: true,
-        apercuUrl: base64Data,
-        estSimule: ocrRes.estSimule,
-        confianceScore: ocrRes.confianceScore
-      };
+      if (mode === 'OCR') {
+        const ocrRes = await scanDocumentWithOCR(file, { requirementCode: targetCode });
+        confianceScore = ocrRes.confianceScore;
+        estSimule = ocrRes.estSimule;
+      }
 
-      const updatedDocs = { ...(recruit.documents || {}), [targetCode]: newDoc };
-      const totalObligatoires = requirements.filter((r) => r.estObligatoire).length || 1;
-      const docsObligatoiresFournis = requirements.filter((r) => r.estObligatoire && updatedDocs[r.code]).length;
-      const taux = Math.min(100, Math.round((docsObligatoiresFournis / totalObligatoires) * 100));
-      const complet = docsObligatoiresFournis >= totalObligatoires;
-
-      await repositoryInstance.updateRecruit(
+      const attached = await repositoryInstance.attachBinaryDocumentToRecruit(
         recruit.id,
         {
-          documents: updatedDocs,
-          tauxCompletudeDossier: taux,
-          dossierComplet: complet
+          codeRequirement: targetCode,
+          file,
+          fileName: file.name,
+          mimeType: file.type,
+          confianceScore,
+          estSimule
         },
-        currentUser,
-        `Scan OCR.space & ajout document ${targetCode}`
+        currentUser
       );
 
-      recruit.documents = updatedDocs;
-      recruit.tauxCompletudeDossier = taux;
-      recruit.dossierComplet = complet;
+      recruit.documents = attached.recruit.documents;
+      recruit.tauxCompletudeDossier = attached.recruit.tauxCompletudeDossier;
+      recruit.dossierComplet = attached.recruit.dossierComplet;
 
-      if (onUploadDoc) {
-        await onUploadDoc(recruit.id, targetCode, file.name);
-      }
       if (onRefreshParent) {
         await onRefreshParent();
       }
 
-      setConsultationNotice(
-        L(
-          lang,
-          `Document "${file.name}" analysé avec succès via OCR.space (${ocrRes.confianceScore}% confiance) et rattaché au dossier.`,
-          `Document "${file.name}" scanned via OCR.space (${ocrRes.confianceScore}% confidence) and attached to the file.`,
-          `تم مسح الوثيقة "${file.name}" بنجاح عبر OCR.space (${ocrRes.confianceScore}% ثقة) وإرفاقها بالملف.`
-        )
-      );
-      setTimeout(() => setConsultationNotice(null), 5000);
-    } catch (err: any) {
-      setConsultationNotice(
-        L(
-          lang,
-          `Erreur lors du scan : ${err.message || "Impossible d'analyser le document"}`,
-          `Scan error: ${err.message || 'Unable to analyze document'}`,
-          `خطأ أثناء المسح: ${err.message || 'تعذر تحليل الوثيقة'}`
-        )
-      );
+      setConsultationNotice({
+        type: 'info',
+        text:
+          mode === 'OCR' && confianceScore !== undefined
+            ? L(
+                lang,
+                `Document « ${attached.document.nomFichier} » analysé (${confianceScore}% confiance) et enregistré dans IndexedDB (hors localStorage).`,
+                `Document "${attached.document.nomFichier}" scanned (${confianceScore}% confidence) and stored in IndexedDB (outside localStorage).`,
+                `تم مسح الوثيقة "${attached.document.nomFichier}" وحفظها في IndexedDB بنجاح.`
+              )
+            : L(
+                lang,
+                `Document « ${attached.document.nomFichier} » vérifié et enregistré dans IndexedDB (métadonnées seules dans localStorage).`,
+                `Document "${attached.document.nomFichier}" validated and stored in IndexedDB (metadata only in localStorage).`,
+                `تم التحقق من الوثيقة "${attached.document.nomFichier}" وحفظها في IndexedDB.`
+              )
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Impossible d'importer le document";
+      setConsultationNotice({
+        type: 'error',
+        text: msg
+      });
     } finally {
-      setScanningReqCode(null);
+      setUploadingReqCode(null);
       setActiveReqCodeForUpload(null);
     }
   };
@@ -170,22 +202,92 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
     return c.includes('CASIER') || c.includes('CNI') || c.includes('CIN') || c.includes('JUDICIAIRE') || c === 'DOC_CNI' || c === 'DOC_CASIER';
   };
 
-  const handleConsultSensitiveDoc = async (reqCode: string, docName: string) => {
-    if (!canAccessSensitive) return;
-    try {
-      await repositoryInstance.logSensitiveDataConsultation(recruit.id, reqCode, currentUser);
-      setConsultationNotice(
-        L(
+  const handleOpenRecruitDocument = async (reqCode: string, docName: string, isSensitive: boolean) => {
+    if (isSensitive && !canAccessSensitive) {
+      setConsultationNotice({
+        type: 'error',
+        text: L(
           lang,
-          `Consultation de "${docName}" consignée au registre d'audit sous le matricule ${currentUser.matricule}.`,
-          `Access to "${docName}" logged in the audit trail under employee ID ${currentUser.matricule}.`,
-          `تم تسجيل الاطلاع على "${docName}" في سجل التدقيق تحت الرقم المهني ${currentUser.matricule}.`
+          'Accès refusé : la consultation des pièces sensibles (CNI / Casier) est réservée aux rôles ADMIN et ADMINISTRATION.',
+          'Access denied: viewing sensitive files (ID card / background check) is restricted to ADMIN and ADMINISTRATION roles.',
+          'الولوج مرفوض: الاطلاع على الوثائق الحساسة محصور لأدوار الإدارة.'
         )
-      );
+      });
+      return;
+    }
+
+    setOpeningDocCode(reqCode);
+    setConsultationNotice(null);
+    try {
+      const opened = await repositoryInstance.openRecruitDocumentBinary(recruit.id, reqCode, currentUser);
       if (onRefreshParent) await onRefreshParent();
-      setTimeout(() => setConsultationNotice(null), 4000);
-    } catch (e) {
-      console.error(e);
+
+      let mediaType: TrainingContentMediaType | 'UNAVAILABLE' = 'UNAVAILABLE';
+      let unavailableReason: string | undefined;
+
+      if (opened.blob) {
+        if (opened.mimeType === 'application/pdf') {
+          mediaType = 'PDF';
+        } else if (opened.mimeType.startsWith('image/')) {
+          mediaType = 'IMAGE';
+        } else {
+          mediaType = 'UNAVAILABLE';
+          unavailableReason = L(
+            lang,
+            `Format binaire non prévisualisable en sécurité (${opened.mimeType}).`,
+            `Binary format cannot be safely previewed (${opened.mimeType}).`,
+            `صيغة الملف غير قابلة للمعاينة الآمنة (${opened.mimeType}).`
+          );
+        }
+      } else {
+        mediaType = 'UNAVAILABLE';
+        if (opened.status === 'BINAIRE_ABSENT_APRES_RESTAURATION') {
+          unavailableReason = L(
+            lang,
+            'Le fichier binaire n’est plus présent dans IndexedDB après restauration d’un snapshot JSON (les snapshots JSON ne contiennent que les métadonnées). Veuillez réimporter la pièce.',
+            'The binary file is missing from IndexedDB after restoring a metadata-only JSON snapshot. Please upload the document again.',
+            'الملف الثنائي غير موجود في IndexedDB بعد استرجاع نسخة JSON. يُرجى إعادة رفع الوثيقة.'
+          );
+        } else {
+          unavailableReason = L(
+            lang,
+            'Cette pièce dispose uniquement de métadonnées enregistrées (aucun fichier binaire stocké dans IndexedDB). Utilisez le bouton « Importer » pour joindre un PDF ou une image réelle.',
+            'This document has metadata only (no binary file stored in IndexedDB). Use the "Upload" button to attach a real PDF or image.',
+            'تتوفر هذه الوثيقة على بيانات وصفية فقط دون ملف ثنائي في IndexedDB. استخدم زر الاستيراد لإرفاق ملف PDF أو صورة.'
+          );
+        }
+      }
+
+      setDocViewerState({
+        isOpen: true,
+        title: `${docName} — ${recruit.nom} ${recruit.prenom}`,
+        subtitle: `${reqCode} • ${opened.fileName}`,
+        mediaType,
+        blob: opened.blob,
+        mimeType: opened.mimeType,
+        fileName: opened.fileName,
+        isSensitive,
+        unavailableReason
+      });
+
+      if (isSensitive) {
+        setConsultationNotice({
+          type: 'info',
+          text: L(
+            lang,
+            `Consultation de « ${docName} » consignée au journal d'audit (matricule ${currentUser.matricule}, sans CIN complet).`,
+            `Access to "${docName}" logged in the audit trail (ID ${currentUser.matricule}, without full National ID).`,
+            `تم تسجيل الاطلاع على "${docName}" في سجل التدقيق (${currentUser.matricule}).`
+          )
+        });
+      }
+    } catch (err: unknown) {
+      setConsultationNotice({
+        type: 'error',
+        text: err instanceof Error ? err.message : L(lang, 'Impossible d’ouvrir la pièce.', 'Unable to open document.', 'تعذر فتح الوثيقة.')
+      });
+    } finally {
+      setOpeningDocCode(null);
     }
   };
 
@@ -269,11 +371,30 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
 
           {/* Corps défilant */}
           <div className="p-6 overflow-y-auto space-y-6 text-sm">
-            {/* Notification de consultation de données sensibles */}
+            {/* Notification de consultation / import documentaire */}
             {consultationNotice && (
-              <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-blue-900 text-xs flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-blue-700 shrink-0" />
-                <span>{consultationNotice}</span>
+              <div
+                className={`p-3 rounded-xl text-xs flex items-start justify-between gap-2 border ${
+                  consultationNotice.type === 'error'
+                    ? 'bg-rose-50 border-rose-300 text-rose-900'
+                    : 'bg-blue-50 border-blue-200 text-blue-900'
+                }`}
+              >
+                <div className="flex items-start gap-2">
+                  {consultationNotice.type === 'error' ? (
+                    <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0 mt-0.5" />
+                  ) : (
+                    <ShieldCheck className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+                  )}
+                  <span>{consultationNotice.text}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setConsultationNotice(null)}
+                  className="font-bold underline shrink-0 cursor-pointer"
+                >
+                  {t.close}
+                </button>
               </div>
             )}
 
@@ -388,19 +509,25 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                   </span>
                 </div>
 
-                <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                <div className="p-2 rounded-lg bg-amber-50 border border-amber-200 text-[10px] text-amber-900 leading-relaxed">
+                  {getDocumentNotice(ANTIVIRUS_PRODUCTION_NOTICE, lang)}
+                </div>
+
+                <div className="space-y-1.5 max-h-60 overflow-y-auto pr-1">
                   {(requirements || []).map((req) => {
                     const doc = recruit.documents ? recruit.documents[req.code] : undefined;
                     const isSensitive = isSensitiveDocument(req.code);
                     const reqLabel = getDocRequirementLabel(req, lang);
+                    const hasBinaryInIdb = doc?.stockageBinaireStatut === 'DISPONIBLE_INDEXEDDB';
+                    const isMissingAfterRestore = doc?.stockageBinaireStatut === 'BINAIRE_ABSENT_APRES_RESTAURATION';
 
                     return (
                       <div
                         key={req.id}
                         className="p-2.5 rounded-lg bg-slate-50 border border-slate-100 text-xs space-y-1.5"
                       >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-2 min-w-0">
                             {doc ? (
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
                             ) : (
@@ -410,76 +537,116 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                                 }`}
                               />
                             )}
-                            <span className={`font-semibold ${doc ? 'text-slate-800' : 'text-slate-500'}`}>
+                            <span className={`font-semibold truncate ${doc ? 'text-slate-800' : 'text-slate-500'}`}>
                               {reqLabel}
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             {doc ? (
-                              <div className="flex items-center gap-1.5">
+                              <>
                                 <span className="text-[10px] text-emerald-700 font-mono font-bold bg-emerald-50 px-1.5 py-0.5 rounded-xs border border-emerald-200">
-                                  {L(lang, 'Fournie (Conforme)', 'Provided (Valid)', 'متوفرة (مطابقة)')}
+                                  {hasBinaryInIdb
+                                    ? L(lang, 'IndexedDB', 'IndexedDB', 'IndexedDB')
+                                    : isMissingAfterRestore
+                                    ? L(lang, 'Binaire absent', 'Binary missing', 'ملف مفقود')
+                                    : L(lang, 'Métadonnées', 'Metadata', 'بيانات')}
                                 </span>
                                 {doc.confianceScore !== undefined && (
                                   <span className="text-[10px] text-slate-500 font-mono bg-slate-100 px-1.5 py-0.5 rounded-xs">
                                     OCR: {doc.confianceScore}%
                                   </span>
                                 )}
-                              </div>
+                                {!isSensitive && (
+                                  <button
+                                    type="button"
+                                    disabled={openingDocCode === req.code}
+                                    onClick={() => handleOpenRecruitDocument(req.code, reqLabel, false)}
+                                    className="px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-[10px] flex items-center gap-1 cursor-pointer border border-blue-200"
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    <span>{L(lang, 'Ouvrir', 'Open', 'فتح')}</span>
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  disabled={uploadingReqCode === req.code}
+                                  onClick={() => handleTriggerDocUpload(req.code, 'DIRECT')}
+                                  className="px-2 py-0.5 rounded bg-white hover:bg-slate-100 text-slate-700 font-semibold text-[10px] flex items-center gap-1 cursor-pointer border border-slate-200"
+                                  title={L(lang, 'Remplacer par un fichier PDF ou image stocké dans IndexedDB', 'Replace with a PDF or image stored in IndexedDB', 'استبدال بملف PDF أو صورة')}
+                                >
+                                  <Upload className="w-3 h-3" />
+                                  <span>{L(lang, 'Importer', 'Upload', 'رفع')}</span>
+                                </button>
+                              </>
                             ) : (
-                              <div className="flex items-center gap-2">
+                              <>
                                 <span className="text-[10px] text-rose-600 font-bold bg-rose-50 px-1.5 py-0.5 rounded-xs border border-rose-200">
                                   {L(lang, 'Non fournie', 'Missing', 'غير متوفرة')}
                                 </span>
                                 <button
                                   type="button"
-                                  disabled={scanningReqCode === req.code}
-                                  onClick={() => handleTriggerDocScan(req.code)}
-                                  className="min-h-[26px] px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 disabled:opacity-50 text-blue-700 font-bold text-[10px] flex items-center gap-1 cursor-pointer border border-blue-200 shadow-2xs transition-colors"
-                                  title={L(lang, "Scanner ce document avec l'API OCR.space", 'Scan this document using OCR.space API', 'مسح هذه الوثيقة عبر OCR.space')}
+                                  disabled={uploadingReqCode === req.code}
+                                  onClick={() => handleTriggerDocUpload(req.code, 'DIRECT')}
+                                  className="min-h-[26px] px-2 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 text-emerald-800 font-bold text-[10px] flex items-center gap-1 cursor-pointer border border-emerald-200"
+                                  title={L(lang, 'Importer un PDF ou une image dans IndexedDB', 'Upload a PDF or image to IndexedDB', 'استيراد ملف PDF أو صورة')}
                                 >
-                                  {scanningReqCode === req.code ? (
-                                    <>
-                                      <Loader2 className="w-3 h-3 animate-spin text-blue-700" />
-                                      <span>{L(lang, 'Scan OCR...', 'Scanning...', 'جاري المسح...')}</span>
-                                    </>
+                                  {uploadingReqCode === req.code && uploadMode === 'DIRECT' ? (
+                                    <Loader2 className="w-3 h-3 animate-spin" />
                                   ) : (
-                                    <>
-                                      <Camera className="w-3 h-3 text-blue-700" />
-                                      <span>{L(lang, 'Scanner (OCR)', 'Scan (OCR)', 'مسح (OCR)')}</span>
-                                    </>
+                                    <Upload className="w-3 h-3" />
                                   )}
+                                  <span>{L(lang, 'Importer', 'Upload', 'رفع')}</span>
                                 </button>
-                              </div>
+                                {ocrStatus.available && (
+                                  <button
+                                    type="button"
+                                    disabled={uploadingReqCode === req.code}
+                                    onClick={() => handleTriggerDocUpload(req.code, 'OCR')}
+                                    className="min-h-[26px] px-2 py-0.5 rounded bg-blue-50 hover:bg-blue-100 disabled:opacity-50 text-blue-700 font-bold text-[10px] flex items-center gap-1 cursor-pointer border border-blue-200"
+                                  >
+                                    {uploadingReqCode === req.code && uploadMode === 'OCR' ? (
+                                      <Loader2 className="w-3 h-3 animate-spin" />
+                                    ) : (
+                                      <Camera className="w-3 h-3" />
+                                    )}
+                                    <span>{L(lang, 'OCR', 'OCR', 'OCR')}</span>
+                                  </button>
+                                )}
+                              </>
                             )}
                           </div>
                         </div>
 
-                        {/* Traitement spécifique des pièces très sensibles (Casier judiciaire & CNI) */}
+                        {/* Traitement spécifique des pièces sensibles (Casier judiciaire & CNI) */}
                         {isSensitive && (
-                          <div className="pt-1 border-t border-slate-200 flex items-center justify-between text-[11px]">
+                          <div className="pt-1 border-t border-slate-200 flex items-center justify-between gap-2 text-[11px]">
                             {canAccessSensitive ? (
-                              <div className="flex items-center justify-between w-full">
+                              <div className="flex items-center justify-between w-full gap-2">
                                 <span className="text-amber-800 flex items-center gap-1 font-medium">
-                                  <ShieldCheck className="w-3 h-3 text-amber-700" />
-                                  {L(lang, 'Pièce hautement confidentielle', 'Highly confidential document', 'وثيقة سرية للغاية')}
+                                  <ShieldCheck className="w-3 h-3 text-amber-700 shrink-0" />
+                                  {L(lang, 'Pièce sensible (contrôle démo)', 'Sensitive doc (demo check)', 'وثيقة حساسة')}
                                 </span>
                                 {doc && (
                                   <button
                                     type="button"
-                                    onClick={() => handleConsultSensitiveDoc(req.code, reqLabel)}
-                                    className="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold flex items-center gap-1 cursor-pointer border border-blue-200 shadow-2xs"
+                                    disabled={openingDocCode === req.code}
+                                    onClick={() => handleOpenRecruitDocument(req.code, reqLabel, true)}
+                                    className="px-2 py-1 rounded bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold flex items-center gap-1 cursor-pointer border border-blue-200 shadow-2xs shrink-0"
                                   >
                                     <Eye className="w-3 h-3" />
-                                    <span>{L(lang, 'Consulter (Journalisé)', 'View (Audit Logged)', 'عرض (مسجل)')}</span>
+                                    <span>
+                                      {openingDocCode === req.code
+                                        ? L(lang, 'Ouverture...', 'Opening...', 'جاري الفتح...')
+                                        : L(lang, 'Ouvrir (Journalisé)', 'Open (Audit Logged)', 'فتح (مسجل)')}
+                                    </span>
                                   </button>
                                 )}
                               </div>
                             ) : (
                               <div className="w-full flex items-center gap-1.5 text-slate-500 bg-slate-100 p-1.5 rounded text-[10px]">
                                 <Lock className="w-3 h-3 text-slate-400 shrink-0" />
-                                <span>{L(lang, "Fichier verrouillé : consultation réservée à l'Administration RH", 'Locked file: access restricted to HR Administration', 'ملف مقفل: الولوج محصور لإدارة الموارد البشرية')}</span>
+                                <span>{L(lang, "Fichier verrouillé : consultation réservée à l'Administration RH (rôle démo)", 'Locked file: access restricted to HR Administration (demo role)', 'ملف مقفل: الولوج محصور لإدارة الموارد البشرية')}</span>
                               </div>
                             )}
                           </div>
@@ -488,6 +655,9 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                     );
                   })}
                 </div>
+                <p className="text-[10px] text-slate-500 leading-relaxed">
+                  {getDocumentNotice(PRODUCTION_AUTH_DOC_REMINDER, lang)}
+                </p>
               </div>
 
               {/* Étape 2 : École de formation (5 jours) */}
@@ -562,9 +732,24 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div>
-                    <span className="text-slate-400 block">{L(lang, 'Conformité Carré Magique', 'Magic Square Compliance', 'مطابقة المربع السحري')}</span>
+                    <span className="text-slate-400 block">{L(lang, 'Score Carré Magique', 'Magic Square Score', 'نتيجة المربع السحري')}</span>
                     <span className="font-bold text-slate-800 font-mono">
-                      {recruit.carreMagiquePointsConformes}/16 {L(lang, 'points', 'pts', 'نقطة')} ({metrics.scoreConformiteCarreMagiquePourcent}%)
+                      {recruit.carreMagiqueScorePourcent !== undefined && recruit.carreMagiqueScorePourcent !== null ? (
+                        <>
+                          {recruit.carreMagiqueScorePourcent}%
+                          {recruit.carreMagiqueCompletudePourcent !== undefined && (
+                            <span className="text-[11px] font-normal text-slate-500 ml-1">
+                              ({L(lang, 'complétude', 'completeness')} {recruit.carreMagiqueCompletudePourcent}%)
+                            </span>
+                          )}
+                        </>
+                      ) : recruit.carreMagiquePointsConformes > 0 ? (
+                        <>
+                          {recruit.carreMagiquePointsConformes}/16 {L(lang, 'pts (hérité)', 'pts (legacy)', 'نقطة (قديم)')} ({metrics.scoreConformiteCarreMagiquePourcent}%)
+                        </>
+                      ) : (
+                        L(lang, 'Non évalué', 'Not evaluated', 'غير مقيّم')
+                      )}
                     </span>
                   </div>
                   <div>
@@ -581,7 +766,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
             <div className="border border-slate-200 rounded-xl p-4 bg-slate-50 space-y-3">
               <h3 className="font-bold text-xs text-slate-500 uppercase tracking-wider flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                {L(lang, 'Visas & Habilitation Finale (Poka-Yoke & Traçabilité)', 'Sign-offs & Final Certification (Poka-Yoke & Traceability)', 'التأشيرات والتأهيل النهائي')}
+                {L(lang, 'Visas de démonstration (non authentifiés) & Habilitation', 'Demonstration Visas (Unauthenticated) & Qualification', 'تأشيرات تجريبية (غير مصادق عليها) والتأهيل')}
               </h3>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
                 <div className="p-3 bg-white rounded-lg border border-slate-200 flex items-center justify-between">
@@ -589,8 +774,8 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                     <span className="font-bold text-slate-800 block">{t.visaQuality}</span>
                     <span className="text-slate-500 text-[11px]">
                       {recruit.visaQualite
-                        ? L(lang, `Signé par ${recruit.visaQualitePar}`, `Signed by ${recruit.visaQualitePar}`, `موقع من طرف ${recruit.visaQualitePar}`)
-                        : L(lang, 'En attente de visa Qualité', 'Awaiting Quality sign-off', 'في انتظار تأشيرة الجودة')}
+                        ? L(lang, `Visé (démo) par ${recruit.visaQualitePar}`, `Demo visa by ${recruit.visaQualitePar}`, `تأشيرة تجريبية من ${recruit.visaQualitePar}`)
+                        : L(lang, 'En attente de visa Qualité', 'Awaiting Quality visa', 'في انتظار تأشيرة الجودة')}
                     </span>
                   </div>
                   <span
@@ -598,7 +783,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                       recruit.visaQualite ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
-                    {recruit.visaQualite ? L(lang, 'Visé', 'Signed', 'مؤشر') : L(lang, 'Non visé', 'Pending', 'غير مؤشر')}
+                    {recruit.visaQualite ? L(lang, 'Visé (démo)', 'Demo visa', 'مؤشر (تجريبي)') : L(lang, 'Non visé', 'Pending', 'غير مؤشر')}
                   </span>
                 </div>
 
@@ -607,8 +792,8 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                     <span className="font-bold text-slate-800 block">{t.visaProd}</span>
                     <span className="text-slate-500 text-[11px]">
                       {recruit.visaProduction
-                        ? L(lang, `Signé par ${recruit.visaProductionPar}`, `Signed by ${recruit.visaProductionPar}`, `موقع من طرف ${recruit.visaProductionPar}`)
-                        : L(lang, 'En attente de visa RFM', 'Awaiting Production (RFM) sign-off', 'في انتظار تأشيرة الإنتاج')}
+                        ? L(lang, `Visé (démo) par ${recruit.visaProductionPar}`, `Demo visa by ${recruit.visaProductionPar}`, `تأشيرة تجريبية من ${recruit.visaProductionPar}`)
+                        : L(lang, 'En attente de visa RFM', 'Awaiting Production (RFM) visa', 'في انتظار تأشيرة الإنتاج')}
                     </span>
                   </div>
                   <span
@@ -616,7 +801,7 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
                       recruit.visaProduction ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
-                    {recruit.visaProduction ? L(lang, 'Visé', 'Signed', 'مؤشر') : L(lang, 'Non visé', 'Pending', 'غير مؤشر')}
+                    {recruit.visaProduction ? L(lang, 'Visé (démo)', 'Demo visa', 'مؤشر (تجريبي)') : L(lang, 'Non visé', 'Pending', 'غير مؤشر')}
                   </span>
                 </div>
               </div>
@@ -645,25 +830,31 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2">
-              {recruit.statut === 'EN_ECOLE' && (
+              {recruit.statut === 'EN_ECOLE' && onNavigateToModule && (
                 <button
                   type="button"
-                  onClick={() => onOpenPokaYokeAction && onOpenPokaYokeAction('AFFECTATION_POSTE', recruit)}
+                  onClick={() => {
+                    onClose();
+                    onNavigateToModule('AFFECTATION');
+                  }}
                   className="min-h-[48px] px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-semibold text-xs md:text-sm flex items-center gap-2 shadow-xs cursor-pointer"
                 >
                   <Wrench className="w-4 h-4" />
-                  <span>{L(lang, 'Affecter au poste (Poka-Yoke)', 'Assign to Workstation (Poka-Yoke)', 'التوجيه للمركز (بوكا-يوكي)')}</span>
+                  <span>{L(lang, 'Ouvrir module Affectation', 'Open Assignment Module', 'فتح وحدة التوجيه')}</span>
                 </button>
               )}
 
-              {recruit.statut === 'EN_APPRENTISSAGE_POSTE' && (
+              {recruit.statut === 'EN_APPRENTISSAGE_POSTE' && onNavigateToModule && (
                 <button
                   type="button"
-                  onClick={() => onOpenPokaYokeAction && onOpenPokaYokeAction('VALIDATION_FINALE_QUALIFICATION', recruit)}
+                  onClick={() => {
+                    onClose();
+                    onNavigateToModule('QUALIFICATION');
+                  }}
                   className="min-h-[48px] px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs md:text-sm flex items-center gap-2 shadow-xs cursor-pointer"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>{L(lang, 'Viser la qualification', 'Sign off Qualification', 'التأشير على التأهيل')}</span>
+                  <span>{L(lang, 'Ouvrir module Qualification', 'Open Qualification Module', 'فتح وحدة التأهيل')}</span>
                 </button>
               )}
 
@@ -754,12 +945,36 @@ export const RecruitDetailModal: React.FC<RecruitDetailModalProps> = ({
           </div>
         </div>
       )}
-      {/* Input de fichier masqué pour numérisation directe OCR */}
+      {/* Visionneuse réelle de document recrue (PDF.js / Image / Indisponible — chargée à la demande) */}
+      {docViewerState.isOpen && (
+        <Suspense fallback={null}>
+          <DocumentViewerModal
+            isOpen={docViewerState.isOpen}
+            onClose={() =>
+              setDocViewerState({
+                isOpen: false,
+                title: '',
+                mediaType: 'UNAVAILABLE'
+              })
+            }
+            lang={lang}
+            title={docViewerState.title}
+            subtitle={docViewerState.subtitle}
+            mediaType={docViewerState.mediaType}
+            blob={docViewerState.blob}
+            mimeType={docViewerState.mimeType}
+            fileName={docViewerState.fileName}
+            isSensitiveRecruitDoc={Boolean(docViewerState.isSensitive)}
+            unavailableReason={docViewerState.unavailableReason}
+          />
+        </Suspense>
+      )}
+
+      {/* Input de fichier masqué pour import réel dans IndexedDB (PDF / PNG / JPG / WebP) */}
       <input
         ref={fileInputDetailRef}
         type="file"
-        accept="image/*,application/pdf"
-        capture="environment"
+        accept="application/pdf,image/png,image/jpeg,image/webp,.pdf,.png,.jpg,.jpeg,.webp"
         className="hidden"
         onChange={handleDocFileSelected}
       />

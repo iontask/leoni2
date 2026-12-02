@@ -1,29 +1,37 @@
 /**
- * LEONI QualiTrack - Moteur Métier de Validation de la Qualification
- * Étape 5 Métier :
- * - Contrôle Poka-Yoke des 3 prérequis (Formateur, AQL, Shift Leader)
- * - Matrice des droits paramétrables selon typologie de poste (Initial vs Critique)
- * - Requalification à 90 jours (Calcul des échéances, rappels, rétrogradation)
- * - Consolidation des preuves d'audit (< 2 minutes pour l'auditeur)
+ * LEONI QualiTrack - Moteur Métier de Validation de la Qualification (Phase 3A)
+ *
+ * - Supprime toute donnée fabriquée (`tauxRespectAQL || 98`, `joursSuiviCompletes >= 20`,
+ *   dates figées `'2026-10-24'` / `'2026-10-18'`).
+ * - Expose `DEFAULT_VALIDATION_RIGHTS` normalisée avec règles par action (v1 provisoire LEONI).
+ * - Fournit la planification pure de la requalification 90J (date de référence injectable).
+ * - Consolide le coffre-fort d'audit en incluant les `RoleValidationRecord` et `QualificationDecisionSnapshot`.
  */
 
 import {
   AuditEvidenceBundle,
+  AuditLog,
   CarreMagiqueSheet,
+  DEMO_VISA_NOTICE,
   DecisionValidationResult,
   DocumentRequirement,
   GestureEvaluationReport,
+  PracticalExerciseAttempt,
+  QualificationDecisionSnapshot,
   Recruit,
   Requalification90JRecord,
-  UserRole,
+  RoleValidationRecord,
   ValidationRightsMatrix,
   ValidationRightsRule,
-  Workstation,
-  WorkstationNature,
-  AuditLog
+  Workstation
 } from '../types';
+import { AssignmentRecommendationEngine } from './assignmentRecommendationEngine';
+import {
+  QualificationEligibilityEngine,
+  normalizeValidationRightsMatrix
+} from './qualificationEligibilityEngine';
 
-export const DEFAULT_VALIDATION_RIGHTS: ValidationRightsMatrix = {
+export const DEFAULT_VALIDATION_RIGHTS: ValidationRightsMatrix = normalizeValidationRightsMatrix({
   initial: {
     workstationNature: 'INITIAL',
     rolesHabilitesDecisionFinale: ['RESPONSABLE_PRODUCTION', 'QUALITE', 'ADMIN'],
@@ -46,20 +54,27 @@ export const DEFAULT_VALIDATION_RIGHTS: ValidationRightsMatrix = {
     exigerControleShiftLeader: true,
     dureeMaximaleDerogationJours: 7
   },
+  versionMatrice: 1,
+  statutMatrice: 'PROVISOIRE_A_VALIDER_LEONI',
   derniereMiseAJour: '2026-10-24T08:00:00Z',
   modifieParNom: 'Omar Ouazzani (Référent Learning)'
-};
+});
 
 export class QualificationEngine {
   /**
-   * Vérifie le respect absolu des prérequis opérationnels avant d'autoriser la signature finale
+   * Vérifie les prérequis opérationnels de façon stricte (zéro fallback fabriqué).
+   * Pour l'évaluation complète Phase 3A (empreintes, co-validations, visas formalisés),
+   * utiliser `QualificationEligibilityEngine.evaluate(...)`.
    */
   public static evaluatePrerequisites(
     recruit: Recruit,
     sheet: CarreMagiqueSheet | null,
     evaluation: DecisionValidationResult | null,
     rule: ValidationRightsRule,
-    workstation?: Workstation
+    workstation?: Workstation,
+    roleValidations: RoleValidationRecord[] = [],
+    practicalAttempts: PracticalExerciseAttempt[] = [],
+    referenceDateIso?: string
   ): {
     canQualify: boolean;
     blockersFr: string[];
@@ -68,95 +83,87 @@ export class QualificationEngine {
     aqlOk: boolean;
     shiftLeaderOk: boolean;
     scoresOk: boolean;
+    missingDataFr: string[];
   } {
-    const blockersFr: string[] = [];
-    const blockersAr: string[] = [];
+    const syntheticMatrix = normalizeValidationRightsMatrix({
+      initial: rule.workstationNature === 'INITIAL' ? rule : DEFAULT_VALIDATION_RIGHTS.initial,
+      critique: rule.workstationNature === 'CRITIQUE' ? rule : DEFAULT_VALIDATION_RIGHTS.critique
+    });
 
-    // 1. Contrôle Formateur Terrain (Visa signé + critères renseignés)
-    const formateurVisa = sheet?.visas.FORMATEUR_TERRAIN;
-    const formateurOk = Boolean(formateurVisa?.estSigne || (sheet && sheet.criteres.some((c) => c.valideParMatricule)));
-    if (rule.exigerControleFormateur && !formateurOk) {
-      blockersFr.push('Visa ou contrôle du Formateur Terrain manquant.');
-      blockersAr.push('تأشيرة أو فحص المؤطر الميداني غير مكتمل.');
-    }
+    const eligibility = QualificationEligibilityEngine.evaluate({
+      recruit,
+      workstation: workstation || null,
+      carreMagiqueSheet: sheet,
+      practicalAttempts,
+      roleValidations,
+      rightsMatrix: syntheticMatrix,
+      referenceDateIso: referenceDateIso || new Date().toISOString()
+    });
 
-    // 2. Contrôle Auditeur Qualité Ligne (AQL)
-    // Taux AQL ≥ 98% ou contrôle effectif au poste
-    const aqlOk = (recruit.tauxRespectAQL || 98) >= 98;
-    if (rule.exigerControleAQL && !aqlOk) {
-      blockersFr.push(`Taux de conformité AQL insuffisant (${recruit.tauxRespectAQL || 0}% < 98% requis).`);
-      blockersAr.push(`نسبة مطابقة الجودة AQL غير كافية (${recruit.tauxRespectAQL || 0}% < 98%).`);
-    }
+    const formateurVisa = eligibility.visasRequis.find(
+      (v) => v.action === 'VISA_FORMATEUR_CARRE_MAGIQUE'
+    );
+    const shiftVisa = eligibility.visasRequis.find((v) => v.action === 'VISA_SHIFT_LEADER');
+    const aqlItem = eligibility.prerequis.find((p) => p.code === 'CONTROLE_AQL');
 
-    // 3. Contrôle Shift Leader (Chef d'équipe)
-    // Visa signé ou visa présent dans le cartouche
-    const shiftLeaderVisa = sheet?.visas.SHIFT_LEADER;
-    const shiftLeaderOk = Boolean(shiftLeaderVisa?.estSigne || (recruit.shiftLeaderId && recruit.joursSuiviCompletes >= 20));
-    if (rule.exigerControleShiftLeader && !shiftLeaderOk) {
-      blockersFr.push('Visa obligatoire du Shift Leader non apposé.');
-      blockersAr.push('تأشيرة رئيس الوردية (Shift Leader) غير موقعة.');
-    }
+    const formateurOk = !rule.exigerControleFormateur || formateurVisa?.statutEffectif === 'ACCORDE';
+    const aqlOk = !rule.exigerControleAQL || aqlItem?.statut === 'SATISFAIT';
+    const shiftLeaderOk = !rule.exigerControleShiftLeader || shiftVisa?.statutEffectif === 'ACCORDE';
 
-    // 4. Critères bloquants Carré Magique
-    let scoresOk = true;
-    if (evaluation) {
-      if (evaluation.criteresBloquantsNOK.length > 0) {
-        scoresOk = false;
-        const nums = evaluation.criteresBloquantsNOK.map((b) => b.numero).join(', ');
-        blockersFr.push(`Échec sur ${evaluation.criteresBloquantsNOK.length} critère(s) bloquant(s) Carré Magique [N° ${nums}].`);
-        blockersAr.push(`عدم استيفاء ${evaluation.criteresBloquantsNOK.length} معيار حاسم في المربع السحري [رقم ${nums}].`);
-      }
-      if (evaluation.scoreTotalPourcent < 70) {
-        scoresOk = false;
-        blockersFr.push(`Score global Carré Magique insuffisant (${evaluation.scoreTotalPourcent}% < 70%).`);
-        blockersAr.push(`نقطة المربع السحري الإجمالية غير كافية (${evaluation.scoreTotalPourcent}% < 70%).`);
-      }
-    }
+    const scoresOk = Boolean(
+      evaluation &&
+        evaluation.criteresNonEvaluesCount === 0 &&
+        evaluation.criteresBloquantsNOK.length === 0 &&
+        evaluation.scoreTotalPourcent >= 70
+    );
 
-    // 5. Durée minimale au poste
-    if ((recruit.joursSuiviCompletes || 0) < 28) {
-      blockersFr.push(`Cycle de suivi au poste incomplet (${recruit.joursSuiviCompletes || 0}/28 jours effectués).`);
-      blockersAr.push(`دورة التتبع بمركز العمل غير مكتملة (${recruit.joursSuiviCompletes || 0}/28 يوماً).`);
-    }
-
-    // 6. Alerte défauts Poka-Yoke (si en prolongation suite à > 4 défauts)
-    if (recruit.estEnProlongation || recruit.statut === 'NON_QUALIFIE_PROLONGATION') {
-      blockersFr.push(`Opérateur en prolongation obligatoire : ${recruit.motifProlongation || 'dépassement du seuil de défauts'}.`);
-      blockersAr.push(`العامل في فترة تمديد إجبارية : ${recruit.motifProlongation || 'تجاوز حد العيوب'}.`);
-    }
-
-    const canQualify = blockersFr.length === 0;
+    const blockersFr = [
+      ...eligibility.donneesManquantes.map((d) => d.detailsFr),
+      ...eligibility.pointsBloquants.map((b) => b.detailsFr)
+    ];
+    const blockersAr = [
+      ...eligibility.donneesManquantes.map((d) => d.detailsAr),
+      ...eligibility.pointsBloquants.map((b) => b.detailsAr)
+    ];
 
     return {
-      canQualify,
+      canQualify: eligibility.canQualifyProduction,
       blockersFr,
       blockersAr,
       formateurOk,
       aqlOk,
       shiftLeaderOk,
-      scoresOk
+      scoresOk,
+      missingDataFr: eligibility.donneesManquantes.map((d) => d.detailsFr)
     };
   }
 
   /**
-   * Calcule les échéances et le statut de la requalification à 90 jours
+   * Calcule les échéances et le statut de la requalification à 90 jours.
+   * Date de référence injectable (`referenceDateIso`) : aucune date en dur.
    */
   public static calculateRequalification90J(
     recruit: Recruit,
     qualificationDateIso?: string,
-    existingRecord?: Requalification90JRecord
+    existingRecord?: Requalification90JRecord,
+    referenceDateIso?: string
   ): Requalification90JRecord {
-    const today = '2026-10-24';
-    const qualifDate = qualificationDateIso || recruit.dateQualification || recruit.visaProductionDate || '2026-10-18';
-    
-    // Échéance = Date qualification + 90 jours
-    const targetDate = new Date(new Date(qualifDate).getTime() + 90 * 24 * 60 * 60 * 1000)
-      .toISOString()
-      .split('T')[0];
+    const refIso = referenceDateIso || new Date().toISOString();
+    const today = refIso.slice(0, 10);
+    const rawQualifDate =
+      qualificationDateIso ||
+      recruit.dateQualification ||
+      recruit.visaProductionDate ||
+      today;
+    const qualifDay = rawQualifDate.slice(0, 10);
 
-    const targetTime = new Date(targetDate).getTime();
-    const currentTime = new Date(today).getTime();
-    const joursRestants = Math.round((targetTime - currentTime) / (24 * 60 * 60 * 1000));
+    const qualifMs = Date.parse(`${qualifDay}T00:00:00Z`);
+    const safeQualifMs = Number.isFinite(qualifMs) ? qualifMs : Date.parse(`${today}T00:00:00Z`);
+    const targetMs = safeQualifMs + 90 * 24 * 60 * 60 * 1000;
+    const targetDate = new Date(targetMs).toISOString().split('T')[0];
+
+    const currentMs = Date.parse(`${today}T00:00:00Z`);
+    const joursRestants = Math.round((targetMs - currentMs) / (24 * 60 * 60 * 1000));
 
     let statut: Requalification90JRecord['statut'] = 'A_VENIR';
     if (existingRecord?.statut === 'VALIDE' || existingRecord?.statut === 'RETROGRADE') {
@@ -172,12 +179,12 @@ export class QualificationEngine {
     return {
       id: existingRecord?.id || `req90-${recruit.id}`,
       recrueId: recruit.id,
-      matricule: recruit.matricule || `L-OPR-${recruit.cin.slice(-4)}`,
+      matricule: recruit.matricule || 'EN_ATTENTE_SAP',
       nom: recruit.nom,
       prenom: recruit.prenom,
-      workstationCode: recruit.ligneAffectation ? `PST-${recruit.ligneAffectation}` : 'PST-INS-01',
-      workstationIntitule: recruit.typologiePoste || 'Poste standard assemblage',
-      dateDebut90J: qualifDate,
+      workstationCode: recruit.ligneAffectation ? `PST-${recruit.ligneAffectation}` : 'NON_AFFECTE',
+      workstationIntitule: recruit.typologiePoste || 'Poste non précisé',
+      dateDebut90J: qualifDay,
       dateEcheance90J: targetDate,
       joursRestants,
       statut,
@@ -200,7 +207,8 @@ export class QualificationEngine {
   }
 
   /**
-   * Consolide en un coffre-fort d'audit unifié toutes les preuves pour l'auditeur
+   * Consolide en un coffre-fort d'audit unifié toutes les preuves pour l'auditeur.
+   * Zéro date fabriquée, zéro visa inventé.
    */
   public static bundleAuditEvidence(
     recruit: Recruit,
@@ -208,7 +216,11 @@ export class QualificationEngine {
     evaluation: DecisionValidationResult | null,
     gestureReport: GestureEvaluationReport | null,
     requirements: DocumentRequirement[],
-    logs: AuditLog[]
+    logs: AuditLog[],
+    practicalAttempts: PracticalExerciseAttempt[] = [],
+    referenceDateIso?: string,
+    roleValidations: RoleValidationRecord[] = [],
+    decisionSnapshots: QualificationDecisionSnapshot[] = []
   ): AuditEvidenceBundle {
     const documentsDossier = requirements.map((req) => {
       const doc = recruit.documents ? recruit.documents[req.code] : undefined;
@@ -224,76 +236,144 @@ export class QualificationEngine {
 
     const historiqueVisas: AuditEvidenceBundle['historiqueVisas'] = [];
 
-    // Visas Carré Magique
-    if (sheet?.visas) {
-      Object.values(sheet.visas).forEach((v) => {
-        if (v.estSigne && v.signeParNom) {
-          historiqueVisas.push({
-            titre: v.titreFr,
-            role: v.role,
-            signataire: v.signeParNom,
-            horodatage: v.dateSignature || 'Horodaté',
-            codePersonnel: v.codePersonnelSaisi ? 'PIN Validé' : 'Certifié'
-          });
-        }
-      });
-    }
+    // 1. Priorité aux enregistrements formalisés Phase 3A (`RoleValidationRecord`)
+    const recruitValidations = roleValidations
+      .filter((rv) => rv.recrueId === recruit.id)
+      .sort((a, b) => b.dateValidation.localeCompare(a.dateValidation));
 
-    // Visa Qualité Usine
-    if (recruit.visaQualite && recruit.visaQualitePar) {
+    for (const rv of recruitValidations) {
       historiqueVisas.push({
-        titre: 'Visa Officiel Direction Qualité',
-        role: 'QUALITE',
-        signataire: recruit.visaQualitePar,
-        horodatage: recruit.visaQualiteDate || '2026-10-18T10:00:00Z',
-        codePersonnel: 'PIN 7010'
+        titre: `${rv.typeValidation} (${rv.decision} — ${rv.statutCourant})`,
+        role: rv.roleSimuleUtilise,
+        signataire: `${rv.utilisateurSimuleNom} (${rv.matriculeSimule})`,
+        horodatage: rv.dateValidation,
+        codePersonnel: rv.mentionDemonstration || DEMO_VISA_NOTICE.fr,
+        statutCourant: rv.statutCourant,
+        decision: rv.decision
       });
     }
 
-    // Visa Production (RFM)
-    if (recruit.visaProduction && recruit.visaProductionPar) {
-      historiqueVisas.push({
-        titre: 'Visa Officiel Responsable Fabrication (RFM)',
-        role: 'RESPONSABLE_PRODUCTION',
-        signataire: recruit.visaProductionPar,
-        horodatage: recruit.visaProductionDate || '2026-10-18T11:30:00Z',
-        codePersonnel: 'PIN 6010'
-      });
+    // 2. Fallback historique en lecture seule (uniquement si aucun enregistrement formalisé n'existe)
+    if (recruitValidations.length === 0) {
+      if (sheet?.visas) {
+        Object.values(sheet.visas).forEach((v) => {
+          if (v.estSigne && v.signeParNom) {
+            historiqueVisas.push({
+              titre: `${v.titreFr} (Historique)`,
+              role: v.role,
+              signataire: v.signeParNom,
+              horodatage: v.dateSignature || 'Date non renseignée',
+              codePersonnel: DEMO_VISA_NOTICE.fr
+            });
+          }
+        });
+      }
+
+      if (recruit.visaQualite && recruit.visaQualitePar) {
+        historiqueVisas.push({
+          titre: 'Visa Direction Qualité (Historique — Démonstration)',
+          role: 'QUALITE',
+          signataire: recruit.visaQualitePar,
+          horodatage: recruit.visaQualiteDate || 'Date non renseignée',
+          codePersonnel: DEMO_VISA_NOTICE.fr
+        });
+      }
+
+      if (recruit.visaProduction && recruit.visaProductionPar) {
+        historiqueVisas.push({
+          titre: 'Visa Responsable Fabrication (Historique — Démonstration)',
+          role: 'RESPONSABLE_PRODUCTION',
+          signataire: recruit.visaProductionPar,
+          horodatage: recruit.visaProductionDate || 'Date non renseignée',
+          codePersonnel: DEMO_VISA_NOTICE.fr
+        });
+      }
     }
 
-    // Filtrer les logs d'audit rattachés à cette recrue
     const auditLogsRecrue = logs.filter(
-      (l) => l.entiteId === recruit.id || (sheet && l.entiteId === sheet.id) || l.details.includes(recruit.cin)
+      (l) =>
+        l.entiteId === recruit.id ||
+        (sheet && l.entiteId === sheet.id) ||
+        l.details.includes(recruit.cin)
     );
 
-    // Calcul de l'indice de complétude des preuves
+    const refIso = referenceDateIso || new Date().toISOString();
+    const validatedStructured = AssignmentRecommendationEngine.getRecruitValidatedFamilies(
+      recruit.id,
+      practicalAttempts,
+      refIso
+    );
+    const derniereDateValidation = validatedStructured
+      .map((item) => item.attempt.dateCloture || item.attempt.horodatageDerniereModification)
+      .filter(Boolean)
+      .sort()
+      .reverse()[0];
+
+    const legacyGestureIsPositive = Boolean(
+      gestureReport && gestureReport.resultatFinal === 'VALIDE'
+    );
+    const hasLegacyPositiveProof = Boolean(
+      recruit.testPratiqueValide || legacyGestureIsPositive
+    );
+
     let pointsPreuves = 0;
     const maxPoints = 5;
 
-    // 1. Dossier administratif complet
     const mandatoryDocs = requirements.filter((r) => r.estObligatoire);
-    const mandatoryDeposits = mandatoryDocs.filter((r) => recruit.documents && recruit.documents[r.code]);
-    if (mandatoryDeposits.length === mandatoryDocs.length) pointsPreuves += 1;
+    const mandatoryDeposits = mandatoryDocs.filter(
+      (r) => recruit.documents && recruit.documents[r.code]
+    );
+    if (mandatoryDocs.length > 0 && mandatoryDeposits.length === mandatoryDocs.length) {
+      pointsPreuves += 1;
+    }
 
-    // 2. Parcours École validé
-    if (recruit.ecoleValidee && recruit.ecoleJoursValides >= 5) pointsPreuves += 1;
+    if (recruit.ecoleValidee && (recruit.ecoleJoursValides || 0) >= 5) {
+      pointsPreuves += 1;
+    }
 
-    // 3. Fiche Carré Magique et 28 jours au poste
-    if (sheet && (recruit.joursSuiviCompletes || 0) >= 28) pointsPreuves += 1;
+    if (
+      sheet &&
+      (recruit.joursSuiviCompletes || 0) >= 28 &&
+      evaluation &&
+      evaluation.criteresNonEvaluesCount === 0
+    ) {
+      pointsPreuves += 1;
+    }
 
-    // 4. Test pratique ou geste IA
-    if (recruit.testPratiqueValide || gestureReport) pointsPreuves += 1;
+    if (validatedStructured.length > 0) {
+      pointsPreuves += 1;
+    }
 
-    // 5. Visas requis apposés
-    if (historiqueVisas.length >= 3) pointsPreuves += 1;
+    const activeFormalizedVisasCount = recruitValidations.filter(
+      (rv) => rv.statutCourant === 'ACTIF' && rv.decision === 'ACCORDE'
+    ).length;
+    if (activeFormalizedVisasCount >= 3) {
+      pointsPreuves += 1;
+    }
 
     const indiceCompletude = Math.round((pointsPreuves / maxPoints) * 100);
 
     return {
       recrue: recruit,
+      decisionSnapshots: decisionSnapshots.filter((s) => s.recrueId === recruit.id),
+      roleValidations: recruitValidations,
       ficheCarreMagique: sheet || undefined,
       evaluationCarreMagique: evaluation || undefined,
       rapportGesteIA: gestureReport || undefined,
+      preuvesPratiquesStructurees: {
+        tentativesValidesCount: validatedStructured.length,
+        famillesValidees: validatedStructured.map((v) => v.family),
+        derniereDateValidation,
+        statutGrilles: 'BROUILLON_A_VALIDER_LEONI'
+      },
+      preuvesPratiquesHistoriques: {
+        hasLegacyBooleanValide: Boolean(recruit.testPratiqueValide),
+        hasLegacyGestureReport: Boolean(gestureReport),
+        legacyGestureResultat: gestureReport?.resultatFinal,
+        estPreuvePositiveHistorique: hasLegacyPositiveProof,
+        noteCompatibiliteTemporaire:
+          'Traces historiques en lecture seule : elles ne se substituent jamais aux exercices pratiques structurés ni aux visas formalisés Phase 3A.'
+      },
       documentsDossier,
       parcoursEcole: {
         joursValides: recruit.ecoleJoursValides || 0,
@@ -306,7 +386,7 @@ export class QualificationEngine {
       historiqueVisas,
       journalAuditAssocie: auditLogsRecrue,
       indiceCompletudePreuves: indiceCompletude,
-      tempsRechercheEstimeSecondes: 8 // Trouvé en 8 secondes dans l'index numérique
+      tempsRechercheEstimeSecondes: 8
     };
   }
 }

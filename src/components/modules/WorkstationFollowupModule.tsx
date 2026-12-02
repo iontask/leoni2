@@ -7,12 +7,12 @@
  * 3. Évaluation Carré Magique par phases avec coefficients et numérotation officielle (1..18, 20, 21..24, 26, 28, 29 et R1..R7)
  * 4. Règles de progression Poka-Yoke (Niveau suivant verrouillé si critère NOK)
  * 5. Dispositif de décision finale (Critères bloquants 15, 16, 17, 18, 20, 26, 29 affichés avant le score)
- * 6. Cartouche des 4 visas certifiés par code personnel (Formateur, Shift Leader, RFM, Qualité)
+ * 6. Cartouche des 4 visas de démonstration (non authentifiés) par rôle simulé (Formateur, Shift Leader, RFM, Qualité)
  * 7. Écrans : Grille 28j pensée tablette, vue "À faire aujourd'hui" pour le formateur, export PDF / impression canevas officiel
  * 8. Banc d'essai automatique vérifiant les 3 cas d'école du canevas Excel LEONI.
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import {
   Layers,
   Calendar,
@@ -29,22 +29,33 @@ import {
   Filter
 } from 'lucide-react';
 import { Recruit, UserProfile, Language, SystemParameter } from '../../types';
-import { CarreMagiqueSheet, CarreMagiqueVisaRole, WorkstationDailyRecord } from '../../types/carreMagique';
+import {
+  CarreMagiqueSheet,
+  CarreMagiqueVisaRole,
+  EvaluationValue,
+  WorkstationDailyRecord
+} from '../../types/carreMagique';
+import { normalizeBlockingMinLevel } from '../../types/evaluationScale';
 import { repositoryInstance } from '../../repositories/storageRepository';
 import { CarreMagiqueEngine } from '../../engine/carreMagiqueEngine';
 import { CarreMagiqueSheetTab } from './workstation/CarreMagiqueSheetTab';
 import { TodayTrainerTodoTab } from './workstation/TodayTrainerTodoTab';
-import { OfficialCanvasPrintModal } from './workstation/OfficialCanvasPrintModal';
-import { ExcelBenchmarkTestModal } from './workstation/ExcelBenchmarkTestModal';
 import { TRANSLATIONS, L, getStatusLabel, maskCIN } from '../../i18n/translations';
 import { useDemoFeatureListener } from '../../utils/demoBridge';
+
+const OfficialCanvasPrintModal = lazy(() =>
+  import('./workstation/OfficialCanvasPrintModal').then((m) => ({ default: m.OfficialCanvasPrintModal }))
+);
+const ExcelBenchmarkTestModal = lazy(() =>
+  import('./workstation/ExcelBenchmarkTestModal').then((m) => ({ default: m.ExcelBenchmarkTestModal }))
+);
 
 interface WorkstationFollowupModuleProps {
   recruits: Recruit[];
   currentUser: UserProfile;
   parameters: SystemParameter[];
   lang: Language;
-  onUpdateFollowupDay: (recruitId: string, daysCount: number, carreMagiqueScore: number) => Promise<void>;
+  onUpdateFollowupDay?: (recruitId: string, daysCount: number, carreMagiqueScore: number) => Promise<void>;
   onSelectRecruit: (recruit: Recruit) => void;
   onRefreshParent?: () => Promise<void>;
 }
@@ -195,18 +206,45 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
     if (onRefreshParent) await onRefreshParent();
   };
 
-  const handleUpdateCriterion = async (
+  const evalParams = useMemo(() => {
+    const base = repositoryInstance.getCarreMagiqueEvaluationParams();
+    const minLevelParam = parameters.find((p) => p.cle === 'NIVEAU_MIN_CRITERE_BLOQUANT_CM')?.valeur;
+    const maxDefectsParam = parameters.find((p) => p.cle === 'SEUIL_DEFAUTS_JOUR_REFAIRE_FORMATION')?.valeur;
+    const daysUParam = parameters.find((p) => p.cle === 'JOURS_CONSECUTIFS_NIVEAU_U')?.valeur;
+    return {
+      seuilDefautsJourRefaireFormation:
+        maxDefectsParam !== undefined ? Number(maxDefectsParam) : base.seuilDefautsJourRefaireFormation,
+      joursConsecutifsNiveauU:
+        daysUParam !== undefined ? Number(daysUParam) : base.joursConsecutifsNiveauU,
+      niveauMinCritereBloquant:
+        minLevelParam !== undefined ? normalizeBlockingMinLevel(minLevelParam) : base.niveauMinCritereBloquant
+    };
+  }, [parameters]);
+
+  const handleUpdateCriterionEvaluation = async (
     criterionId: string,
-    statut: 'OK' | 'NOK',
+    niveauEvaluation: EvaluationValue,
     observation?: string
   ) => {
     if (!selectedRecruitId) return;
-    const updated = await repositoryInstance.updateCriterionStatus(
+    const updated = await repositoryInstance.updateCriterionEvaluation(
       selectedRecruitId,
       criterionId,
-      statut,
+      niveauEvaluation,
       currentUser,
       observation
+    );
+    setCurrentSheet(updated);
+    setSheetsByRecruitId((prev) => ({ ...prev, [selectedRecruitId]: updated }));
+    if (onRefreshParent) await onRefreshParent();
+  };
+
+  const handleCreateNewEvaluationVersion = async (reason: string) => {
+    if (!selectedRecruitId) return;
+    const updated = await repositoryInstance.createNewEvaluationVersion(
+      selectedRecruitId,
+      currentUser,
+      reason
     );
     setCurrentSheet(updated);
     setSheetsByRecruitId((prev) => ({ ...prev, [selectedRecruitId]: updated }));
@@ -231,7 +269,7 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
   };
 
   const currentSelectedRecruit = workstationRecruits.find((r) => r.id === selectedRecruitId);
-  const evaluation = currentSheet ? CarreMagiqueEngine.evaluateSheet(currentSheet) : null;
+  const evaluation = currentSheet ? CarreMagiqueEngine.evaluateSheet(currentSheet, evalParams) : null;
 
   // Calcul des statistiques globales du module
   const totalActifs = workstationRecruits.length;
@@ -265,9 +303,9 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
           <p className="text-xs text-slate-500 mt-0.5">
             {L(
               lang,
-              'Checklist numérique conforme au canevas officiel LEONI, grille par phases (Niveaux I, L, U) et 4 visas certifiés.',
-              'Digital checklist aligned with the official LEONI template, phased grading (Levels I, L, U), and 4 certified sign-offs.',
-              'قائمة تحقق رقمية مطابقة للنموذج الرسمي ليوني، شبكة حسب المراحل (المستويات I، L، U) و4 تأشيرات معتمدة.'
+              'Checklist numérique alignée sur le canevas LEONI, grille par phases (Niveaux I, L, U) et 4 visas de démonstration (non authentifiés).',
+              'Digital checklist aligned with the LEONI template, phased grading (Levels I, L, U), and 4 unauthenticated demo sign-offs.',
+              'قائمة تحقق رقمية مطابقة لنموذج ليوني، شبكة حسب المراحل (المستويات I، L، U) و4 تأشيرات تجريبية غير مصادق عليها.'
             )}
           </p>
         </div>
@@ -339,7 +377,7 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
           className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:text-slate-900 transition-all cursor-pointer flex items-center gap-2"
         >
           <Award className="w-4 h-4 text-emerald-600" />
-          <span>{L(lang, 'Conformité Barème Excel (3 Cas)', 'Excel Scoring Compliance (3 Cases)', 'مطابقة سلم الإكسيل (3 حالات)')}</span>
+          <span>{L(lang, 'Conformité Barème (4 Cas)', 'Scoring Compliance (4 Cases)', 'مطابقة سلم التنقيط (4 حالات)')}</span>
         </button>
       </div>
 
@@ -391,8 +429,10 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
                 recruit={currentSelectedRecruit}
                 currentUser={currentUser}
                 lang={lang}
+                evalParams={evalParams}
                 onUpdateDailyRow={handleUpdateDailyRow}
-                onUpdateCriterion={handleUpdateCriterion}
+                onUpdateCriterionEvaluation={handleUpdateCriterionEvaluation}
+                onCreateNewEvaluationVersion={handleCreateNewEvaluationVersion}
                 onSignVisa={handleSignVisa}
                 onOpenPrintModal={() => setIsPrintModalOpen(true)}
                 onOpenBenchmarkModal={() => setIsBenchmarkModalOpen(true)}
@@ -418,6 +458,7 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
             recruits={workstationRecruits}
             currentUser={currentUser}
             lang={lang}
+            evalParams={evalParams}
             onSelectRecruit={(r) => {
               setSelectedRecruitId(r.id);
               setActiveTab('FICHE_CM');
@@ -429,22 +470,40 @@ export const WorkstationFollowupModule: React.FC<WorkstationFollowupModuleProps>
       )}
 
       {/* MODAL 1 : IMPRESSION HAUTE FIDÉLITÉ CANEVAS OFFICIEL */}
-      {currentSheet && evaluation && (
-        <OfficialCanvasPrintModal
-          isOpen={isPrintModalOpen}
-          onClose={() => setIsPrintModalOpen(false)}
-          sheet={currentSheet}
-          evaluation={evaluation}
-          lang={lang}
-        />
+      {isPrintModalOpen && currentSheet && evaluation && (
+        <Suspense
+          fallback={
+            <div role="status" className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center text-white text-sm font-semibold">
+              {L(lang, 'Chargement du canevas imprimable...', 'Loading printable canvas...', 'جارٍ تحميل النموذج القابل للطباعة...')}
+            </div>
+          }
+        >
+          <OfficialCanvasPrintModal
+            isOpen={isPrintModalOpen}
+            onClose={() => setIsPrintModalOpen(false)}
+            sheet={currentSheet}
+            evaluation={evaluation}
+            lang={lang}
+          />
+        </Suspense>
       )}
 
       {/* MODAL 2 : BANC DE TEST AUTOMATIQUE DU BARÈME EXCEL */}
-      <ExcelBenchmarkTestModal
-        isOpen={isBenchmarkModalOpen}
-        onClose={() => setIsBenchmarkModalOpen(false)}
-        lang={lang}
-      />
+      {isBenchmarkModalOpen && (
+        <Suspense
+          fallback={
+            <div role="status" className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center text-white text-sm font-semibold">
+              {L(lang, 'Chargement du banc d’essai...', 'Loading scoring benchmark...', 'جارٍ تحميل اختبار السلم...')}
+            </div>
+          }
+        >
+          <ExcelBenchmarkTestModal
+            isOpen={isBenchmarkModalOpen}
+            onClose={() => setIsBenchmarkModalOpen(false)}
+            lang={lang}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

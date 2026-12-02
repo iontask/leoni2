@@ -1,9 +1,18 @@
 /**
- * LEONI QualiTrack - Types Officiels Carré Magique & Suivi au Poste 28 Jours
- * Basé sur le canevas d'évaluation officiel LEONI (Feuilles Suivi 28J & Décision validation).
+ * LEONI QualiTrack - Types Carré Magique & Suivi au Poste 28 Jours
+ * Supporte l'échelle graduée provisoire à valider par LEONI (0 / 25 / 50 / 75 / 100 % + NON_EVALUE)
+ * tout en préservant l'auditabilité des statuts historiques d'origine.
  */
 
 import { JobFamily, UserRole } from './index';
+import {
+  CompetencyLevel,
+  EvaluationValue,
+  EVALUATION_SCALE_VERSION
+} from './evaluationScale';
+
+export type { CompetencyLevel, EvaluationValue };
+export { EVALUATION_SCALE_VERSION };
 
 export type CarreMagiquePhase = 'PHASE_1' | 'PHASE_2' | 'PHASE_3' | 'REQUALIFICATION_90J';
 
@@ -20,7 +29,24 @@ export interface CarreMagiqueCriterion {
   descriptionDetailleeAr: string;
   coefficient: number; // Ex: 0.03
   estBloquant: boolean; // Critères 15, 16, 17, 18, 20, 26, 29
+  /**
+   * Niveau d'évaluation graduée (source de vérité Phase 1 : 0 | 25 | 50 | 75 | 100 | 'NON_EVALUE').
+   * Optionnel dans le type uniquement pour compatibilité avec les fixtures héritées ;
+   * systématiquement résolu/peuplé par CarreMagiqueEngine et la migration v2 -> v3.
+   */
+  niveauEvaluation?: EvaluationValue;
+  /**
+   * Statut binaire de conformité conservé pour rétrocompatibilité (OK / NOK / NON_EVALUE).
+   * Ne pas confondre avec le niveau gradué : un critère à 75 % reste non conforme si le requis est 100 %.
+   */
   statut: 'OK' | 'NOK' | 'NON_EVALUE';
+  /** Statut binaire d'origine conservé lors de la migration pour piste d'audit. */
+  statutHistoriqueOrigine?: 'OK' | 'NOK' | 'NON_EVALUE';
+  /** Seuil minimal spécifique à ce critère (sinon paramètre global NIVEAU_MIN_CRITERE_BLOQUANT_CM). */
+  niveauRequis?: CompetencyLevel;
+  evaluationScaleVersion?: string;
+  evaluatedAt?: string; // ISO
+  evaluatedBy?: string;
   observation?: string;
   dateValidation?: string; // ISO
   valideParMatricule?: string;
@@ -92,7 +118,39 @@ export type DecisionValidationType =
   | 'FORMATION_CIBLEE'
   | 'NON_VALIDE_PROLONGATION';
 
+export interface CoefficientControlSummary {
+  valide: boolean;
+  sommePhase1: number;
+  sommePhase2: number;
+  sommePhase3: number;
+  sommeTotalPhases123: number;
+  sommeRequalification: number;
+  anomalies: string[];
+}
+
+export interface HistoricalCarreMagiqueSnapshot {
+  dateCloture: string;
+  auteurCloture?: string;
+  scoreTotalPhases123: number;
+  scoreTotalPourcent: number;
+  decision: DecisionValidationType;
+  decisionLabelFr: string;
+  evaluationScaleVersionOrigine: string;
+  verrouilleContreReecriture: true;
+}
+
+export interface HumanFinalEvaluationDecision {
+  decision: DecisionValidationType;
+  decideParMatricule: string;
+  decideParNom: string;
+  decideLe: string;
+  commentaire?: string;
+  estDerogation?: boolean;
+}
+
 export interface DecisionValidationResult {
+  evaluationScaleVersion: string;
+  niveauMinBloquantRequis: CompetencyLevel;
   scorePhase1: number; // 0..0.24
   scorePhase2: number; // 0..0.50
   scorePhase3: number; // 0..0.26
@@ -100,6 +158,21 @@ export interface DecisionValidationResult {
   scoreTotalPourcent: number; // 0..100 %
   scoreRequalification: number; // 0..1.00
   scoreRequalificationPourcent: number;
+  totalCriteresPhases123: number;
+  criteresEvaluesCount: number;
+  criteresNonEvaluesCount: number;
+  criteresAZeroCount: number;
+  completudeEvaluationPourcent: number; // 0..100 %
+  evaluationComplete: boolean;
+  decisionProposeeIncomplete: boolean;
+  criteresNonEvalues: Array<{
+    id: string;
+    numero: number | string;
+    libelleFr: string;
+    libelleAr: string;
+    phase: CarreMagiquePhase;
+    estBloquant: boolean;
+  }>;
   criteresBloquantsTotal: number; // 7 critères
   criteresBloquantsOK: number;
   criteresBloquantsNOK: Array<{
@@ -107,8 +180,11 @@ export interface DecisionValidationResult {
     libelleFr: string;
     libelleAr: string;
     phase: CarreMagiquePhase;
+    niveauActuel: EvaluationValue;
+    niveauRequis: CompetencyLevel;
   }>;
   tousBloquantsOK: boolean;
+  controlesCoefficients: CoefficientControlSummary;
   decision: DecisionValidationType;
   decisionLabelFr: string;
   decisionLabelAr: string;
@@ -124,6 +200,9 @@ export interface DecisionValidationResult {
   messageVerrouillageAr?: string;
   joursCompletes: number;
   joursRequis: number; // 28
+  /** Indique que la fiche historique est clôturée et que ce recalcul est informatif (simulation). */
+  estSimulationSurHistoriqueCloture?: boolean;
+  instantaneeHistoriquePreserve?: HistoricalCarreMagiqueSnapshot;
 }
 
 export interface CarreMagiqueSheet {
@@ -141,6 +220,11 @@ export interface CarreMagiqueSheet {
   dateDebutSuivi: string; // YYYY-MM-DD
   objectifQualite: string; // Ex: '100% Zéro défaut client, autocontrôle systématique'
   objectifProductivite: string; // Ex: 'Temps de cycle standard 120s (100% cadence)'
+  evaluationScaleVersion?: string;
+  versionEvaluation?: number;
+  estCloturee?: boolean;
+  instantaneeHistorique?: HistoricalCarreMagiqueSnapshot;
+  decisionHumaineFinale?: HumanFinalEvaluationDecision;
   suiviJours: WorkstationDailyRecord[];
   criteres: CarreMagiqueCriterion[];
   visas: Record<CarreMagiqueVisaRole, CarreMagiqueVisa>;

@@ -1,10 +1,10 @@
 /**
- * LEONI QualiTrack - Module 8 : Audit, Sécurité et Performance
- * 1. Journal d'audit strict en ajout seul (append-only) avec multi-filtres et export CSV/PDF.
- * 2. Gestion des données sensibles (Casier judiciaire & CNI) et traçabilité des consultations.
- * 3. Gestion des dossiers archivés (Soft-delete : aucune suppression définitive autorisée IATF 16949 / VDA 6.3).
- * 4. Benchmark Haute Performance : Génération de 20 000 recrues fictives et mesure des temps d'écrans (SLA < 2s).
- * 5. Sauvegarde et Restauration documentées avec contrôle d'intégrité SHA-256 et procédure SOP.
+ * LEONI QualiTrack - Module 8 : Audit, Sécurité et Performance (Prototype)
+ * 1. Journal d'audit local (localStorage navigateur — non infalsifiable) avec multi-filtres et export CSV/PDF.
+ * 2. Simulation des contrôles d'accès sur les données sensibles et masquage partiel du CIN dans l'interface.
+ * 3. Gestion des dossiers archivés (soft-delete côté prototype).
+ * 4. Benchmark Haute Performance : Génération de 20 000 recrues fictives et mesure des temps d'écrans.
+ * 5. Export et restauration JSON complet (35 collections persistées, schéma v10) avec contrôle d'intégrité local non cryptographique.
  */
 
 import React, { useState } from 'react';
@@ -33,11 +33,13 @@ import {
   Printer,
   RotateCcw
 } from 'lucide-react';
-import { AuditLog, Language, Recruit, UserProfile } from '../../types';
+import { AuditLog, Language, Recruit, SnapshotRestoreResult, UserProfile } from '../../types';
 import { TRANSLATIONS, L, formatDateDisplay, getRoleLabel, maskCIN } from '../../i18n/translations';
 import { repositoryInstance } from '../../repositories/storageRepository';
+import { STORAGE_SCHEMA_VERSION } from '../../repositories/storageMigration';
 import { BenchmarkReport } from '../../types/benchmark';
 import { useDemoFeatureListener } from '../../utils/demoBridge';
+import { serializeCsv } from '../../utils/csvUtils';
 
 interface AuditModuleProps {
   logs: AuditLog[];
@@ -75,7 +77,7 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
 
   // État de la Sauvegarde & Restauration
   const [backupLoading, setBackupLoading] = useState<boolean>(false);
-  const [restoreStatus, setRestoreStatus] = useState<{ success: boolean; message: string } | null>(null);
+  const [restoreStatus, setRestoreStatus] = useState<SnapshotRestoreResult | null>(null);
 
   // État de la restauration d'une recrue archivée
   const [restoreModalRecruit, setRestoreModalRecruit] = useState<Recruit | null>(null);
@@ -118,17 +120,52 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
   const totalSensibleAccess = logs.filter((l) => l.action === 'CONSULTATION_DONNEES_SENSIBLES').length;
   const totalArchives = logs.filter((l) => l.action === 'ARCHIVAGE_RECRUE').length;
 
-  // Export CSV
+  // Export CSV sécurisé (RFC 4180 + BOM UTF-8 + protection anti-injection de formules)
   const exportAuditCSV = () => {
-    const headers = 'ID;Date ISO;Auteur Matricule;Auteur Nom;Role;Action;Entite;Details;Est Derogation;Motif Derogation\n';
-    const rows = filteredLogs
-      .map(
-        (l) =>
-          `"${l.id}";"${l.dateAction}";"${l.auteurMatricule}";"${l.auteurNom}";"${l.auteurRole}";"${l.action}";"${l.entite}";"${l.details.replace(/"/g, '""')}";"${l.estDerogation}";"${(l.motifDerogation || '').replace(/"/g, '""')}"`
-      )
-      .join('\n');
+    const csvContent = serializeCsv(
+      [
+        'ID',
+        'Date ISO',
+        'Auteur Matricule',
+        'Auteur Nom',
+        'Role',
+        'Action',
+        'Entite',
+        'Details',
+        'Est Derogation',
+        'Motif Derogation'
+      ],
+      filteredLogs.map((l) => [
+        l.id,
+        l.dateAction,
+        l.auteurMatricule,
+        l.auteurNom,
+        l.auteurRole,
+        l.action,
+        l.entite,
+        l.details,
+        l.estDerogation,
+        l.motifDerogation || ''
+      ]),
+      {
+        delimiter: ';',
+        includeBom: true,
+        columnRoles: [
+          'identifier',
+          'date_iso',
+          'identifier',
+          'text',
+          'identifier',
+          'identifier',
+          'identifier',
+          'text',
+          'identifier',
+          'text'
+        ]
+      }
+    );
 
-    const blob = new Blob([headers + rows], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -136,6 +173,7 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Impression / Export PDF
@@ -181,7 +219,7 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
     setLiveResultTime(elapsed);
   };
 
-  // Génération et téléchargement d'un snapshot de la base
+  // Génération et téléchargement d'un snapshot complet de la base (35 collections, schéma v10)
   const handleDownloadSnapshot = async () => {
     setBackupLoading(true);
     try {
@@ -190,10 +228,12 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = `LEONI_QualiTrack_Snapshot_${new Date().toISOString().split('T')[0]}_${snapshot.checksumSha256}.json`;
+      const checksumTag = snapshot.integrityChecksum || snapshot.checksumSha256;
+      link.download = `LEONI_QualiTrack_Snapshot_v${snapshot.schemaVersion}_${new Date().toISOString().split('T')[0]}_${checksumTag}.json`;
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       if (onRefreshParent) await onRefreshParent();
     } finally {
       setBackupLoading(false);
@@ -212,15 +252,20 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
       const snapshot = JSON.parse(text);
       const result = await repositoryInstance.restoreDatabaseSnapshot(snapshot, currentUser);
       setRestoreStatus(result);
-      if (onRefreshParent) await onRefreshParent();
-    } catch (err: any) {
+      if (result.success && onRefreshParent) await onRefreshParent();
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : 'Fichier JSON invalide ou schéma incompatible.';
       setRestoreStatus({
         success: false,
+        restoredCollections: [],
+        missingCollections: [],
+        warnings: [],
+        persistenceSucceeded: false,
         message: L(
           lang,
-          `Échec de la restauration : ${err.message || 'Fichier JSON corrompu ou schéma incompatible.'}`,
-          `Restore failed: ${err.message || 'Corrupted JSON file or incompatible schema.'}`,
-          `فشل الاسترجاع: ${err.message || 'ملف JSON تالف أو غير متوافق.'}`
+          `Échec de la restauration : ${errMsg}`,
+          `Restore failed: ${errMsg}`,
+          `فشل الاسترجاع: ${errMsg}`
         )
       });
     } finally {
@@ -253,16 +298,16 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
               {L(lang, 'Audit, Sécurité & Haute Performance', 'Audit, Security & High Performance', 'التدقيق، الأمان والأداء العالي')}
             </h1>
-            <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100 border border-emerald-300 px-2 py-0.5 rounded-sm">
-              IATF 16949 / VDA 6.3
+            <span className="text-[11px] font-bold text-amber-900 bg-amber-100 border border-amber-300 px-2 py-0.5 rounded-sm">
+              {L(lang, 'Prototype local', 'Local Prototype', 'نموذج أولي محلي')}
             </span>
           </div>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {L(
               lang,
-              'Registre d’audit infalsifiable en ajout seul, protection renforcée des données sensibles et SLA de performance < 2s.',
-              'Tamper-evident append-only audit trail, enhanced sensitive data protection, and < 2s performance SLA.',
-              'سجل تدقيق غير قابل للتعديل، حماية مشددة للبيانات الحساسة ومستوى أداء أقل من ثانيتين.'
+              'Journal d’audit local du prototype (stockage navigateur non infalsifiable), simulations de contrôle d’accès et benchmark de performance.',
+              'Prototype local audit log (browser localStorage — not tamper-proof), role simulation previews, and performance benchmark.',
+              'سجل تدقيق محلي للنموذج الأولي (تخزين المتصفح غير محصن ضد التعديل)، محاكاة صلاحيات الوصول واختبار الأداء.'
             )}
           </p>
         </div>
@@ -299,7 +344,7 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
           </div>
           <div className="text-2xl font-black text-slate-900 font-mono">{logs.length}</div>
           <div className="text-[11px] text-slate-400">
-            {L(lang, 'Registre en ajout seul (append-only)', 'Append-only immutable register', 'سجل بالإضافة فقط (غير قابل للتغيير)')}
+            {L(lang, 'Journal local navigateur (non infalsifiable)', 'Local browser log (not tamper-proof)', 'سجل محلي في المتصفح (قابل للتعديل محلياً)')}
           </div>
         </div>
 
@@ -518,11 +563,11 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
                   {L(lang, 'Événements consignés', 'Logged Events', 'الأحداث المسجلة')} ({filteredLogs.length} {L(lang, 'entrées', 'entries', 'إدخالات')})
                 </span>
                 <span className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-sm font-mono font-bold">
-                  Append-Only
+                  Append-Only (local)
                 </span>
               </div>
               <span className="text-xs text-slate-500 font-mono">
-                {L(lang, 'Horodatage ISO certifié', 'Certified ISO Timestamp', 'توقيت ISO معتمد')}
+                {L(lang, 'Horodatage ISO (horloge locale)', 'Local ISO Timestamp', 'توقيت ISO (الساعة المحلية)')}
               </span>
             </div>
 
@@ -602,10 +647,10 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
                         )}
                       </div>
 
-                      {/* Signataire certifié */}
+                      {/* Auteur enregistré (rôle simulé) */}
                       <div className="text-right shrink-0 text-xs bg-slate-50 p-3 rounded-xl border border-slate-200 min-w-[210px]">
                         <div className="text-slate-400 text-[10px] uppercase font-bold tracking-wider">
-                          {L(lang, 'Signataire habilité', 'Authorized Signatory', 'الموقع المخول')}
+                          {L(lang, 'Auteur enregistré (rôle simulé)', 'Recorded Actor (Simulated Role)', 'المستخدم المسجل (دور محاكى)')}
                         </div>
                         <div className="font-bold text-slate-900 mt-0.5">{log.auteurNom}</div>
                         <div className="text-slate-500 font-mono text-[11px]">{log.auteurMatricule}</div>
@@ -877,10 +922,10 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
                 </div>
                 <div>
                   <h3 className="font-bold text-sm text-slate-900">
-                    {L(lang, 'Générer un Snapshot Intégral Chiffré', 'Generate Full Certified Snapshot', 'إنشاء نسخة احتياطية كاملة')}
+                    {L(lang, 'Exporter un Snapshot Métadonnées (JSON)', 'Export Metadata Snapshot (JSON)', 'تصدير نسخة البيانات الوصفية (JSON)')}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    {L(lang, 'Export certifié avec empreinte SHA-256', 'Certified export with SHA-256 checksum', 'تصدير معتمد ببصمة SHA-256')}
+                    {L(lang, 'Schéma v10 • 35 collections • métadonnées uniquement (hors binaires IndexedDB)', 'Schema v10 • 35 collections • metadata only (excludes IndexedDB binaries)', 'مخطط v10 • 35 مجموعة • البيانات الوصفية فقط')}
                   </p>
                 </div>
               </div>
@@ -888,9 +933,9 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
               <p className="text-xs text-slate-600 leading-relaxed">
                 {L(
                   lang,
-                  'Exporte l’intégralité des recrues, le registre d’audit append-only, les jalons de l’école de câblage, les fiches Carré Magique 28 jours et les paramètres d’habilitation.',
-                  'Exports all recruit records, the append-only audit trail, training school milestones, 28-day Magic Square sheets, and qualification parameters.',
-                  'تصدير جميع المستفيدين، سجل التدقيق، محطات المدرسة، بطاقات المربع السحري وإعدادات النظام.'
+                  'Un export JSON de sauvegarde ne contient que les métadonnées légères : les fichiers binaires (PDF, images, vidéos) stockés localement dans IndexedDB ne sont pas inclus dans le fichier JSON.',
+                  'A JSON backup export contains lightweight metadata only: binary files (PDFs, images, videos) stored locally in IndexedDB are not included in the JSON file.',
+                  'تصدير JSON يحتوي على البيانات الوصفية فقط ولا يتضمن الملفات الثنائية (PDF والصور والفيديو) المخزنة محلياً في IndexedDB.'
                 )}
               </p>
 
@@ -901,7 +946,7 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
                 className="w-full min-h-[48px] px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer shadow-xs"
               >
                 <Download className="w-4 h-4" />
-                <span>{L(lang, 'Créer et Télécharger le Snapshot (JSON + SHA-256)', 'Create & Download Snapshot (JSON + SHA-256)', 'إنشاء وتحميل النسخة الاحتياطية (JSON)')}</span>
+                <span>{L(lang, 'Créer et Télécharger le Snapshot (JSON v10)', 'Create & Download Snapshot (JSON v10)', 'إنشاء وتحميل النسخة الاحتياطية (JSON v10)')}</span>
               </button>
             </div>
 
@@ -916,7 +961,7 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
                     {L(lang, 'Restaurer un Snapshot de Sauvegarde', 'Restore Backup Snapshot', 'استرجاع نسخة احتياطية')}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    {L(lang, 'Contrôle d’intégrité préalable obligatoire', 'Mandatory pre-restore integrity verification', 'تحقق مسبق إلزامي من سلامة الملف')}
+                    {L(lang, 'Validation structurelle, empreinte et vérification de présence des binaires IndexedDB', 'Pre-write schema/checksum validation and IndexedDB binary presence check', 'تحقق من البنية والسلامة ووجود الملفات الثنائية')}
                   </p>
                 </div>
               </div>
@@ -924,9 +969,9 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
               <p className="text-xs text-slate-600 leading-relaxed">
                 {L(
                   lang,
-                  'Restaure la base de données depuis un fichier d’archive JSON LEONI officiel. Toute restauration consigne obligatoirement un événement d’audit irréversible avec l’identité du signataire.',
-                  'Restores the database from an official LEONI JSON archive. Every restore permanently logs an irreversible audit event bearing the operator’s identity.',
-                  'استرجاع قاعدة البيانات من ملف أرشيف JSON رسمي مع تسجيل حدث تدقيق غير قابل للتغيير.'
+                  'Restaure les 35 collections depuis un fichier JSON v10 (ou antérieur v1.8–v9). Les documents dont le binaire IndexedDB est absent après restauration sont explicitement signalés comme indisponibles sans être perdus.',
+                  'Restores all 35 collections from a v10 JSON snapshot (or earlier v1.8–v9). Documents whose IndexedDB binary is missing after restore are explicitly flagged as unavailable without losing metadata.',
+                  'استرجاع البيانات من ملف JSON v10 مع الإشارة الصريحة إلى أي ملف ثنائي غير موجود في IndexedDB.'
                 )}
               </p>
 
@@ -944,62 +989,106 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
 
               {restoreStatus && (
                 <div
-                  className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 ${
+                  className={`p-3 rounded-xl text-xs space-y-1.5 ${
                     restoreStatus.success
                       ? 'bg-emerald-50 border border-emerald-300 text-emerald-950'
                       : 'bg-rose-50 border border-rose-300 text-rose-950'
                   }`}
                 >
-                  {restoreStatus.success ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <div className="font-semibold flex items-center gap-2">
+                    {restoreStatus.success ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+                    )}
+                    <span>{restoreStatus.message}</span>
+                  </div>
+                  {restoreStatus.success && (
+                    <div className="text-[11px] text-slate-700 pl-6 space-y-0.5">
+                      <div>
+                        {L(
+                          lang,
+                          `Collections restaurées : ${restoreStatus.restoredCollections.length}/35`,
+                          `Restored collections: ${restoreStatus.restoredCollections.length}/35`,
+                          `المجموعات المسترجعة: ${restoreStatus.restoredCollections.length}/35`
+                        )}
+                      </div>
+                      {Boolean(restoreStatus.missingBinaryDocumentsCount && restoreStatus.missingBinaryDocumentsCount > 0) && (
+                        <div className="text-amber-900 font-bold">
+                          {L(
+                            lang,
+                            `${restoreStatus.missingBinaryDocumentsCount} document(s) binaire(s) absent(s) d’IndexedDB après restauration (marqués BINAIRE_ABSENT_APRES_RESTAURATION).`,
+                            `${restoreStatus.missingBinaryDocumentsCount} binary document(s) missing from IndexedDB after restore (marked BINAIRE_ABSENT_APRES_RESTAURATION).`,
+                            `${restoreStatus.missingBinaryDocumentsCount} ملفات ثنائية غير موجودة في IndexedDB بعد الاسترجاع.`
+                          )}
+                        </div>
+                      )}
+                      {restoreStatus.missingCollections.length > 0 && (
+                        <div className="text-amber-800 font-medium">
+                          {L(
+                            lang,
+                            `Absentes du snapshot (conservées par défaut) : ${restoreStatus.missingCollections.join(', ')}`,
+                            `Absent from snapshot (kept defaults): ${restoreStatus.missingCollections.join(', ')}`,
+                            `غير موجودة في النسخة: ${restoreStatus.missingCollections.join(', ')}`
+                          )}
+                        </div>
+                      )}
+                      {restoreStatus.warnings.map((w, i) => (
+                        <div key={i} className="text-amber-800">• {w}</div>
+                      ))}
+                    </div>
                   )}
-                  <span>{restoreStatus.message}</span>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Procédure Documentée de Sauvegarde & Reprise d'Activité (SOP) */}
+          {/* Note de transparence prototype vs architecture cible production */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-2xs space-y-4">
-            <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
-              <FileText className="w-5 h-5 text-blue-700" />
-              <h3 className="text-base font-bold text-slate-900">
-                {L(
-                  lang,
-                  'Procédure Documentée de Sauvegarde et Plan de Reprise d’Activité (SOP-LEONI-IT-08)',
-                  'Documented Backup Procedure & Disaster Recovery Plan (SOP-LEONI-IT-08)',
-                  'الإجراء الموثق للنسخ الاحتياطي وخطة استمرارية العمل (SOP-LEONI-IT-08)'
-                )}
-              </h3>
+            <div className="flex items-center justify-between gap-2.5 border-b border-slate-100 pb-3 flex-wrap">
+              <div className="flex items-center gap-2.5">
+                <FileText className="w-5 h-5 text-blue-700" />
+                <h3 className="text-base font-bold text-slate-900">
+                  {L(
+                    lang,
+                    'Limites du Prototype Local & Exigences Cibles de Production',
+                    'Local Prototype Limitations & Target Production Requirements',
+                    'حدود النموذج الأولي والمتطلبات المستهدفة للإنتاج'
+                  )}
+                </h3>
+              </div>
+              <span className="text-[11px] font-bold text-amber-900 bg-amber-100 border border-amber-300 px-2.5 py-0.5 rounded-sm">
+                {L(lang, 'Stockage localStorage — non conforme production', 'Browser localStorage — not production compliant', 'تخزين محلي — غير معتمد للإنتاج')}
+              </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-700 leading-relaxed">
               <div className="space-y-2 p-3.5 bg-slate-50 rounded-xl border border-slate-200">
                 <h4 className="font-bold text-slate-900 text-xs flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-blue-700 text-white flex items-center justify-center text-[10px]">1</span>
-                  {L(lang, 'Fréquence & Déclencheurs de Sauvegarde', 'Backup Frequency & Triggers', 'وتيرة ومشغلات النسخ الاحتياطي')}
+                  <span className="w-5 h-5 rounded-full bg-amber-600 text-white flex items-center justify-center text-[10px]">1</span>
+                  {L(lang, 'Stockage local navigateur (Prototype actuel)', 'Browser localStorage (Current Prototype)', 'التخزين المحلي للمتصفح (الحالي)')}
                 </h4>
                 <p>
-                  • <strong>{L(lang, 'Sauvegarde programmée :', 'Scheduled backup:', 'النسخ المبرمج:')}</strong>{' '}
-                  {L(lang, 'Automatique quotidienne à 02:00 UTC stockée sur stockage immuable.', 'Automated daily at 02:00 UTC on immutable storage.', 'تلقائي يومياً الساعة 02:00 UTC على تخزين غير قابل للتغيير.')}<br />
-                  • <strong>{L(lang, 'Sauvegarde événementielle :', 'Event-driven backup:', 'النسخ عند الأحداث:')}</strong>{' '}
-                  {L(lang, 'Obligatoire avant tout import de masse ou modification de schéma.', 'Mandatory before any bulk import or schema update.', 'إلزامي قبل أي استيراد جماعي أو تعديل.')}
+                  {L(
+                    lang,
+                    `Les données et le journal d’audit sont stockés en clair dans localStorage avec versionnement de schéma (v${STORAGE_SCHEMA_VERSION}). Ce mécanisme n’est ni chiffré, ni infalsifiable, ni adapté à des données personnelles réelles.`,
+                    `Data and audit entries are stored unencrypted in browser localStorage with schema versioning (v${STORAGE_SCHEMA_VERSION}). This is neither encrypted nor tamper-proof and must not hold real personal data.`,
+                    `تُخزن البيانات وسجل التدقيق بدون تشفير في localStorage مع مخطط v${STORAGE_SCHEMA_VERSION}، وهو غير محصن ضد التعديل ولا يصلح للبيانات الشخصية الحقيقية.`
+                  )}
                 </p>
               </div>
 
               <div className="space-y-2 p-3.5 bg-slate-50 rounded-xl border border-slate-200">
                 <h4 className="font-bold text-slate-900 text-xs flex items-center gap-2">
-                  <span className="w-5 h-5 rounded-full bg-blue-700 text-white flex items-center justify-center text-[10px]">2</span>
-                  {L(lang, 'Intégrité & Hachage Cryptographique SHA-256', 'Integrity & SHA-256 Cryptographic Hashing', 'السلامة والتشفير SHA-256')}
+                  <span className="w-5 h-5 rounded-full bg-amber-600 text-white flex items-center justify-center text-[10px]">2</span>
+                  {L(lang, 'Contrôle d’intégrité Snapshot (Non cryptographique)', 'Snapshot Integrity Check (Non-Cryptographic)', 'فحص سلامة النسخة (غير مشفر)')}
                 </h4>
                 <p>
                   {L(
                     lang,
-                    'Chaque snapshot génère une empreinte SHA-256 unique inscrite dans l’en-tête du fichier. Lors de la restauration, le moteur vérifie la concordance bit-à-bit avant toute injection dans la base.',
-                    'Each snapshot generates a unique SHA-256 hash embedded in the file header. Upon restoration, the engine verifies bit-for-bit integrity before writing to the database.',
-                    'يولد كل ملف بصمة SHA-256 فريدة يتم التحقق منها بدقة قبل أي عملية استرجاع.'
+                    `Chaque snapshot JSON embarque une empreinte déterministe CHK-V${STORAGE_SCHEMA_VERSION} pour détecter une altération accidentelle avant restauration. Elle ne constitue ni un chiffrement ni une signature cryptographique.`,
+                    `Each JSON snapshot includes a deterministic CHK-V${STORAGE_SCHEMA_VERSION} checksum to detect accidental corruption before restore. It is neither encryption nor a cryptographic signature.`,
+                    `يتضمن كل ملف بصمة CHK-V${STORAGE_SCHEMA_VERSION} لاكتشاف التلف العرضي قبل الاسترجاع، ولا تشكل تشفيراً أو توقيعاً مشفراً.`
                   )}
                 </p>
               </div>
@@ -1007,14 +1096,14 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
               <div className="space-y-2 p-3.5 bg-slate-50 rounded-xl border border-slate-200">
                 <h4 className="font-bold text-slate-900 text-xs flex items-center gap-2">
                   <span className="w-5 h-5 rounded-full bg-blue-700 text-white flex items-center justify-center text-[10px]">3</span>
-                  {L(lang, 'Ségrégation des Données Sensibles (GDPR / CNDP)', 'Sensitive Data Segregation (GDPR / CNDP)', 'عزل البيانات الحساسة (GDPR / CNDP)')}
+                  {L(lang, 'Exigences Cibles Avant Mise en Production', 'Target Requirements Before Production', 'المتطلبات المستهدفة قبل الإنتاج')}
                 </h4>
                 <p>
                   {L(
                     lang,
-                    'Les copies de Casier Judiciaire et CNI font l’objet d’une partition logique chiffrée avec contrôle d’accès strict réservé au rôle ADMINISTRATION. Le CIN est pseudonymisé pour les autres profils.',
-                    'Criminal record certificates and ID scans are stored in an encrypted logical partition restricted strictly to the HR Administration role. CIN values are masked for all other profiles.',
-                    'تحفظ نسخ السجل العدلي والبطاقة الوطنية في قسم مشفر مخصص حصرياً لإدارة الموارد البشرية، مع إخفاء جزئي لبقية الأدوار.'
+                    'Une mise en production LEONI requiert : authentification SSO/OIDC réelle, RBAC serveur vérifié par jeton, base de données chiffrée avec journal immuable côté serveur, et audit formel RGPD / CNDP / IATF.',
+                    'Production deployment requires real SSO/OIDC authentication, token-verified server RBAC, encrypted database with server-side immutable audit logging, and formal GDPR / CNDP / IATF review.',
+                    'يتطلب النشر الإنتاجي مصادقة حقيقية SSO، وصلاحيات خادم موثقة، وقاعدة بيانات مشفرة، وتدقيقاً رسمياً للمطابقة.'
                   )}
                 </p>
               </div>
@@ -1022,13 +1111,15 @@ export const AuditModule: React.FC<AuditModuleProps> = ({
               <div className="space-y-2 p-3.5 bg-slate-50 rounded-xl border border-slate-200">
                 <h4 className="font-bold text-slate-900 text-xs flex items-center gap-2">
                   <span className="w-5 h-5 rounded-full bg-blue-700 text-white flex items-center justify-center text-[10px]">4</span>
-                  {L(lang, 'Protocole de Restauration d’Urgence', 'Emergency Recovery Protocol', 'بروتوكول الاسترجاع الطارئ')}
+                  {L(lang, 'Protection contre la perte silencieuse (Phase 0)', 'Protection Against Silent Loss (Phase 0)', 'الحماية من فقدان البيانات الصامت')}
                 </h4>
                 <p>
-                  {L(lang, 'En cas d’anomalie critique :', 'In case of a critical incident:', 'في حالة خلل حرج:')}<br />
-                  1. {L(lang, 'Isoler le nœud d’exécution et basculer en mode lecture seule.', 'Isolate the runtime node and switch to read-only mode.', 'عزل العقدة والتحول لوضع القراءة فقط.')}<br />
-                  2. {L(lang, 'Téléverser le snapshot certifié via le module d’audit.', 'Upload the certified snapshot via the Audit module.', 'رفع النسخة المعتمدة عبر وحدة التدقيق.')}<br />
-                  3. {L(lang, 'Valider l’intégrité et confirmer avec le matricule du responsable IT habilité.', 'Verify checksum integrity and confirm with the authorized IT officer ID.', 'تأكيد السلامة برقم مسؤول تكنولوجيا المعلومات.')}
+                  {L(
+                    lang,
+                    `Les 35 collections sont migrées indépendamment jusqu’au schéma v${STORAGE_SCHEMA_VERSION} avec sauvegarde brute préalable, isolation des clés JSON invalides, gestion explicite de QuotaExceededError et restauration vérifiée.`,
+                    `All 35 collections migrate independently up to schema v${STORAGE_SCHEMA_VERSION} with raw backup, isolated invalid JSON handling, explicit QuotaExceededError reporting, and pre-validated restore.`,
+                    `تُرحل المجموعات الـ 35 بشكل مستقل إلى المخطط v${STORAGE_SCHEMA_VERSION} مع نسخة احتياطية خام ومعالجة صريحة لأخطاء السعة.`
+                  )}
                 </p>
               </div>
             </div>

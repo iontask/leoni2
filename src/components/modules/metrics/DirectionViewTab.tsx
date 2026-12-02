@@ -149,7 +149,9 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
               <span>
-                {L(lang, 'Note moy:', 'Avg score:')} {data.moyenneNoteTheorieSur20}/20
+                {data.moyenneNoteTheorieSur20 !== null
+                  ? `${L(lang, 'Note moy:', 'Avg score:')} ${data.moyenneNoteTheorieSur20}/20`
+                  : L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')}
               </span>
               <span className="text-sky-700 font-semibold group-hover:underline">
                 {L(lang, 'Détail →', 'Details →')}
@@ -248,7 +250,10 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
                   'Feedback collected at end of school and end of 28-day follow-up'
                 ),
                 recrues: recruits.slice(0, 5),
-                valeurAffichee: `${data.satisfactionGlobaleSur5}/5`
+                valeurAffichee:
+                  data.satisfactionGlobaleSur5 !== null
+                    ? `${data.satisfactionGlobaleSur5}/5`
+                    : L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')
               })
             }
             className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs hover:border-blue-500 hover:shadow-md transition-all cursor-pointer group col-span-2 lg:col-span-1"
@@ -260,10 +265,23 @@ export const DirectionViewTab: React.FC<DirectionViewTabProps> = ({
               <Smile className="w-4 h-4 text-blue-600" />
             </div>
             <div className="text-2xl sm:text-3xl font-black text-blue-900 font-mono mt-1">
-              {data.satisfactionGlobaleSur5} <span className="text-sm font-normal text-slate-400">/5</span>
+              {data.satisfactionGlobaleSur5 !== null ? (
+                <>
+                  {data.satisfactionGlobaleSur5}{' '}
+                  <span className="text-sm font-normal text-slate-400">/5</span>
+                </>
+              ) : (
+                <span className="text-sm font-sans font-semibold text-slate-500">
+                  {L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')}
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>NPS : +{data.recommandationNPSMoyen * 10}</span>
+              <span>
+                {data.recommandationNPSMoyen !== null
+                  ? `NPS : +${Math.round(data.recommandationNPSMoyen * 10)}`
+                  : L(lang, 'Aucune enquête', 'No surveys')}
+              </span>
               <span className="text-blue-600 font-semibold group-hover:underline">
                 {L(lang, 'Enquêtes →', 'Surveys →')}
               </span>

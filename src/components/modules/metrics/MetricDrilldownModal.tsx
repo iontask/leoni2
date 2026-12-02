@@ -12,8 +12,11 @@ import {
 } from 'lucide-react';
 import { Recruit, Language } from '../../../types';
 import { DrilldownTarget } from '../../../types/metrics';
-import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel } from '../../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel, maskCIN } from '../../../i18n/translations';
 import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
+import { serializeCsv } from '../../../utils/csvUtils';
+import { maskCinForSnapshot } from '../../../engine/qualificationEligibilityEngine';
+import type { UserRole } from '../../../types';
 
 interface MetricDrilldownModalProps {
   isOpen: boolean;
@@ -21,6 +24,7 @@ interface MetricDrilldownModalProps {
   target: DrilldownTarget | null;
   onSelectRecruit: (recruit: Recruit) => void;
   lang: Language;
+  currentUserRole?: UserRole;
 }
 
 export const MetricDrilldownModal: React.FC<MetricDrilldownModalProps> = ({
@@ -28,7 +32,8 @@ export const MetricDrilldownModal: React.FC<MetricDrilldownModalProps> = ({
   onClose,
   target,
   onSelectRecruit,
-  lang
+  lang,
+  currentUserRole
 }) => {
   const [search, setSearch] = useState('');
 
@@ -46,14 +51,14 @@ export const MetricDrilldownModal: React.FC<MetricDrilldownModalProps> = ({
     );
   });
 
-  // Export drilldown to CSV
+  // Export drilldown to CSV (sécurisé RFC 4180 + CIN masqué + anti-injection)
   const handleExportCSV = () => {
     const headers =
       lang === 'en'
-        ? ['CIN', 'EmployeeID', 'LastName', 'FirstName', 'Status', 'Site', 'Workstation', 'Segment', 'StationDays', 'MagicSquarePoints']
-        : ['CIN', 'Matricule', 'Nom', 'Prenom', 'Statut', 'Site', 'Poste', 'Segment', 'JoursPoste', 'PointsCarreMagique'];
+        ? ['MaskedCIN', 'EmployeeID', 'LastName', 'FirstName', 'Status', 'Site', 'Workstation', 'Segment', 'StationDays', 'MagicSquarePoints']
+        : ['CIN_Masque', 'Matricule', 'Nom', 'Prenom', 'Statut', 'Site', 'Poste', 'Segment', 'JoursPoste', 'PointsCarreMagique'];
     const rows = filteredRecruits.map((r) => [
-      r.cin,
+      maskCinForSnapshot(r.cin),
       r.matricule || '',
       r.nom,
       r.prenom,
@@ -65,9 +70,22 @@ export const MetricDrilldownModal: React.FC<MetricDrilldownModalProps> = ({
       r.carreMagiquePointsConformes || 0
     ]);
 
-    const csvContent =
-      '\uFEFF' +
-      [headers.join(';'), ...rows.map((e) => e.map((x) => `"${x}"`).join(';'))].join('\n');
+    const csvContent = serializeCsv(headers, rows, {
+      delimiter: ';',
+      includeBom: true,
+      columnRoles: [
+        'identifier',
+        'identifier',
+        'text',
+        'text',
+        'identifier',
+        'identifier',
+        'text',
+        'text',
+        'number',
+        'number'
+      ]
+    });
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -77,10 +95,15 @@ export const MetricDrilldownModal: React.FC<MetricDrilldownModalProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fadeIn">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-fadeIn"
+      role="dialog"
+      aria-modal="true"
+    >
       <div data-demo-target="modal-metric-drilldown" className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-slate-100 bg-linear-to-r from-slate-50 to-white flex items-center justify-between gap-4">
@@ -159,7 +182,7 @@ export const MetricDrilldownModal: React.FC<MetricDrilldownModalProps> = ({
                       <RecruitStatusBadge status={recruit.statut} size="sm" lang={lang} />
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500 font-mono mt-0.5">
-                      <span>CIN: {recruit.cin}</span>
+                      <span>CIN: {currentUserRole ? maskCIN(recruit.cin, currentUserRole) : maskCinForSnapshot(recruit.cin)}</span>
                       <span>•</span>
                       <span>
                         {L(lang, 'Matr', 'ID')}: {recruit.matricule || L(lang, 'En cours SAP', 'Pending SAP')}

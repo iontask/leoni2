@@ -1,1 +1,114 @@
 @import "tailwindcss";
+
+/* ============================================================================
+ * LEONI QualiTrack — Règles d'impression A4 (Phase 3B : Passeport Qualification)
+ * ============================================================================ */
+
+@page {
+  size: A4 portrait;
+  margin: 12mm 12mm 14mm 12mm;
+}
+
+@page passport-landscape-page {
+  size: A4 landscape;
+  margin: 10mm 12mm 12mm 12mm;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  /* Masquer totalement l'application principale lorsque le portail passeport est ouvert */
+  body.passport-print-active > #root {
+    display: none !important;
+  }
+
+  body.passport-print-active .passport-print-portal {
+    position: static !important;
+    inset: auto !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+  }
+
+  /* Masquer tout contrôle interactif, barre d'outils, filtre, sélecteur de version ou bandeau hors impression */
+  .passport-no-print,
+  .passport-no-print * {
+    display: none !important;
+  }
+
+  .passport-sheet-landscape {
+    page: passport-landscape-page;
+  }
+
+  .passport-print-root {
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 10pt !important;
+    line-height: 1.38 !important;
+  }
+
+  /* Éviter les coupures au milieu des sections, cartes, lignes de visa et lignes de tableau */
+  .passport-avoid-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  .passport-print-root h1,
+  .passport-print-root h2,
+  .passport-print-root h3 {
+    break-after: avoid !important;
+    page-break-after: avoid !important;
+  }
+
+  .passport-print-root table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+
+  .passport-print-root thead {
+    display: table-header-group !important;
+  }
+
+  .passport-print-root tfoot {
+    display: table-footer-group !important;
+  }
+
+  .passport-print-root tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  /* Garantir la lisibilité des longs commentaires et identifiants */
+  .passport-wrap-text {
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+  }
+
+  /* Contraste renforcé pour impression noir et blanc */
+  .passport-print-root .passport-border-bw {
+    border-color: #1f2937 !important;
+  }
+
+  .passport-print-root .passport-table-wrapper {
+    overflow: visible !important;
+  }
+}

@@ -24,6 +24,8 @@ import {
   ValidationsByDayAndGroup,
   AssignmentsByDayAndSegment
 } from '../types';
+import { CarreMagiqueEngine } from './carreMagiqueEngine';
+import { resolveRecruitLifecycleAndQualification } from './qualificationEligibilityEngine';
 
 export interface CalculatedRecruitMetrics {
   progressionEcolePourcent: number;
@@ -42,6 +44,11 @@ export interface DashboardMetrics {
   nombreQualifies: number;
   nombreProlongation: number;
   tauxQualificationPourcent: number;
+  /** Phase 3A : 3 indicateurs strictement séparés */
+  tauxParcoursValidePourcent?: number;
+  tauxQualificationProductionPourcent?: number;
+  dossiersIncompletsCount?: number;
+  tauxDossiersIncompletsPourcent?: number;
   tauxReussiteEcolePourcent: number;
   tauxConformiteCarreMagiqueMoyen: number;
   moyenneJoursQualification: number;
@@ -97,7 +104,13 @@ export class MetricsEngine {
     groups.forEach((g) => groupMap.set(g.id, g.code));
 
     const recruesValidees5J = recruits.filter((r) => r.ecoleValidee);
-    const recruesValidees28J = recruits.filter((r) => r.statut === 'QUALIFIE_AUTONOME' || r.qualifiee);
+    const recruesValidees28J = recruits.filter((r) => {
+      const resolved = resolveRecruitLifecycleAndQualification(r);
+      return (
+        resolved.parcoursStatut === 'PARCOURS_VALIDE' ||
+        resolved.estQualifieeProductionOuHistorique
+      );
+    });
 
     const groupedMap: Record<
       string,
@@ -309,29 +322,6 @@ export class MetricsEngine {
       });
     });
 
-    // Données par défaut représentatives si les fiches n'ont pas encore accumulé de saisies
-    if (totalDefauts === 0) {
-      const defaultTypes = [
-        { code: 'DEF-1', lib: 'Inversion de fils / voies', count: 18, p: 'Planche d’assemblage', s: 'PSA' },
-        { code: 'DEF-2', lib: 'Mauvais encliquetage de connecteur', count: 24, p: 'Encliquetage connecteur', s: 'VW' },
-        { code: 'DEF-3', lib: 'Mauvais sertissage / traction NOK', count: 12, p: 'Sertissage manuel', s: 'Renault' },
-        { code: 'DEF-4', lib: 'Toufix mal verrouillé', count: 15, p: 'Toufix & Clipsage', s: 'PSA' },
-        { code: 'DEF-5', lib: 'Rubanage non conforme (pas / recouvrement)', count: 9, p: 'Bandage & Rubanage', s: 'Stellantis' },
-        { code: 'DEF-6', lib: 'Câble pincé ou détérioré', count: 6, p: 'Test Électrique (TNC)', s: 'VW' }
-      ];
-
-      defaultTypes.forEach((dt) => {
-        totalDefauts += dt.count;
-        typeDefectsMap[dt.lib] = {
-          code: dt.code,
-          libelle: dt.lib,
-          count: dt.count,
-          parPoste: { [dt.p]: dt.count },
-          parSegment: { [dt.s]: dt.count }
-        };
-      });
-    }
-
     const defautsRecurrents: DefectMetricItem[] = Object.values(typeDefectsMap)
       .map((item) => ({
         code: item.code,
@@ -351,6 +341,7 @@ export class MetricsEngine {
 
   /**
    * 7. Calcule les défauts par opérateur en formation avec détection Poka-Yoke (> 4 défauts/jour)
+   * Sans jamais fabriquer de défauts fictifs lorsqu'aucune saisie n'existe.
    */
   public static calculateDefectsByOperator(
     sheets: Record<string, CarreMagiqueSheet>,
@@ -376,8 +367,10 @@ export class MetricsEngine {
 
       if (sheet && sheet.suiviJours) {
         sheet.suiviJours.forEach((j) => {
-          if (j.nombreDefauts > 0) {
+          if (j.horodatage || j.nombreDefauts > 0) {
             joursRenseignes++;
+          }
+          if (j.nombreDefauts > 0) {
             totalDefauts += j.nombreDefauts;
             if (j.nombreDefauts > maxDefautsJour) maxDefautsJour = j.nombreDefauts;
             if (j.alertePokaYokeDeclenchee || j.nombreDefauts > 4) {
@@ -390,24 +383,7 @@ export class MetricsEngine {
         });
       }
 
-      // Si aucune saisie, calculer des valeurs de base réalistes selon le profil
-      if (totalDefauts === 0) {
-        if (r.statut === 'NON_QUALIFIE_PROLONGATION') {
-          totalDefauts = 6;
-          maxDefautsJour = 5;
-          alerteDeclenchee = true;
-          typesSet.add('Inversion de fils');
-          typesSet.add('Mauvais encliquetage');
-        } else if (r.statut === 'QUALIFIE_AUTONOME') {
-          totalDefauts = 2;
-          maxDefautsJour = 1;
-        } else {
-          totalDefauts = Math.min(3, Math.floor((r.joursSuiviCompletes || 0) / 7));
-          maxDefautsJour = totalDefauts > 0 ? 1 : 0;
-        }
-      }
-
-      const joursDiv = Math.max(1, r.joursSuiviCompletes || joursRenseignes || 1);
+      const joursDiv = Math.max(1, joursRenseignes || r.joursSuiviCompletes || 1);
       const defautsMoyen = Number((totalDefauts / joursDiv).toFixed(2));
 
       return {
@@ -436,37 +412,66 @@ export class MetricsEngine {
   }
 
   /**
-   * 8. Calcule le taux de présence, résultats aux tests et satisfaction
+   * 8. Calcule le taux de présence et les résultats aux tests.
+   * Retourne null lorsque les données sont absentes ou non évaluées (distinction stricte 0 vs absence).
+   * Conserve explicitement les notes école sur /20 sans conversion arbitraire en %.
    */
   public static calculateAttendanceAndTestScores(
     recruits: Recruit[],
-    attendance: SchoolAttendanceRecord[]
+    attendance: SchoolAttendanceRecord[],
+    sheets: Record<string, CarreMagiqueSheet> = {}
   ): {
-    tauxPresenceGlobalPourcent: number;
-    moyenneNoteTheorieSur20: number;
-    moyenneNotePratiqueSur20: number;
-    moyenneScoreCarreMagiquePourcent: number;
+    tauxPresenceGlobalPourcent: number | null;
+    moyenneNoteTheorieSur20: number | null;
+    moyenneNotePratiqueSur20: number | null;
+    moyenneScoreCarreMagiquePourcent: number | null;
   } {
-    // Taux de présence issu des pointages enregistrés
-    let totalPointages = attendance.length;
-    let presents = attendance.filter((a) => a.statut === 'PRESENT' || a.statut === 'RETARD').length;
+    // Taux de présence issu uniquement des pointages enregistrés
+    const totalPointages = attendance.length;
+    const presents = attendance.filter((a) => a.statut === 'PRESENT' || a.statut === 'RETARD').length;
+    const tauxPresence = totalPointages > 0 ? Math.round((presents / totalPointages) * 100) : null;
 
-    let tauxPresence = totalPointages > 0 ? Math.round((presents / totalPointages) * 100) : 98;
+    // Notes théoriques (/20) — une note réelle de 0/20 est prise en compte, undefined est absent
+    const withTheorie = recruits.filter(
+      (r) => typeof r.ecoleScoreTheorie === 'number' && Number.isFinite(r.ecoleScoreTheorie)
+    );
+    const sommeTheorie = withTheorie.reduce((s, r) => s + (r.ecoleScoreTheorie as number), 0);
+    const moyenneTheorie =
+      withTheorie.length > 0 ? Number((sommeTheorie / withTheorie.length).toFixed(1)) : null;
 
-    // Notes théoriques
-    const withTheorie = recruits.filter((r) => r.ecoleScoreTheorie !== undefined && r.ecoleScoreTheorie > 0);
-    const sommeTheorie = withTheorie.reduce((s, r) => s + (r.ecoleScoreTheorie || 0), 0);
-    const moyenneTheorie = withTheorie.length > 0 ? Number((sommeTheorie / withTheorie.length).toFixed(1)) : 16.4;
+    // Notes pratiques (/20) — une note réelle de 0/20 est prise en compte, undefined est absent
+    const withPratique = recruits.filter(
+      (r) => typeof r.ecoleScorePratique === 'number' && Number.isFinite(r.ecoleScorePratique)
+    );
+    const sommePratique = withPratique.reduce((s, r) => s + (r.ecoleScorePratique as number), 0);
+    const moyennePratique =
+      withPratique.length > 0 ? Number((sommePratique / withPratique.length).toFixed(1)) : null;
 
-    // Notes pratiques
-    const withPratique = recruits.filter((r) => r.ecoleScorePratique !== undefined && r.ecoleScorePratique > 0);
-    const sommePratique = withPratique.reduce((s, r) => s + (r.ecoleScorePratique || 0), 0);
-    const moyennePratique = withPratique.length > 0 ? Number((sommePratique / withPratique.length).toFixed(1)) : 16.8;
+    // Score Carré Magique (%) — dérivé prioritairement de CarreMagiqueEngine sur les fiches réellement évaluées
+    const evaluatedSheetScores: number[] = [];
+    const seenRecruitIds = new Set<string>();
 
-    // Score Carré Magique
-    const withCM = recruits.filter((r) => (r.carreMagiquePointsConformes || 0) > 0);
-    const sommeCM = withCM.reduce((s, r) => s + ((r.carreMagiquePointsConformes || 0) / 16) * 100, 0);
-    const moyenneCM = withCM.length > 0 ? Math.round(sommeCM / withCM.length) : 92;
+    Object.values(sheets).forEach((sheet) => {
+      if (!sheet || !Array.isArray(sheet.criteres)) return;
+      const evalRes = CarreMagiqueEngine.evaluateSheet(sheet);
+      if (evalRes.criteresEvaluesCount > 0) {
+        evaluatedSheetScores.push(evalRes.scoreTotalPourcent);
+        seenRecruitIds.add(sheet.recrueId);
+      }
+    });
+
+    // Compléter avec les recrues possédant un score gradué explicite sans fiche chargée
+    recruits.forEach((r) => {
+      if (seenRecruitIds.has(r.id)) return;
+      if (typeof r.carreMagiqueScorePourcent === 'number' && Number.isFinite(r.carreMagiqueScorePourcent)) {
+        evaluatedSheetScores.push(r.carreMagiqueScorePourcent);
+      }
+    });
+
+    const moyenneCM =
+      evaluatedSheetScores.length > 0
+        ? Math.round(evaluatedSheetScores.reduce((sum, v) => sum + v, 0) / evaluatedSheetScores.length)
+        : null;
 
     return {
       tauxPresenceGlobalPourcent: tauxPresence,
@@ -478,26 +483,29 @@ export class MetricsEngine {
 
   /**
    * 9. Calcule les métriques de satisfaction des opérateurs (Enquête courte)
+   * Retourne null lorsque aucune enquête n'est enregistrée (aucune valeur fabriquée).
    */
   public static calculateSatisfactionMetrics(surveys: OperatorSatisfactionSurvey[]): {
-    satisfactionGlobaleSur5: number;
-    satisfactionGlobalePourcent: number;
-    recommandationNPSMoyen: number;
-    clarteFormationMoyenne: number;
-    accompagnementFormateurMoyen: number;
-    accueilEquipePosteMoyen: number;
-    confianceAutonomieMoyenne: number;
+    satisfactionGlobaleSur5: number | null;
+    satisfactionGlobalePourcent: number | null;
+    recommandationNPSMoyen: number | null;
+    clarteFormationMoyenne: number | null;
+    accompagnementFormateurMoyen: number | null;
+    accueilEquipePosteMoyen: number | null;
+    confianceAutonomieMoyenne: number | null;
+    dernierCommentaire: string | null;
     enquetes: OperatorSatisfactionSurvey[];
   } {
     if (surveys.length === 0) {
       return {
-        satisfactionGlobaleSur5: 4.7,
-        satisfactionGlobalePourcent: 94,
-        recommandationNPSMoyen: 9.4,
-        clarteFormationMoyenne: 4.8,
-        accompagnementFormateurMoyen: 4.8,
-        accueilEquipePosteMoyen: 4.6,
-        confianceAutonomieMoyenne: 4.5,
+        satisfactionGlobaleSur5: null,
+        satisfactionGlobalePourcent: null,
+        recommandationNPSMoyen: null,
+        clarteFormationMoyenne: null,
+        accompagnementFormateurMoyen: null,
+        accueilEquipePosteMoyen: null,
+        confianceAutonomieMoyenne: null,
+        dernierCommentaire: null,
         enquetes: []
       };
     }
@@ -514,6 +522,10 @@ export class MetricsEngine {
       return Number((sum / surveys.length).toFixed(1));
     };
 
+    const withComment = [...surveys]
+      .filter((s) => typeof s.commentaire === 'string' && s.commentaire.trim().length > 0)
+      .sort((a, b) => (b.dateEnquete || '').localeCompare(a.dateEnquete || ''));
+
     return {
       satisfactionGlobaleSur5: moySur5,
       satisfactionGlobalePourcent: moyPct,
@@ -522,12 +534,54 @@ export class MetricsEngine {
       accompagnementFormateurMoyen: avg((i) => i.accompagnementFormateurSur5),
       accueilEquipePosteMoyen: avg((i) => i.accueilEquipePosteSur5),
       confianceAutonomieMoyenne: avg((i) => i.confianceAutonomieSur5),
+      dernierCommentaire: withComment[0]?.commentaire?.trim() || null,
       enquetes: surveys
     };
   }
 
   /**
-   * Synthèse consolidée globale
+   * 10. Calcule les indicateurs réels d'atteinte cadence (P) et qualité ligne (Q)
+   * Retourne null si aucune donnée terrain n'est disponible.
+   */
+  public static calculateLineQualityAndProductivity(
+    sheets: Record<string, CarreMagiqueSheet>,
+    recruits: Recruit[]
+  ): {
+    tauxObjectifCadencePourcent: number | null;
+    tauxQualiteLignePourcent: number | null;
+  } {
+    let trackedDays = 0;
+    let pMetDays = 0;
+    let qMetDays = 0;
+
+    Object.values(sheets).forEach((sheet) => {
+      (sheet.suiviJours || []).forEach((row) => {
+        if (row.horodatage) {
+          trackedDays++;
+          if (row.objectifProductiviteAtteint) pMetDays++;
+          if (row.objectifQualiteAtteint) qMetDays++;
+        }
+      });
+    });
+
+    const tauxObjectifCadencePourcent =
+      trackedDays > 0 ? Math.round((pMetDays / trackedDays) * 100) : null;
+
+    const withAql = recruits.filter(
+      (r) => typeof r.tauxRespectAQL === 'number' && Number.isFinite(r.tauxRespectAQL)
+    );
+    const tauxQualiteLignePourcent =
+      withAql.length > 0
+        ? Number((withAql.reduce((sum, r) => sum + (r.tauxRespectAQL as number), 0) / withAql.length).toFixed(1))
+        : trackedDays > 0
+        ? Number(((qMetDays / trackedDays) * 100).toFixed(1))
+        : null;
+
+    return { tauxObjectifCadencePourcent, tauxQualiteLignePourcent };
+  }
+
+  /**
+   * Synthèse consolidée globale (source unique pour toutes les vues)
    */
   public static getConsolidatedData(
     recruits: Recruit[],
@@ -544,8 +598,10 @@ export class MetricsEngine {
     const remaining28J = this.calculateRemaining28J(recruits);
     const defectsData = this.calculateRecurrentDefects(sheets, recruits);
     const opDefects = this.calculateDefectsByOperator(sheets, recruits);
-    const testsData = this.calculateAttendanceAndTestScores(recruits, attendance);
+    const testsData = this.calculateAttendanceAndTestScores(recruits, attendance, sheets);
     const satisfData = this.calculateSatisfactionMetrics(surveys);
+    const linePerf = this.calculateLineQualityAndProductivity(sheets, recruits);
+    const qualifPhase3A = this.calculatePhase3AQualificationIndicators(recruits);
 
     return {
       enFormationALInstant: trainingNow,
@@ -574,7 +630,89 @@ export class MetricsEngine {
       satisfactionGlobaleSur5: satisfData.satisfactionGlobaleSur5,
       satisfactionGlobalePourcent: satisfData.satisfactionGlobalePourcent,
       recommandationNPSMoyen: satisfData.recommandationNPSMoyen,
-      enquetesSatisfaction: surveys
+      moyenneClarteSur5: satisfData.clarteFormationMoyenne,
+      moyenneAccompagnementSur5: satisfData.accompagnementFormateurMoyen,
+      dernierCommentaireSatisfaction: satisfData.dernierCommentaire,
+      tauxObjectifCadencePourcent: linePerf.tauxObjectifCadencePourcent,
+      tauxQualiteLignePourcent: linePerf.tauxQualiteLignePourcent,
+      enquetesSatisfaction: surveys,
+      indicateursQualificationPhase3A: qualifPhase3A
+    };
+  }
+
+  /**
+   * Phase 3A : Calcule de manière strictement distincte :
+   * 1. Taux de parcours validé (`PARCOURS_VALIDE`)
+   * 2. Taux de qualification production (`QUALIFIEE_PRODUCTION` Phase 3A vs historique)
+   * 3. Nombre et taux de dossiers incomplets (`INCOMPLETE` / `PARCOURS_A_COMPLETER`)
+   */
+  public static calculatePhase3AQualificationIndicators(
+    recruits: Recruit[]
+  ): NonNullable<ConsolidatedDashboardData['indicateursQualificationPhase3A']> {
+    const active = recruits.filter((r) => !r.estArchive);
+    const total = active.length;
+    if (total === 0) {
+      return {
+        totalRecruesActives: 0,
+        parcoursValidesCount: 0,
+        tauxParcoursValidePourcent: 0,
+        qualifiesProductionPhase3ACount: 0,
+        qualifiesHistoriquesCount: 0,
+        qualifiesProductionTotalCount: 0,
+        tauxQualificationProductionPourcent: 0,
+        tauxQualificationProductionStrictPhase3APourcent: 0,
+        dossiersIncompletsCount: 0,
+        tauxDossiersIncompletsPourcent: 0,
+        nonQualifieesCount: 0
+      };
+    }
+
+    let parcoursValidesCount = 0;
+    let qualifiesProductionPhase3ACount = 0;
+    let qualifiesHistoriquesCount = 0;
+    let dossiersIncompletsCount = 0;
+    let nonQualifieesCount = 0;
+
+    for (const r of active) {
+      const resolved = resolveRecruitLifecycleAndQualification(r);
+      if (resolved.parcoursStatut === 'PARCOURS_VALIDE') {
+        parcoursValidesCount += 1;
+      }
+      if (resolved.estQualifieeProductionPhase3A) {
+        qualifiesProductionPhase3ACount += 1;
+      } else if (resolved.estQualifieeProductionOuHistorique && resolved.estQualificationHistorique) {
+        qualifiesHistoriquesCount += 1;
+      }
+      if (
+        resolved.qualificationProductionStatut === 'INCOMPLETE' ||
+        resolved.parcoursStatut === 'PARCOURS_A_COMPLETER'
+      ) {
+        dossiersIncompletsCount += 1;
+      }
+      if (resolved.qualificationProductionStatut === 'NON_QUALIFIEE') {
+        nonQualifieesCount += 1;
+      }
+    }
+
+    const qualifiesProductionTotalCount =
+      qualifiesProductionPhase3ACount + qualifiesHistoriquesCount;
+
+    return {
+      totalRecruesActives: total,
+      parcoursValidesCount,
+      tauxParcoursValidePourcent: Math.round((parcoursValidesCount / total) * 100),
+      qualifiesProductionPhase3ACount,
+      qualifiesHistoriquesCount,
+      qualifiesProductionTotalCount,
+      tauxQualificationProductionPourcent: Math.round(
+        (qualifiesProductionTotalCount / total) * 100
+      ),
+      tauxQualificationProductionStrictPhase3APourcent: Math.round(
+        (qualifiesProductionPhase3ACount / total) * 100
+      ),
+      dossiersIncompletsCount,
+      tauxDossiersIncompletsPourcent: Math.round((dossiersIncompletsCount / total) * 100),
+      nonQualifieesCount
     };
   }
 
@@ -616,7 +754,8 @@ export class MetricsEngine {
       seuilReussiteEcole: number;
       seuilCarreMagique: number;
       pointsTotalCarreMagique: number;
-    }
+    },
+    sheet?: CarreMagiqueSheet | null
   ): CalculatedRecruitMetrics {
     const dEcole = params.dureeEcoleJours || 5;
     const dPoste = params.dureePosteJours || 28;
@@ -630,15 +769,27 @@ export class MetricsEngine {
     const totalJours = joursEcoleClamped + joursPosteClamped;
     const progressionGlobale = dureeTotale > 0 ? Math.min(100, Math.round((totalJours / dureeTotale) * 100)) : 0;
 
+    let conformiteCM = 0;
     const ptsCM = recruit.carreMagiquePointsConformes || 0;
     const totalPtsCM = params.pointsTotalCarreMagique || 16;
-    const conformiteCM = totalPtsCM > 0 ? Math.round((ptsCM / totalPtsCM) * 100) : 0;
+
+    if (sheet) {
+      const evalRes = CarreMagiqueEngine.evaluateSheet(sheet);
+      conformiteCM = evalRes.criteresEvaluesCount > 0 ? Math.round(evalRes.scoreTotalPourcent) : 0;
+    } else if (typeof recruit.carreMagiqueScorePourcent === 'number' && Number.isFinite(recruit.carreMagiqueScorePourcent)) {
+      conformiteCM = Math.round(recruit.carreMagiqueScorePourcent);
+    } else {
+      conformiteCM = totalPtsCM > 0 ? Math.round((ptsCM / totalPtsCM) * 100) : 0;
+    }
 
     const estEligibleAffectation = recruit.ecoleValidee === true && joursEcoleClamped >= dEcole;
     const estEligibleQualification =
       estEligibleAffectation &&
       joursPosteClamped >= dPoste &&
-      ptsCM >= (params.seuilCarreMagique || 14);
+      (sheet
+        ? CarreMagiqueEngine.evaluateSheet(sheet).tousBloquantsOK &&
+          CarreMagiqueEngine.evaluateSheet(sheet).evaluationComplete
+        : ptsCM >= (params.seuilCarreMagique || 14));
 
     return {
       progressionEcolePourcent: progressionEcole,
@@ -718,8 +869,9 @@ export class MetricsEngine {
       }
     }
 
-    const nbQualifies = repartitionParStatut['QUALIFIE_AUTONOME'];
-    const tauxQualification = Math.round((nbQualifies / total) * 100);
+    const phase3A = this.calculatePhase3AQualificationIndicators(recruits);
+    const nbQualifies = phase3A.qualifiesProductionTotalCount;
+    const tauxQualification = phase3A.tauxQualificationProductionPourcent;
     const tauxReussiteEcole = nbEcoleTerminee > 0 ? Math.round((nbEcoleReussie / nbEcoleTerminee) * 100) : 100;
     const tauxCMMoyen = nbPosteOuQualifies > 0 ? Math.round(sommeConformiteCM / nbPosteOuQualifies) : 0;
 
@@ -730,6 +882,10 @@ export class MetricsEngine {
       nombreQualifies: nbQualifies,
       nombreProlongation: repartitionParStatut['NON_QUALIFIE_PROLONGATION'],
       tauxQualificationPourcent: tauxQualification,
+      tauxParcoursValidePourcent: phase3A.tauxParcoursValidePourcent,
+      tauxQualificationProductionPourcent: phase3A.tauxQualificationProductionPourcent,
+      dossiersIncompletsCount: phase3A.dossiersIncompletsCount,
+      tauxDossiersIncompletsPourcent: phase3A.tauxDossiersIncompletsPourcent,
       tauxReussiteEcolePourcent: tauxReussiteEcole,
       tauxConformiteCarreMagiqueMoyen: tauxCMMoyen,
       moyenneJoursQualification: params.dureeEcoleJours + params.dureePosteJours,

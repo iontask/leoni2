@@ -38,6 +38,7 @@ import {
   OperatorSatisfactionSurvey
 } from '../../types/metrics';
 import { TRANSLATIONS, L } from '../../i18n/translations';
+import { serializeCsv } from '../../utils/csvUtils';
 import { MetricsEngine } from '../../engine/metrics';
 import { repositoryInstance } from '../../repositories/storageRepository';
 import { TrainerViewTab } from './metrics/TrainerViewTab';
@@ -175,6 +176,10 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
 
   // Export CSV Global du Tableau de Bord
   const handleExportCSV = () => {
+    const insuffLabel = L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية');
+    const fmtVal = (v: number | null, suffix: string, prefix = '') =>
+      v !== null ? `${prefix}${v}${suffix}` : insuffLabel;
+
     const rows = [
       [
         L(lang, 'INDICATEUR', 'INDICATOR'),
@@ -192,16 +197,23 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
       [L(lang, 'Affectations en ligne réalisées', 'Completed line assignments'), consolidatedData.affectationsTotal, L(lang, 'opérateurs affectés', 'assigned operators'), new Date().toISOString()],
       [L(lang, 'Personnes restantes dans les 28 jours', 'Operators remaining in 28-day window'), consolidatedData.personnesRestantes28J.totalRestants, L(lang, 'opérateurs au poste', 'operators at station'), new Date().toISOString()],
       [L(lang, 'Total défauts déclarés en formation', 'Total defects logged in training'), consolidatedData.totalDefautsObserves, L(lang, 'défauts suivis 100%', '100%-tracked defects'), new Date().toISOString()],
-      [L(lang, 'Taux de présence global', 'Overall attendance rate'), `${consolidatedData.tauxPresenceGlobalPourcent}%`, L(lang, 'assiduité', 'attendance'), new Date().toISOString()],
-      [L(lang, 'Moyenne note théorique école', 'Average school theory score'), `${consolidatedData.moyenneNoteTheorieSur20}/20`, L(lang, 'note théorique', 'theory score'), new Date().toISOString()],
-      [L(lang, 'Moyenne note pratique école', 'Average school practical score'), `${consolidatedData.moyenneNotePratiqueSur20}/20`, L(lang, 'note pratique', 'practical score'), new Date().toISOString()],
-      [L(lang, 'Satisfaction globale opérateurs', 'Overall operator satisfaction'), `${consolidatedData.satisfactionGlobaleSur5}/5`, L(lang, 'enquête apprenants', 'trainee survey'), new Date().toISOString()],
-      [L(lang, 'NPS recommandation', 'Recommendation NPS'), `+${consolidatedData.recommandationNPSMoyen * 10}`, L(lang, 'score NPS', 'NPS score'), new Date().toISOString()]
+      [L(lang, 'Taux de présence global', 'Overall attendance rate'), fmtVal(consolidatedData.tauxPresenceGlobalPourcent, '%'), L(lang, 'assiduité', 'attendance'), new Date().toISOString()],
+      [L(lang, 'Moyenne note théorique école', 'Average school theory score'), fmtVal(consolidatedData.moyenneNoteTheorieSur20, '/20'), L(lang, 'note théorique (/20)', 'theory score (/20)'), new Date().toISOString()],
+      [L(lang, 'Moyenne note pratique école', 'Average school practical score'), fmtVal(consolidatedData.moyenneNotePratiqueSur20, '/20'), L(lang, 'note pratique (/20)', 'practical score (/20)'), new Date().toISOString()],
+      [L(lang, 'Moyenne score Carré Magique (échelle graduée)', 'Average Magic Square score (graded scale)'), fmtVal(consolidatedData.moyenneScoreCarreMagiquePourcent, '%'), L(lang, 'échelle provisoire %', 'provisional scale %'), new Date().toISOString()],
+      [L(lang, 'Satisfaction globale opérateurs', 'Overall operator satisfaction'), fmtVal(consolidatedData.satisfactionGlobaleSur5, '/5'), L(lang, 'enquête apprenants', 'trainee survey'), new Date().toISOString()],
+      [L(lang, 'NPS recommandation', 'Recommendation NPS'), consolidatedData.recommandationNPSMoyen !== null ? `+${Math.round(consolidatedData.recommandationNPSMoyen * 10)}` : insuffLabel, L(lang, 'score NPS', 'NPS score'), new Date().toISOString()]
     ];
 
-    const csvContent =
-      '\uFEFF' +
-      rows.map((r) => r.map((c) => `"${c}"`).join(';')).join('\n');
+    const csvContent = serializeCsv(
+      rows[0].map((c) => String(c)),
+      rows.slice(1),
+      {
+        delimiter: ';',
+        includeBom: true,
+        columnRoles: ['text', 'text', 'text', 'date_iso']
+      }
+    );
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -211,6 +223,7 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -235,9 +248,9 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             {L(
               lang,
-              'Tableau de bord certifié sans duplication pour :',
-              'Single-source certified KPI dashboard for:',
-              'لوحة قيادة موحدة ومعتمدة للموقع:'
+              'Tableau de bord consolidé (source unique) pour :',
+              'Single-source consolidated KPI dashboard for:',
+              'لوحة قيادة موحدة (مصدر وحيد) للموقع:'
             )}{' '}
             <strong className="text-slate-800">{siteName}</strong>.
           </p>
@@ -368,6 +381,7 @@ export const MetricsModule: React.FC<MetricsModuleProps> = ({
         onClose={() => setDrilldownTarget(null)}
         target={drilldownTarget}
         onSelectRecruit={onSelectRecruit}
+        currentUserRole={currentUser.role}
         lang={lang}
       />
     </div>

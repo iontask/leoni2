@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Recruit, UserProfile, Language } from '../../types';
 import { TRANSLATIONS, L } from '../../i18n/translations';
+import { parseCsvText } from '../../utils/csvUtils';
 
 interface MassImportModalProps {
   isOpen: boolean;
@@ -73,6 +74,7 @@ export const MassImportModal: React.FC<MassImportModalProps> = ({
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   // Génération rapide d'un lot de 500 recrues
@@ -113,9 +115,28 @@ export const MassImportModal: React.FC<MassImportModalProps> = ({
     setSimulationData([]);
     setFinalSuccessCount(null);
 
-    const lines = csvContent.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    const startIdx = lines[0].toLowerCase().includes('cin') ? 1 : 0;
-    const totalLines = lines.length - startIdx;
+    const csvParsed = parseCsvText(csvContent, {
+      expectMultipleColumns: true,
+      strictColumnCount: false
+    });
+
+    if (!csvParsed.ok) {
+      setSimulationErrors(
+        csvParsed.errors.map((e) => ({
+          ligne: e.line,
+          cin: 'FICHIER',
+          erreur: e.message
+        }))
+      );
+      setSimulationRun(true);
+      setProgressState(null);
+      setLoading(false);
+      return;
+    }
+
+    const firstRowLower = (csvParsed.rows[0]?.cells || []).join(';').toLowerCase();
+    const dataRows = firstRowLower.includes('cin') ? csvParsed.dataRows : csvParsed.rows;
+    const totalLines = dataRows.length;
 
     const parsed: Array<Omit<Recruit, 'id'>> = [];
     const errs: Array<{ ligne: number; cin: string; erreur: string }> = [];
@@ -124,24 +145,37 @@ export const MassImportModal: React.FC<MassImportModalProps> = ({
     const CHUNK_SIZE = 250;
     let processed = 0;
 
-    for (let chunkStart = startIdx; chunkStart < lines.length; chunkStart += CHUNK_SIZE) {
-      const chunkEnd = Math.min(lines.length, chunkStart + CHUNK_SIZE);
+    for (let chunkStart = 0; chunkStart < dataRows.length; chunkStart += CHUNK_SIZE) {
+      const chunkEnd = Math.min(dataRows.length, chunkStart + CHUNK_SIZE);
 
       for (let i = chunkStart; i < chunkEnd; i++) {
-        const lineNum = i + 1;
-        const line = lines[i].trim();
-        const delimiter = line.includes(';') ? ';' : ',';
-        const cols = line.split(delimiter).map((c) => c.trim().replace(/^"|"$/g, ''));
+        const parsedRow = dataRows[i];
+        const lineNum = parsedRow.lineNumber;
+        const cols = parsedRow.cells;
 
-        const cin = (cols[0] || '').toUpperCase();
-        const matricule = cols[1] || undefined;
-        const nom = cols[2] || '';
-        const prenom = cols[3] || '';
-        const dateNaissance = cols[4] || '';
-        const telephone = cols[5] || '';
-        const dateEntree = cols[6] || new Date().toISOString().split('T')[0];
-        const groupeEcoleId = cols[7] || undefined;
-        const segmentPrevisionnel = cols[8] || 'Faisceau Standard';
+        if (parsedRow.columnCountMismatch) {
+          errs.push({
+            ligne: lineNum,
+            cin: (cols[0] || 'INCONNU').toUpperCase(),
+            erreur: L(
+              lang,
+              `Nombre de colonnes incohérent (${cols.length} trouvées vs ${csvParsed.headers.length} attendues).`,
+              `Inconsistent column count (${cols.length} found vs ${csvParsed.headers.length} expected).`,
+              `عدد الأعمدة غير متسق (${cols.length} مقابل ${csvParsed.headers.length}).`
+            )
+          });
+          continue;
+        }
+
+        const cin = (cols[0] || '').trim().toUpperCase();
+        const matricule = (cols[1] || '').trim() || undefined;
+        const nom = (cols[2] || '').trim();
+        const prenom = (cols[3] || '').trim();
+        const dateNaissance = (cols[4] || '').trim();
+        const telephone = (cols[5] || '').trim();
+        const dateEntree = (cols[6] || '').trim() || new Date().toISOString().split('T')[0];
+        const groupeEcoleId = (cols[7] || '').trim() || undefined;
+        const segmentPrevisionnel = (cols[8] || '').trim() || 'Faisceau Standard';
 
         // Validation stricte
         if (!cin) {

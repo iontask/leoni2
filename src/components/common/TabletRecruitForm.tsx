@@ -4,7 +4,7 @@
  * contrôle strict des dates (âge ≥ 18 ans), matching temps réel et checklist administrative.
  */
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   X,
   Camera,
@@ -33,7 +33,9 @@ import {
   scanBase64WithOCR,
   generateSampleMoroccanCNI,
   cleanseAndValidateWithAI,
-  normalizeDateToISO
+  normalizeDateToISO,
+  getOCRServiceStatus,
+  OCRServiceStatus
 } from '../../services/ocrService';
 import {
   DocumentRequirement,
@@ -50,6 +52,9 @@ import {
 import { TRANSLATIONS, L, formatDateDisplay, getDocRequirementLabel, getSiteDisplayName } from '../../i18n/translations';
 import { repositoryInstance } from '../../repositories/storageRepository';
 import { MetricsEngine } from '../../engine/metrics';
+import { ANTIVIRUS_PRODUCTION_NOTICE, getDocumentNotice } from '../../types/documents';
+import { validateUploadedFile } from '../../services/documentValidationService';
+import { generateOpaqueBinaryId } from '../../repositories/indexedDbBinaryStore';
 
 interface TabletRecruitFormProps {
   isOpen: boolean;
@@ -97,7 +102,11 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [activeScanFileName, setActiveScanFileName] = useState<string>('');
   const [showRawOcrText, setShowRawOcrText] = useState(false);
+  const [docUploadError, setDocUploadError] = useState<string | null>(null);
+  const [uploadingReqCode, setUploadingReqCode] = useState<string | null>(null);
+  const [activeChecklistReqCode, setActiveChecklistReqCode] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const checklistFileInputRef = useRef<HTMLInputElement | null>(null);
   const contentScrollRef = useRef<HTMLDivElement | null>(null);
 
   // Étape 3 : Affectation prévisionnelle & SAP
@@ -110,6 +119,26 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [matchingWarning, setMatchingWarning] = useState<MatchingResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [ocrStatus, setOcrStatus] = useState<OCRServiceStatus>({
+    available: false,
+    code: 'OCR_NOT_CONFIGURED',
+    message: 'Vérification de la disponibilité OCR...'
+  });
+  const [ocrStatusLoaded, setOcrStatusLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+    getOCRServiceStatus().then((status) => {
+      if (active) {
+        setOcrStatus(status);
+        setOcrStatusLoaded(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -215,24 +244,43 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
         setLastAiPopulatedFields(populated);
       }
 
-      // Ajout automatique du document CNI numérisé dans la checklist administrative
-      setUploadedDocs((prev) => ({
-        ...prev,
-        DOC_CNI: {
-          id: `doc-cni-${Date.now()}`,
-          codeRequirement: 'DOC_CNI',
-          nomFichier: ocrResult.nomFichier || file.name,
-          typeMime: ocrResult.apercuUrl?.startsWith('data:image') ? 'image/jpeg' : 'application/pdf',
-          tailleKo: Math.round((file.size || 480000) / 1024),
-          dateDepot: new Date().toISOString(),
-          deposeParMatricule: currentUser.matricule,
-          apercuUrl: ocrResult.apercuUrl
-        }
-      }));
+      // Validation & stockage du binaire CNI dans IndexedDB (jamais de base64 dans localStorage)
+      const validation = await validateUploadedFile(file, {
+        context: 'RECRUIT_DOCUMENT',
+        maxSizeBytes: 10 * 1024 * 1024
+      });
+
+      if (validation.valid && validation.detectedMimeType) {
+        const opaqueId = generateOpaqueBinaryId();
+        await repositoryInstance.getBinaryDocumentStore().putDocument(opaqueId, file, {
+          mimeType: validation.detectedMimeType,
+          fileName: validation.sanitizedFileName,
+          sizeBytes: validation.sizeBytes,
+          technicalFingerprint: validation.technicalFingerprint
+        });
+        setUploadedDocs((prev) => ({
+          ...prev,
+          DOC_CNI: {
+            id: `doc-cni-${Date.now()}`,
+            codeRequirement: 'DOC_CNI',
+            nomFichier: validation.sanitizedFileName,
+            typeMime: validation.detectedMimeType!,
+            tailleKo: Math.max(1, Math.round(validation.sizeBytes / 1024)),
+            tailleOctets: validation.sizeBytes,
+            dateDepot: new Date().toISOString(),
+            deposeParMatricule: currentUser.matricule,
+            binaryDocumentId: opaqueId,
+            stockageBinaireStatut: 'DISPONIBLE_INDEXEDDB',
+            empreinteTechnique: validation.technicalFingerprint,
+            confianceScore: ocrResult.confianceScore
+          }
+        }));
+      }
 
       setOcrReviewModal(ocrResult);
-    } catch (err: any) {
-      setOcrError(err.message || 'Échec de la numérisation avec OCR.space.');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'OCR non configuré ou indisponible.';
+      setOcrError(message);
     } finally {
       setIsScanningOCR(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -283,23 +331,26 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
         setLastAiPopulatedFields(populated);
       }
 
+      // Échantillon fictif : type MIME honnête (image/svg+xml), aucun base64 persisté dans localStorage
       setUploadedDocs((prev) => ({
         ...prev,
         DOC_CNI: {
           id: `doc-cni-${Date.now()}`,
           codeRequirement: 'DOC_CNI',
           nomFichier: 'Echantillon_CNI_Maroc_Test.svg',
-          typeMime: 'image/jpeg',
-          tailleKo: 480,
+          typeMime: 'image/svg+xml',
+          tailleKo: Math.max(1, Math.round(sampleB64.length / 1024)),
           dateDepot: new Date().toISOString(),
           deposeParMatricule: currentUser.matricule,
-          apercuUrl: sampleB64
+          stockageBinaireStatut: 'SANS_BINAIRE',
+          estSimule: true
         }
       }));
 
       setOcrReviewModal(ocrResult);
-    } catch (err: any) {
-      setOcrError(err.message || 'Échec de la numérisation avec OCR.space.');
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'OCR non configuré ou indisponible.';
+      setOcrError(message);
     } finally {
       setIsScanningOCR(false);
     }
@@ -485,27 +536,106 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
       setLastAiPopulatedFields(appliedFields);
     }
 
-    // Ajout automatique du document CNI numérisé dans la checklist administrative
-    setUploadedDocs((prev) => ({
-      ...prev,
-      DOC_CNI: {
-        id: `doc-cni-${Date.now()}`,
-        codeRequirement: 'DOC_CNI',
-        nomFichier: ocr.nomFichier || `CNI_${ocr.cinExtraite || 'Scan'}.jpg`,
-        typeMime: ocr.apercuUrl?.startsWith('data:image') ? 'image/jpeg' : 'application/pdf',
-        tailleKo: 480,
-        dateDepot: new Date().toISOString(),
-        deposeParMatricule: currentUser.matricule,
-        apercuUrl:
-          ocr.apercuUrl ||
-          'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=400&q=80'
+    // Ne pas écraser une pièce CNI déjà stockée dans IndexedDB ; jamais d'URL Unsplash ni de base64 dans localStorage
+    setUploadedDocs((prev) => {
+      if (prev.DOC_CNI?.binaryDocumentId) {
+        return prev;
       }
-    }));
+      return {
+        ...prev,
+        DOC_CNI: {
+          id: `doc-cni-${Date.now()}`,
+          codeRequirement: 'DOC_CNI',
+          nomFichier: ocr.nomFichier || 'CNI_Piece_Metadonnees.pdf',
+          typeMime: ocr.nomFichier?.toLowerCase().endsWith('.svg') ? 'image/svg+xml' : 'application/pdf',
+          tailleKo: 1,
+          dateDepot: new Date().toISOString(),
+          deposeParMatricule: currentUser.matricule,
+          stockageBinaireStatut: 'SANS_BINAIRE',
+          confianceScore: ocr.confianceScore
+        }
+      };
+    });
 
     setOcrReviewModal(null);
   };
 
-  // Dépôt de fichier simulé pour une pièce de la checklist
+  // Import réel d'une pièce administrative dans IndexedDB (PDF / PNG / JPG / WebP) sans perte des champs saisis
+  const handleTriggerChecklistFileUpload = (reqCode: string) => {
+    setDocUploadError(null);
+    setActiveChecklistReqCode(reqCode);
+    if (checklistFileInputRef.current) {
+      checklistFileInputRef.current.value = '';
+      checklistFileInputRef.current.click();
+    }
+  };
+
+  const handleChecklistFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    const reqCode = activeChecklistReqCode;
+    if (!file || !reqCode) return;
+
+    setUploadingReqCode(reqCode);
+    setDocUploadError(null);
+    try {
+      const validation = await validateUploadedFile(file, {
+        context: 'RECRUIT_DOCUMENT',
+        maxSizeBytes: 10 * 1024 * 1024
+      });
+      if (!validation.valid || !validation.detectedMimeType) {
+        const msg =
+          lang === 'ar'
+            ? validation.errorMessageAr || validation.errorMessageFr
+            : lang === 'en'
+            ? validation.errorMessageEn || validation.errorMessageFr
+            : validation.errorMessageFr;
+        setDocUploadError(msg || 'Fichier non valide.');
+        return;
+      }
+
+      const opaqueId = generateOpaqueBinaryId();
+      await repositoryInstance.getBinaryDocumentStore().putDocument(opaqueId, file, {
+        mimeType: validation.detectedMimeType,
+        fileName: validation.sanitizedFileName,
+        sizeBytes: validation.sizeBytes,
+        technicalFingerprint: validation.technicalFingerprint
+      });
+
+      setUploadedDocs((prev) => ({
+        ...prev,
+        [reqCode]: {
+          id: `doc-${reqCode}-${Date.now()}`,
+          codeRequirement: reqCode,
+          nomFichier: validation.sanitizedFileName,
+          typeMime: validation.detectedMimeType!,
+          tailleKo: Math.max(1, Math.round(validation.sizeBytes / 1024)),
+          tailleOctets: validation.sizeBytes,
+          dateDepot: new Date().toISOString(),
+          deposeParMatricule: currentUser.matricule,
+          binaryDocumentId: opaqueId,
+          stockageBinaireStatut: 'DISPONIBLE_INDEXEDDB',
+          empreinteTechnique: validation.technicalFingerprint
+        }
+      }));
+    } catch (err: unknown) {
+      setDocUploadError(
+        err instanceof Error
+          ? err.message
+          : L(
+              lang,
+              'Stockage binaire IndexedDB indisponible : le fichier n’a pas été enregistré (vos champs saisis sont conservés).',
+              'IndexedDB binary storage unavailable: file was not saved (your form entries are preserved).',
+              'تخزين IndexedDB غير متاح: لم يتم حفظ الملف (تم الاحتفاظ ببياناتك المدخلة).'
+            )
+      );
+    } finally {
+      setUploadingReqCode(null);
+      setActiveChecklistReqCode(null);
+      if (checklistFileInputRef.current) checklistFileInputRef.current.value = '';
+    }
+  };
+
+  // Marqueur métadonnées de démonstration (sans fichier binaire, honnêtement libellé SANS_BINAIRE)
   const handleSimulateUpload = (reqCode: string, fileName: string) => {
     setUploadedDocs((prev) => ({
       ...prev,
@@ -514,9 +644,11 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
         codeRequirement: reqCode,
         nomFichier: fileName,
         typeMime: fileName.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg',
-        tailleKo: Math.floor(250 + Math.random() * 600),
+        tailleKo: 1,
         dateDepot: new Date().toISOString(),
-        deposeParMatricule: currentUser.matricule
+        deposeParMatricule: currentUser.matricule,
+        stockageBinaireStatut: 'SANS_BINAIRE',
+        estSimule: true
       }
     }));
   };
@@ -616,7 +748,7 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
     setErrors({});
   };
 
-  // Compléter toutes les pièces de la checklist en 1 clic (Test / Simulation)
+  // Compléter toutes les pièces de la checklist en 1 clic (Métadonnées démo uniquement — sans binaire, sans CIN dans le nom)
   const handleCompleteAllDocsDemo = () => {
     const newDocs: Record<string, RecruitDocument> = { ...uploadedDocs };
     requirements.forEach((req) => {
@@ -624,11 +756,13 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
         newDocs[req.code] = {
           id: `doc-${req.code}-${Date.now()}`,
           codeRequirement: req.code,
-          nomFichier: `${req.code}_${cin || 'LEONI'}.pdf`,
+          nomFichier: `${req.code}_demo_metadata.pdf`,
           typeMime: 'application/pdf',
-          tailleKo: Math.floor(280 + Math.random() * 320),
+          tailleKo: 1,
           dateDepot: new Date().toISOString(),
-          deposeParMatricule: currentUser.matricule
+          deposeParMatricule: currentUser.matricule,
+          stockageBinaireStatut: 'SANS_BINAIRE',
+          estSimule: true
         };
       }
     });
@@ -638,7 +772,14 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
   // Soumission finale du dossier
   const handleFinalSubmit = async () => {
     if (matchingWarning?.doublonLocal) {
-      alert('Impossible d’enregistrer : un dossier avec ce CIN existe déjà sur ce site.');
+      setErrors({
+        global: L(
+          lang,
+          'Impossible d’enregistrer : un dossier avec ce CIN existe déjà sur ce site.',
+          'Unable to save: a record with this National ID already exists at this plant.',
+          'تعذر الحفظ: يوجد ملف بهذا الرقم في هذا الموقع.'
+        )
+      });
       return;
     }
 
@@ -862,31 +1003,67 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <strong className="text-slate-900 text-sm font-bold">
-                          {L(lang, 'Numérisation CNI & Documents (API OCR.space Réelle)', 'ID Card & Document Scanning (Live OCR.space API)', 'مسح البطاقة الوطنية والوثائق (OCR.space)')}
+                          {L(lang, 'Numérisation CNI & Documents (OCR serveur)', 'ID Card & Document Scanning (Server OCR)', 'مسح البطاقة الوطنية والوثائق (OCR)')}
                         </strong>
-                        <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-300">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block"></span>
-                          {L(lang, 'API Active', 'API Live', 'API نشط')}
-                        </span>
+                        {!ocrStatusLoaded ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full border border-slate-300">
+                            {L(lang, 'Vérification...', 'Checking...', 'جاري التحقق...')}
+                          </span>
+                        ) : ocrStatus.available ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-300">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 inline-block"></span>
+                            {L(lang, 'OCR configuré', 'OCR Configured', 'OCR مهيأ')}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full border border-amber-300">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-600 inline-block"></span>
+                            {L(lang, 'OCR non configuré', 'OCR Unavailable', 'OCR غير مهيأ')}
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-slate-600 mt-0.5">
-                        {L(
-                          lang,
-                          'Extrait automatiquement le CIN marocain, nom, prénom et date de naissance avec remplissage direct des champs.',
-                          'Automatically extracts Moroccan National ID, last name, first name, and date of birth to auto-populate fields.',
-                          'يستخرج تلقائياً رقم البطاقة والاسم وتاريخ الازدياد مع ملء الحقول مباشرة.'
-                        )}
+                        {ocrStatus.available
+                          ? L(
+                              lang,
+                              'Extrait automatiquement le CIN marocain, nom, prénom et date de naissance via le proxy serveur sécurisé.',
+                              'Automatically extracts Moroccan National ID, last name, first name, and date of birth via the server proxy.',
+                              'يستخرج تلقائياً رقم البطاقة والاسم وتاريخ الازدياد عبر الخادم.'
+                            )
+                          : L(
+                              lang,
+                              `${ocrStatus.message} La saisie manuelle ci-dessous reste entièrement utilisable.`,
+                              `${ocrStatus.message} Manual entry below remains fully usable.`,
+                              `${ocrStatus.message} يظل الإدخال اليدوي أدناه متاحاً بالكامل.`
+                            )}
                       </p>
                     </div>
                   </div>
+
+                  {ocrStatusLoaded && !ocrStatus.available && (
+                    <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2 text-xs text-amber-950">
+                      <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      <span>
+                        {L(
+                          lang,
+                          'Service OCR désactivé dans cet environnement (aucun appel externe). Saisissez les informations manuellement dans le formulaire ci-dessous.',
+                          'OCR service disabled in this environment (no external calls). Enter operator details manually below.',
+                          'خدمة المسح الضوئي غير مفعلة في هذه البيئة. يرجى إدخال البيانات يدوياً أدناه.'
+                        )}
+                      </span>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      disabled={isScanningOCR}
-                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-colors disabled:opacity-50"
-                      title={L(lang, 'Prendre en photo ou importer un fichier CNI', 'Take a photo or upload an ID card file', 'التقاط صورة أو استيراد البطاقة')}
+                      disabled={isScanningOCR || !ocrStatus.available}
+                      className="min-h-[44px] px-3.5 py-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      title={
+                        ocrStatus.available
+                          ? L(lang, 'Prendre en photo ou importer un fichier CNI', 'Take a photo or upload an ID card file', 'التقاط صورة أو استيراد البطاقة')
+                          : ocrStatus.message
+                      }
                     >
                       {isScanningOCR ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Camera className="w-4 h-4 shrink-0" />}
                       <span className="truncate">{isScanningOCR ? L(lang, 'Numérisation...', 'Scanning...', 'جاري المسح...') : L(lang, 'Photo / Importer CNI', 'Photo / Upload ID', 'صورة / استيراد')}</span>
@@ -895,9 +1072,13 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                     <button
                       type="button"
                       onClick={handleScanSampleCNI}
-                      disabled={isScanningOCR}
-                      className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs border border-slate-300 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
-                      title={L(lang, "Tester immédiatement l'API avec un échantillon CNI marocain", 'Test immediately with a sample Moroccan ID card', 'تجربة فورية بنموذج بطاقة')}
+                      disabled={isScanningOCR || !ocrStatus.available}
+                      className="min-h-[44px] px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs border border-slate-300 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      title={
+                        ocrStatus.available
+                          ? L(lang, "Tester l'OCR serveur avec un échantillon CNI fictif", 'Test server OCR with a fictional sample ID', 'تجربة OCR بنموذج افتراضي')
+                          : ocrStatus.message
+                      }
                     >
                       <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
                       <span className="truncate">{L(lang, 'Échantillon Test', 'Sample Test ID', 'نموذج تجريبي')}</span>
@@ -911,10 +1092,10 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                       }}
                       disabled={isScanningOCR || isAIPostProcessing}
                       className="min-h-[44px] px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-900 font-semibold text-xs border border-indigo-300 flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer transition-colors disabled:opacity-50"
-                      title={L(lang, "Coller du texte brut OCR pour que l'IA peuple les champs", 'Paste raw OCR text for AI field extraction', 'لصق نص OCR للتحليل بالذكاء الاصطناعي')}
+                      title={L(lang, 'Coller du texte brut pour pré-remplissage assisté', 'Paste raw text for assisted field extraction', 'لصق نص خام لاستخراج الحقول')}
                     >
                       <Sparkles className="w-4 h-4 text-indigo-600 shrink-0" />
-                      <span className="truncate">{L(lang, 'Analyser Texte Brut (IA)', 'Parse Raw Text (AI)', 'تحليل نص خام (AI)')}</span>
+                      <span className="truncate">{L(lang, 'Analyser Texte Brut', 'Parse Raw Text', 'تحليل نص خام')}</span>
                     </button>
                   </div>
 
@@ -1110,6 +1291,34 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                 </div>
               </div>
 
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900">
+                {getDocumentNotice(ANTIVIRUS_PRODUCTION_NOTICE, lang)}
+              </div>
+
+              {docUploadError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs text-rose-900 flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{docUploadError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setDocUploadError(null)}
+                    className="font-bold underline shrink-0 cursor-pointer"
+                  >
+                    {t.close}
+                  </button>
+                </div>
+              )}
+
+              <input
+                ref={checklistFileInputRef}
+                type="file"
+                accept="application/pdf,image/png,image/jpeg,image/webp,.pdf,.png,.jpg,.jpeg,.webp"
+                className="hidden"
+                onChange={handleChecklistFileSelected}
+              />
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {requirements.map((req) => {
                   const uploaded = uploadedDocs[req.code];
@@ -1142,26 +1351,43 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
                         </div>
 
                         {uploaded ? (
-                          <span className="w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
-                            <CheckCircle2 className="w-4 h-4" />
-                          </span>
-                        ) : (
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
-                              onClick={() => handleSimulateUpload(req.code, `${req.code}_${cin || 'recrue'}.pdf`)}
-                              className="min-h-[44px] min-w-[44px] rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 flex items-center justify-center cursor-pointer border border-blue-200"
-                              title={L(lang, 'Déposer fichier', 'Upload file', 'رفع ملف')}
+                              disabled={uploadingReqCode === req.code}
+                              onClick={() => handleTriggerChecklistFileUpload(req.code)}
+                              className="min-h-[34px] px-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold cursor-pointer"
+                              title={L(lang, 'Remplacer par un fichier réel (IndexedDB)', 'Replace with real file (IndexedDB)', 'استبدال بملف حقيقي')}
                             >
-                              <Upload className="w-4 h-4" />
+                              <Upload className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center">
+                              <CheckCircle2 className="w-4 h-4" />
+                            </span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              disabled={uploadingReqCode === req.code}
+                              onClick={() => handleTriggerChecklistFileUpload(req.code)}
+                              className="min-h-[44px] px-2.5 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 flex items-center justify-center gap-1 cursor-pointer border border-blue-200 text-[11px] font-bold"
+                              title={L(lang, 'Importer un fichier PDF/Image dans IndexedDB', 'Upload a PDF/Image into IndexedDB', 'رفع ملف PDF أو صورة')}
+                            >
+                              {uploadingReqCode === req.code ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Upload className="w-4 h-4" />
+                              )}
+                              <span>{L(lang, 'PDF/Img', 'PDF/Img', 'ملف')}</span>
                             </button>
                             <button
                               type="button"
-                              onClick={() => handleSimulateUpload(req.code, `PHOTO_${req.code}_${cin || 'recrue'}.jpg`)}
-                              className="min-h-[44px] min-w-[44px] rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center cursor-pointer border border-slate-200"
-                              title={L(lang, 'Prendre photo sur tablette', 'Take photo on tablet', 'التقاط صورة')}
+                              onClick={() => handleSimulateUpload(req.code, `${req.code}_demo_metadata.pdf`)}
+                              className="min-h-[44px] px-2 rounded-lg bg-slate-100 text-slate-700 hover:bg-slate-200 flex items-center justify-center cursor-pointer border border-slate-200 text-[10px] font-semibold"
+                              title={L(lang, 'Marquer comme fourni en métadonnées démo uniquement (sans binaire)', 'Mark metadata only for demo (no binary)', 'تسجيل وصفي تجريبي فقط')}
                             >
-                              <Camera className="w-4 h-4" />
+                              {L(lang, 'Démo', 'Demo', 'تجريبي')}
                             </button>
                           </div>
                         )}
@@ -1169,8 +1395,12 @@ export const TabletRecruitForm: React.FC<TabletRecruitFormProps> = ({
 
                       {uploaded && (
                         <div className="mt-2 pt-2 border-t border-emerald-200 flex items-center justify-between text-[11px] text-emerald-900 font-mono">
-                          <span className="truncate max-w-[200px]">{uploaded.nomFichier}</span>
-                          <span>{uploaded.tailleKo} {L(lang, 'Ko', 'KB', 'ك.ب')}</span>
+                          <span className="truncate max-w-[180px]">{uploaded.nomFichier}</span>
+                          <span>
+                            {uploaded.stockageBinaireStatut === 'DISPONIBLE_INDEXEDDB'
+                              ? `IndexedDB • ${uploaded.tailleKo} ${L(lang, 'Ko', 'KB', 'ك.ب')}`
+                              : L(lang, 'Métadonnées démo', 'Demo metadata', 'بيانات تجريبية')}
+                          </span>
                         </div>
                       )}
                     </div>

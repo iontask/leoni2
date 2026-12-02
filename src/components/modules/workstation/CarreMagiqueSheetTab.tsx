@@ -30,8 +30,17 @@ import {
   CarreMagiquePhase,
   CarreMagiqueSheet,
   CarreMagiqueVisaRole,
+  CompetencyLevel,
+  EvaluationValue,
   WorkstationDailyRecord
 } from '../../../types/carreMagique';
+import {
+  ALL_EVALUATION_VALUES,
+  EVALUATION_SCALE_VERSION,
+  PROVISIONAL_SCALE_BANNER_TEXT,
+  getEvaluationDescription,
+  getEvaluationShortLabel
+} from '../../../types/evaluationScale';
 import { CarreMagiqueEngine, LEONI_DEFECT_TYPES } from '../../../engine/carreMagiqueEngine';
 import { TRANSLATIONS, L, formatDateDisplay, maskCIN } from '../../../i18n/translations';
 
@@ -40,8 +49,18 @@ interface CarreMagiqueSheetTabProps {
   recruit: Recruit;
   currentUser: UserProfile;
   lang: Language;
+  evalParams?: {
+    seuilDefautsMax?: number;
+    joursRequisNiveauU?: number;
+    niveauMinCritereBloquant?: CompetencyLevel;
+  };
   onUpdateDailyRow: (row: WorkstationDailyRecord) => Promise<void>;
-  onUpdateCriterion: (criterionId: string, statut: 'OK' | 'NOK', observation?: string) => Promise<void>;
+  onUpdateCriterionEvaluation: (
+    criterionId: string,
+    niveauEvaluation: EvaluationValue,
+    observation?: string
+  ) => Promise<void>;
+  onCreateNewEvaluationVersion: (reason: string) => Promise<void>;
   onSignVisa: (role: CarreMagiqueVisaRole, codePersonnel: string) => Promise<void>;
   onOpenPrintModal: () => void;
   onOpenBenchmarkModal: () => void;
@@ -52,8 +71,10 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
   recruit,
   currentUser,
   lang,
+  evalParams,
   onUpdateDailyRow,
-  onUpdateCriterion,
+  onUpdateCriterionEvaluation,
+  onCreateNewEvaluationVersion,
   onSignVisa,
   onOpenPrintModal,
   onOpenBenchmarkModal
@@ -67,13 +88,56 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
   const [selectedDefectCode, setSelectedDefectCode] = useState<string>(LEONI_DEFECT_TYPES[0].code);
   const [defectQuantity, setDefectQuantity] = useState<number>(1);
 
+  // État édition observation d'un critère
+  const [editingObsCriterionId, setEditingObsCriterionId] = useState<string | null>(null);
+  const [observationDraft, setObservationDraft] = useState<string>('');
+
+  // État création d'une nouvelle version d'évaluation (fiche historique clôturée)
+  const [showNewVersionModal, setShowNewVersionModal] = useState(false);
+  const [newVersionReason, setNewVersionReason] = useState('');
+  const [evaluationError, setEvaluationError] = useState<string | null>(null);
+
   // État signature Visa
   const [signingRole, setSigningRole] = useState<CarreMagiqueVisaRole | null>(null);
-  const [enteredPin, setEnteredPin] = useState<string>('');
-  const [pinError, setPinError] = useState<string | null>(null);
 
-  // Évaluation automatique du Carré Magique
-  const evaluation = CarreMagiqueEngine.evaluateSheet(sheet);
+  // Évaluation automatique du Carré Magique (échelle graduée 0 / 25 / 50 / 75 / 100 % + NON_EVALUE)
+  const evaluation = CarreMagiqueEngine.evaluateSheet(sheet, evalParams);
+
+  const handleSelectCriterionLevel = async (criterion: CarreMagiqueCriterion, value: EvaluationValue) => {
+    setEvaluationError(null);
+    try {
+      await onUpdateCriterionEvaluation(criterion.id, value, criterion.observation);
+    } catch (err: unknown) {
+      setEvaluationError(
+        err instanceof Error
+          ? err.message
+          : L(lang, 'Impossible de modifier ce critère.', 'Unable to update this criterion.')
+      );
+    }
+  };
+
+  const handleSaveCriterionObservation = async (criterion: CarreMagiqueCriterion) => {
+    setEvaluationError(null);
+    const currentLevel = CarreMagiqueEngine.resolveCriterionEvaluationValue(criterion);
+    try {
+      await onUpdateCriterionEvaluation(criterion.id, currentLevel, observationDraft.trim());
+      setEditingObsCriterionId(null);
+    } catch (err: unknown) {
+      setEvaluationError(
+        err instanceof Error
+          ? err.message
+          : L(lang, 'Impossible de sauvegarder l’observation.', 'Unable to save observation.')
+      );
+    }
+  };
+
+  const handleConfirmNewVersion = async () => {
+    if (!newVersionReason.trim()) return;
+    setEvaluationError(null);
+    await onCreateNewEvaluationVersion(newVersionReason.trim());
+    setNewVersionReason('');
+    setShowNewVersionModal(false);
+  };
 
   // Sauvegarde d'une ligne de jour
   const handleSaveDayEdit = async () => {
@@ -122,20 +186,8 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
 
   const handleConfirmVisaSignature = async () => {
     if (!signingRole) return;
-    if (!enteredPin || enteredPin.trim().length < 4) {
-      setPinError(
-        L(
-          lang,
-          'Veuillez saisir votre code personnel officiel (4 chiffres minimum).',
-          'Please enter your official personal PIN code (minimum 4 digits).'
-        )
-      );
-      return;
-    }
-    await onSignVisa(signingRole, enteredPin);
+    await onSignVisa(signingRole, 'DEMO_UNAUTHENTICATED_VISA');
     setSigningRole(null);
-    setEnteredPin('');
-    setPinError(null);
   };
 
   // Filtrage des critères selon la phase choisie
@@ -266,20 +318,154 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
         )}
       </div>
 
-      {/* 2. DISPOSITIF DE DÉCISION FINALE (SYNTHÈSE PERMANENTE AVANT LE SCORE) */}
+      {/* 2. SYNTHÈSE D'ÉVALUATION : SCORE, COMPLÉTUDE, CONFORMITÉ & DÉCISION */}
       <div className="bg-white rounded-3xl border border-slate-200 p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 pb-4">
-          <div>
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-              {L(lang, 'Synthèse Officielle de Décision (Feuille Décision LEONI)', 'Official Decision Summary (LEONI Decision Sheet)')}
+        {/* Bandeau Échelle Provisoire */}
+        <div className="p-3 rounded-2xl bg-amber-50/80 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-amber-950 font-semibold">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>{PROVISIONAL_SCALE_BANNER_TEXT[lang]}</span>
+          </div>
+          <div className="flex items-center gap-2 font-mono text-[11px] text-amber-800">
+            <span className="bg-white/80 border border-amber-200 px-2 py-0.5 rounded-md">
+              {evaluation.evaluationScaleVersion || EVALUATION_SCALE_VERSION}
             </span>
-            <div className="flex items-center gap-3 mt-1">
-              <h2 className="text-lg font-black text-slate-900 tracking-tight">
-                {evaluation.decisionLabelFr}
-              </h2>
+            <span className="bg-white/80 border border-amber-200 px-2 py-0.5 rounded-md">
+              v{sheet.versionEvaluation || 1}
+            </span>
+          </div>
+        </div>
+
+        {/* Bandeau fiche clôturée / instantané historique protégé */}
+        {sheet.estCloturee && sheet.instantaneeHistorique && (
+          <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200 text-blue-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-1">
+              <div className="font-bold flex items-center gap-1.5">
+                <Lock className="w-4 h-4 text-blue-700 shrink-0" />
+                <span>
+                  {L(
+                    lang,
+                    'Fiche historique clôturée — Instantané protégé contre toute réécriture silencieuse',
+                    'Finalized Historical Sheet — Snapshot Locked Against Silent Overwrite',
+                    'بطاقة تاريخية مغلقة — اللقطة التاريخية محمية ضد التعديل الصامت'
+                  )}
+                </span>
+              </div>
+              <p className="text-blue-900">
+                {L(lang, 'Instantané enregistré :', 'Recorded snapshot:')}{' '}
+                <strong>{sheet.instantaneeHistorique.decision}</strong> •{' '}
+                <strong className="font-mono">
+                  {sheet.instantaneeHistorique.scoreTotalPhases123}/1,00 ({sheet.instantaneeHistorique.scoreTotalPourcent}%)
+                </strong>{' '}
+                ({L(lang, 'clôturé le', 'closed on')} {formatDateDisplay(sheet.instantaneeHistorique.dateCloture)} — {sheet.instantaneeHistorique.auteurCloture}).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowNewVersionModal(true)}
+              className="min-h-[44px] px-4 py-2 bg-blue-900 hover:bg-blue-800 text-white rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors"
+            >
+              {L(
+                lang,
+                `Ouvrir nouvelle version (v${(sheet.versionEvaluation || 1) + 1})`,
+                `Open new version (v${(sheet.versionEvaluation || 1) + 1})`,
+                `فتح نسخة تقييم جديدة (v${(sheet.versionEvaluation || 1) + 1})`
+              )}
+            </button>
+          </div>
+        )}
+
+        {!sheet.estCloturee && sheet.instantaneeHistorique && (
+          <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 text-slate-700 text-xs flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0" />
+            <span>
+              {L(lang, 'Instantané historique conservé :', 'Preserved historical snapshot:')}{' '}
+              <strong>{sheet.instantaneeHistorique.decision}</strong> ({sheet.instantaneeHistorique.scoreTotalPourcent}%) •{' '}
+              {L(lang, 'Édition en cours sur la version', 'Currently editing version')}{' '}
+              <strong className="font-mono">v{sheet.versionEvaluation || 1}</strong>.
+            </span>
+          </div>
+        )}
+
+        {/* 4 Blocs séparés : Score, Complétude, Conformité bloquants, Décision proposée vs Décision humaine */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+          {/* 1. Score obtenu */}
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+              {L(lang, '1. Score pondéré obtenu', '1. Weighted Score Obtained', '1. النتيجة الموزونة المحصلة')}
+            </span>
+            <div className="font-mono font-black text-xl text-blue-900">
+              {evaluation.scoreTotalPhases123} / 1,00{' '}
+              <span className="text-sm font-bold text-blue-700">({evaluation.scoreTotalPourcent}%)</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-slate-600 pt-1">
+              <span>P1: <strong>{evaluation.scorePhase1}</strong>/0,24</span>
+              <span>•</span>
+              <span>P2: <strong>{evaluation.scorePhase2}</strong>/0,50</span>
+              <span>•</span>
+              <span>P3: <strong>{evaluation.scorePhase3}</strong>/0,26</span>
+            </div>
+          </div>
+
+          {/* 2. Complétude d'évaluation */}
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+              {L(lang, '2. Complétude de l’évaluation', '2. Evaluation Completeness', '2. اكتمال التقييم')}
+            </span>
+            <div className="font-mono font-black text-xl text-slate-900">
+              {evaluation.criteresEvaluesCount} / {evaluation.totalCriteresPhases123}{' '}
+              <span className="text-sm font-bold text-slate-600">({evaluation.completudeEvaluationPourcent}%)</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-[11px] pt-1">
+              <span className="px-2 py-0.5 rounded-md bg-white border border-dashed border-slate-400 text-slate-700 font-semibold">
+                {L(lang, 'Non évalué', 'Not evaluated', 'غير مقيّم')} : {evaluation.criteresNonEvaluesCount}
+              </span>
+              <span className="px-2 py-0.5 rounded-md bg-rose-100 border border-rose-200 text-rose-800 font-semibold">
+                {L(lang, 'Évalué 0 %', 'Evaluated 0%', 'مقيّم 0%')} : {evaluation.criteresAZeroCount}
+              </span>
+            </div>
+          </div>
+
+          {/* 3. Conformité critères bloquants */}
+          <div
+            className={`p-4 rounded-2xl border space-y-1.5 ${
+              evaluation.criteresBloquantsNOK.length > 0
+                ? 'bg-rose-50/70 border-rose-200'
+                : 'bg-emerald-50/70 border-emerald-200'
+            }`}
+          >
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block">
+              {L(lang, '3. Critères bloquants', '3. Blocking Criteria', '3. المعايير الحاسمة')}
+            </span>
+            <div className="font-mono font-black text-xl text-slate-900">
+              {evaluation.criteresBloquantsOK} / {evaluation.criteresBloquantsTotal}{' '}
+              <span className="text-xs font-bold text-slate-600">
+                (≥ {evaluation.niveauMinBloquantRequis}%)
+              </span>
+            </div>
+            <div className="text-[11px] font-semibold">
+              {evaluation.criteresBloquantsNOK.length > 0 ? (
+                <span className="text-rose-800">
+                  {evaluation.criteresBloquantsNOK.length}{' '}
+                  {L(lang, 'bloquant(s) non conforme(s)', 'blocking non-compliant', 'معيار حاسم غير مطابق')}
+                </span>
+              ) : (
+                <span className="text-emerald-800">
+                  {L(lang, 'Tous les bloquants conformes', 'All blocking compliant', 'جميع المعايير الحاسمة مطابقة')}
+                </span>
+              )}
+            </div>
+          </div>
+
+          {/* 4. Décision automatique proposée vs décision humaine finale */}
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+              {L(lang, '4. Décision proposée (indicative)', '4. Proposed Decision (Indicative)', '4. القرار المقترح تلقائياً')}
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5">
               <span
-                className={`text-xs font-bold px-3 py-1 rounded-full border ${
-                  evaluation.decision === 'AUTONOME'
+                className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border ${
+                  evaluation.decision === 'AUTONOME' && !evaluation.decisionProposeeIncomplete
                     ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
                     : evaluation.decision === 'VALIDE_SUIVI_RENFORCE'
                     ? 'bg-blue-100 text-blue-800 border-blue-300'
@@ -290,56 +476,80 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
               >
                 {evaluation.decision}
               </span>
+              {evaluation.decisionProposeeIncomplete && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-200 text-slate-800">
+                  {L(lang, 'Incomplète', 'Incomplete', 'غير مكتمل')}
+                </span>
+              )}
             </div>
-          </div>
-
-          <div className="flex items-center gap-4 bg-slate-50 px-4 py-2.5 rounded-2xl border border-slate-200">
-            <div className="text-center">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">{L(lang, 'Phase 1 (Niv I)', 'Phase 1 (Lvl I)')}</span>
-              <span className="font-mono font-bold text-xs text-slate-800">{evaluation.scorePhase1} / 0,24</span>
-            </div>
-            <span className="text-slate-300">+</span>
-            <div className="text-center">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">{L(lang, 'Phase 2 (Niv L)', 'Phase 2 (Lvl L)')}</span>
-              <span className="font-mono font-bold text-xs text-slate-800">{evaluation.scorePhase2} / 0,50</span>
-            </div>
-            <span className="text-slate-300">+</span>
-            <div className="text-center">
-              <span className="text-[10px] text-slate-400 block uppercase font-bold">{L(lang, 'Phase 3 (Niv U)', 'Phase 3 (Lvl U)')}</span>
-              <span className="font-mono font-bold text-xs text-slate-800">{evaluation.scorePhase3} / 0,26</span>
-            </div>
-            <span className="text-slate-300">=</span>
-            <div className="text-right pl-2 border-l border-slate-200">
-              <span className="text-[10px] text-slate-500 block uppercase font-bold">{L(lang, 'Score Total', 'Total Score')}</span>
-              <span className="font-mono font-black text-base text-blue-900">
-                {evaluation.scoreTotalPhases123} / 1,00 ({evaluation.scoreTotalPourcent}%)
-              </span>
-            </div>
+            <p className="text-[11px] text-slate-600 leading-snug">
+              {sheet.decisionHumaineFinale ? (
+                <>
+                  <strong>{L(lang, 'Décision humaine :', 'Human decision:')}</strong>{' '}
+                  {sheet.decisionHumaineFinale.decision} ({sheet.decisionHumaineFinale.decideParNom})
+                </>
+              ) : (
+                L(
+                  lang,
+                  'Ne remplace pas la décision humaine finale (Module Qualification).',
+                  'Does not replace the final human decision (Qualification Module).',
+                  'لا يعوض القرار البشري النهائي.'
+                )
+              )}
+            </p>
           </div>
         </div>
 
-        {/* AFFICHAGE DES CRITÈRES BLOQUANTS NON VALIDÉS AVANT LE SCORE */}
+        {/* Anomalie coefficients si détectée */}
+        {!evaluation.controlesCoefficients.valide && (
+          <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-300 text-xs text-rose-950 space-y-1">
+            <strong className="font-bold flex items-center gap-1.5">
+              <AlertTriangle className="w-4 h-4 text-rose-600" />
+              <span>{L(lang, 'Anomalie de cohérence des coefficients détectée :', 'Coefficient consistency issue detected:')}</span>
+            </strong>
+            <ul className="list-disc list-inside pl-2 space-y-0.5">
+              {evaluation.controlesCoefficients.anomalies.map((anom, idx) => (
+                <li key={idx}>{anom}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* AFFICHAGE DES CRITÈRES BLOQUANTS NON CONFORMES AVEC NIVEAU ACTUEL VS REQUIS */}
         {evaluation.criteresBloquantsNOK.length > 0 ? (
           <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 space-y-2">
             <div className="flex items-center gap-2 font-bold text-rose-950">
               <AlertTriangle className="w-4 h-4 text-rose-600" />
               <span>
                 {evaluation.criteresBloquantsNOK.length}{' '}
-                {L(lang, 'critère(s) bloquant(s) non conforme(s) obligatoire(s) :', 'mandatory blocking criterion(s) non-compliant:')}
+                {L(
+                  lang,
+                  'critère(s) bloquant(s) non conforme(s) :',
+                  'non-compliant blocking criterion(s):',
+                  'معيار حاسم غير مطابق:'
+                )}
               </span>
             </div>
             <ul className="list-disc list-inside space-y-1 pl-2 font-medium">
               {evaluation.criteresBloquantsNOK.map((b) => (
                 <li key={String(b.numero)}>
-                  {L(lang, 'Critère N°', 'Criterion No.')}<strong>{b.numero}</strong> : {b.libelleFr} ({b.phase})
+                  {L(lang, 'Critère N°', 'Criterion No.')}<strong>{b.numero}</strong> :{' '}
+                  {lang === 'ar' ? b.libelleAr : b.libelleFr} —{' '}
+                  <span className="font-mono font-bold text-rose-800">
+                    {b.niveauActuel === 'NON_EVALUE'
+                      ? L(lang, 'Non évalué', 'Not evaluated', 'غير مقيّم')
+                      : `${b.niveauActuel} %`}
+                  </span>{' '}
+                  ({L(lang, `≥ ${b.niveauRequis} % requis`, `≥ ${b.niveauRequis}% required`, `≥ ${b.niveauRequis}% مطلوب`)})
                 </li>
               ))}
             </ul>
             <p className="text-[11px] text-rose-700 font-sans">
               {L(
                 lang,
-                "Règle LEONI : Un échec sur l'un de ces critères bloque la mise en autonomie même si le score dépasse 80%.",
-                'LEONI Rule: Failing any of these criteria blocks autonomy sign-off even if the total score exceeds 80%.'
+                `Règle configurable (hypothèse démo) : un critère bloquant évalué à 75 % reste non conforme tant que le niveau minimal requis est fixé à ${evaluation.niveauMinBloquantRequis} %.`,
+                `Configurable rule (demo hypothesis): a blocking criterion evaluated at 75% remains non-compliant while the minimum required level is set to ${evaluation.niveauMinBloquantRequis}%.`,
+                `قاعدة قابلة للإعداد (فرضية تجريبية): يبقى المعيار الحاسم عند 75% غير مطابق ما دام الحد الأدنى المطلوب محدداً في ${evaluation.niveauMinBloquantRequis}%.`
               )}
             </p>
           </div>
@@ -349,8 +559,9 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
             <span>
               {L(
                 lang,
-                'Tous les critères bloquants obligatoires (15, 16, 17, 18, 20, 26, 29) sont validés conformes.',
-                'All mandatory blocking criteria (15, 16, 17, 18, 20, 26, 29) are validated as compliant.'
+                `Tous les critères bloquants obligatoires (15, 16, 17, 18, 20, 26, 29) atteignent le niveau minimal requis (≥ ${evaluation.niveauMinBloquantRequis} %).`,
+                `All mandatory blocking criteria (15, 16, 17, 18, 20, 26, 29) meet the minimum required level (≥ ${evaluation.niveauMinBloquantRequis}%).`,
+                `جميع المعايير الحاسمة الإجبارية (15، 16، 17، 18، 20، 26، 29) تستوفي المستوى الأدنى المطلوب (≥ ${evaluation.niveauMinBloquantRequis}%).`
               )}
             </span>
           </div>
@@ -635,85 +846,269 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
             </div>
           )}
 
+          {/* Légende contextuelle de l'échelle graduée provisoire */}
+          <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-slate-800">
+                {L(
+                  lang,
+                  'Barème gradué provisoire (0 / 25 / 50 / 75 / 100 % — à valider par LEONI) :',
+                  'Provisional graded scale (0 / 25 / 50 / 75 / 100% — pending LEONI validation):',
+                  'السلم المتدرج المؤقت (0 / 25 / 50 / 75 / 100% — بانتظار مصادقة ليوني):'
+                )}
+              </span>
+              <span className="text-[11px] text-slate-500">
+                {L(
+                  lang,
+                  '« Non évalué » (bordure pointillée) est distinct de « 0 % » (évalué non maîtrisé).',
+                  '"Not evaluated" (dashed border) is distinct from "0%" (evaluated not mastered).',
+                  '« غير مقيّم » (إطار متقطع) مختلف عن « 0% » (مقيّم غير متقن).'
+                )}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 text-[11px]">
+              {ALL_EVALUATION_VALUES.map((val) => (
+                <div
+                  key={String(val)}
+                  className={`px-2.5 py-1.5 rounded-xl border ${
+                    val === 'NON_EVALUE'
+                      ? 'border-dashed border-slate-400 bg-white text-slate-700'
+                      : val === 0
+                      ? 'border-rose-200 bg-rose-50 text-rose-900'
+                      : val === 25
+                      ? 'border-orange-200 bg-orange-50 text-orange-900'
+                      : val === 50
+                      ? 'border-amber-200 bg-amber-50 text-amber-900'
+                      : val === 75
+                      ? 'border-blue-200 bg-blue-50 text-blue-900'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  }`}
+                >
+                  <div className="font-mono font-bold">{getEvaluationShortLabel(val, lang)}</div>
+                  <div className="text-[10px] leading-tight opacity-85">
+                    {getEvaluationDescription(val, lang)}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {evaluationError && (
+            <div className="p-3 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 text-xs flex items-center justify-between gap-2">
+              <span className="font-semibold">{evaluationError}</span>
+              <button
+                type="button"
+                onClick={() => setEvaluationError(null)}
+                className="text-rose-700 font-bold px-2 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           {/* Criteria Cards List */}
           <div className="space-y-3">
             {filteredCriteria.map((c) => {
-              const isOk = c.statut === 'OK';
-              const isNok = c.statut === 'NOK';
+              const currentLevel = CarreMagiqueEngine.resolveCriterionEvaluationValue(c);
+              const contribution = CarreMagiqueEngine.computeCriterionContribution(c.coefficient, currentLevel);
+              const requiredLevel = c.niveauRequis ?? evaluation.niveauMinBloquantRequis;
+              const isBlockingNonCompliant =
+                c.estBloquant && (currentLevel === 'NON_EVALUE' || currentLevel < requiredLevel);
+              const isEditingObs = editingObsCriterionId === c.id;
 
               return (
                 <div
                   key={c.id}
-                  className={`bg-white rounded-2xl border p-4 shadow-2xs hover:shadow-sm transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
-                    c.estBloquant && isNok
+                  className={`bg-white rounded-2xl border p-4 shadow-2xs hover:shadow-sm transition-all space-y-3 ${
+                    isBlockingNonCompliant
                       ? 'border-rose-300 bg-rose-50/30'
+                      : currentLevel === 'NON_EVALUE'
+                      ? 'border-dashed border-slate-300 bg-slate-50/30'
                       : 'border-slate-200'
                   }`}
                 >
-                  <div className="space-y-1 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-black text-sm text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
-                        {L(lang, 'N°', 'No.')} {c.numero}
+                  <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
+                    <div className="space-y-1 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-black text-sm text-slate-800 bg-slate-100 px-2 py-0.5 rounded-md">
+                          {L(lang, 'N°', 'No.')} {c.numero}
+                        </span>
+                        <h4 className="font-bold text-sm text-slate-900">
+                          {lang === 'ar' ? c.libelleAr : c.libelleFr}
+                        </h4>
+                        {c.estBloquant && (
+                          <span className="bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-black px-2 py-0.5 rounded-md flex items-center gap-1">
+                            <AlertTriangle className="w-3 h-3" />
+                            <span>
+                              {L(
+                                lang,
+                                `BLOQUANT — ≥ ${requiredLevel}% requis`,
+                                `BLOCKING — ≥ ${requiredLevel}% required`,
+                                `حاسم — ≥ ${requiredLevel}% مطلوب`
+                              )}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+
+                      <p className="text-xs text-slate-500">
+                        {lang === 'ar' ? c.descriptionDetailleeAr : c.descriptionDetailleeFr}
+                      </p>
+                    </div>
+
+                    {/* Coefficient & Contribution */}
+                    <div className="flex items-center gap-3 shrink-0 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                      <div>
+                        <span className="text-[10px] text-slate-400 block uppercase font-bold">
+                          {L(lang, 'Coeff.', 'Weight')}
+                        </span>
+                        <span className="font-mono font-bold text-slate-700">
+                          × {c.coefficient.toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="border-l border-slate-200 pl-3">
+                        <span className="text-[10px] text-slate-400 block uppercase font-bold">
+                          {L(lang, 'Contrib.', 'Contrib.')}
+                        </span>
+                        <span className="font-mono font-bold text-blue-900">
+                          {currentLevel === 'NON_EVALUE' ? '—' : `+${contribution.toFixed(4)}`}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Sélecteur 6 options tactile (>= 44px) : Non évalué | 0% | 25% | 50% | 75% | 100% */}
+                  <div className="space-y-1.5">
+                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                      {ALL_EVALUATION_VALUES.map((val) => {
+                        const isActive = currentLevel === val;
+                        let activeClasses = '';
+                        let inactiveClasses = '';
+
+                        if (val === 'NON_EVALUE') {
+                          activeClasses =
+                            'bg-slate-200 text-slate-900 border-2 border-dashed border-slate-600 shadow-2xs';
+                          inactiveClasses =
+                            'bg-white text-slate-600 border border-dashed border-slate-300 hover:bg-slate-50';
+                        } else if (val === 0) {
+                          activeClasses = 'bg-rose-600 text-white border border-rose-700 shadow-xs';
+                          inactiveClasses =
+                            'bg-rose-50/60 text-rose-800 border border-rose-200 hover:bg-rose-100';
+                        } else if (val === 25) {
+                          activeClasses = 'bg-orange-500 text-white border border-orange-600 shadow-xs';
+                          inactiveClasses =
+                            'bg-white text-slate-700 border border-slate-200 hover:bg-orange-50';
+                        } else if (val === 50) {
+                          activeClasses = 'bg-amber-500 text-white border border-amber-600 shadow-xs';
+                          inactiveClasses =
+                            'bg-white text-slate-700 border border-slate-200 hover:bg-amber-50';
+                        } else if (val === 75) {
+                          activeClasses = 'bg-blue-600 text-white border border-blue-700 shadow-xs';
+                          inactiveClasses =
+                            'bg-white text-slate-700 border border-slate-200 hover:bg-blue-50';
+                        } else {
+                          activeClasses = 'bg-emerald-600 text-white border border-emerald-700 shadow-xs';
+                          inactiveClasses =
+                            'bg-white text-slate-700 border border-slate-200 hover:bg-emerald-50';
+                        }
+
+                        return (
+                          <button
+                            key={String(val)}
+                            type="button"
+                            disabled={Boolean(sheet.estCloturee)}
+                            onClick={() => handleSelectCriterionLevel(c, val)}
+                            title={getEvaluationDescription(val, lang)}
+                            className={`min-h-[44px] px-2 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center ${
+                              sheet.estCloturee ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'
+                            } ${isActive ? activeClasses : inactiveClasses}`}
+                          >
+                            <span>{getEvaluationShortLabel(val, lang)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                      <span>
+                        <strong>{getEvaluationShortLabel(currentLevel, lang)}</strong> —{' '}
+                        {getEvaluationDescription(currentLevel, lang)}
                       </span>
-                      <h4 className="font-bold text-sm text-slate-900">
-                        {lang === 'ar' ? c.libelleAr : c.libelleFr}
-                      </h4>
-                      {c.estBloquant && (
-                        <span className="bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-black px-2 py-0.5 rounded-md flex items-center gap-1">
-                          <AlertTriangle className="w-3 h-3" />
-                          <span>{L(lang, 'BLOQUANT', 'BLOCKING')}</span>
+                      {(c.evaluatedBy || c.valideParNom) && (
+                        <span className="font-mono text-[10px] text-slate-400">
+                          {c.evaluatedBy || c.valideParNom}
+                          {(c.evaluatedAt || c.dateValidation)
+                            ? ` • ${formatDateDisplay(c.evaluatedAt || c.dateValidation)}`
+                            : ''}
                         </span>
                       )}
                     </div>
-
-                    <p className="text-xs text-slate-500">
-                      {lang === 'ar' ? c.descriptionDetailleeAr : c.descriptionDetailleeFr}
-                    </p>
-
-                    {c.observation && (
-                      <div className="text-[11px] text-slate-600 italic bg-slate-50 px-2.5 py-1 rounded-md border border-slate-100 w-fit">
-                        {L(lang, 'Observation', 'Observation')} : {c.observation}
-                      </div>
-                    )}
                   </div>
 
-                  {/* Actions & Coeff */}
-                  <div className="flex items-center gap-3 shrink-0">
-                    <div className="text-right">
-                      <span className="text-[10px] text-slate-400 block uppercase font-bold">{L(lang, 'Coefficient', 'Weight')}</span>
-                      <span className="font-mono font-bold text-xs text-slate-700">
-                        x {c.coefficient.toFixed(2)}
-                      </span>
-                    </div>
+                  {/* Observation formateur (complète, jamais tronquée, éditable si fiche ouverte) */}
+                  <div className="pt-2 border-t border-slate-100">
+                    {isEditingObs ? (
+                      <div className="space-y-2">
+                        <textarea
+                          rows={2}
+                          value={observationDraft}
+                          onChange={(e) => setObservationDraft(e.target.value)}
+                          placeholder={L(
+                            lang,
+                            'Saisir une observation précise sur le geste ou le contrôle...',
+                            'Enter a detailed observation on the operation or check...',
+                            'أدخل ملاحظة دقيقة حول العملية أو المراقبة...'
+                          )}
+                          className="w-full p-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-amber-500 outline-hidden"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingObsCriterionId(null)}
+                            className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600 hover:bg-slate-50 cursor-pointer"
+                          >
+                            {t.cancel}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleSaveCriterionObservation(c)}
+                            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer"
+                          >
+                            {L(lang, 'Enregistrer observation', 'Save observation', 'حفظ الملاحظة')}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 text-xs">
+                        {c.observation ? (
+                          <div className="text-[11px] text-slate-700 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 whitespace-pre-wrap break-words flex-1">
+                            <span className="font-semibold text-slate-500">
+                              {L(lang, 'Observation', 'Observation', 'ملاحظة')} :
+                            </span>{' '}
+                            {c.observation}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-slate-400 italic">
+                            {L(lang, 'Aucune observation enregistrée.', 'No observation recorded.', 'لا توجد ملاحظة مسجلة.')}
+                          </span>
+                        )}
 
-                    {/* Touch Buttons >= 48px */}
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onUpdateCriterion(c.id, 'OK', c.observation)}
-                        className={`min-h-[48px] min-w-[70px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition-all ${
-                          isOk
-                            ? 'bg-emerald-600 text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        <CheckCircle2 className="w-4 h-4" />
-                        <span>OK</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onUpdateCriterion(c.id, 'NOK', c.observation)}
-                        className={`min-h-[48px] min-w-[70px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition-all ${
-                          isNok
-                            ? 'bg-rose-600 text-white shadow-xs'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        <XCircle className="w-4 h-4" />
-                        <span>NOK</span>
-                      </button>
-                    </div>
+                        {!sheet.estCloturee && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingObsCriterionId(c.id);
+                              setObservationDraft(c.observation || '');
+                            }}
+                            className="min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 text-[11px] font-semibold shrink-0 cursor-pointer"
+                          >
+                            {c.observation
+                              ? L(lang, 'Modifier observation', 'Edit observation', 'تعديل الملاحظة')
+                              : L(lang, '+ Observation', '+ Observation', '+ ملاحظة')}
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -727,13 +1122,13 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
         <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-2xs space-y-6">
           <div className="border-b border-slate-100 pb-3">
             <h3 className="text-sm font-bold text-slate-900">
-              {L(lang, 'Cartouche Officiel des Visas (Horodatage Certifié par Code Personnel)', 'Official Sign-offs Block (Certified Personal PIN Timestamp)')}
+              {L(lang, 'Cartouche des Visas — Visa de démonstration non authentifié', 'Sign-offs Block — Unauthenticated Demo Sign-off')}
             </h3>
             <p className="text-xs text-slate-500">
               {L(
                 lang,
-                "Validation officielle du cursus selon l'ordre paramétré : Formateur Terrain → Shift Leader → Responsable Fabrication (RFM) → Responsable Qualité Usine.",
-                'Official track validation in configured sequence: Field Trainer → Shift Leader → Production Manager (RFM) → Plant Quality Manager.'
+                "Dans ce prototype sans authentification serveur, les visas sont enregistrés comme « Visa de démonstration non authentifié » (ne constitue pas une signature électronique sécurisée).",
+                'In this prototype without server authentication, sign-offs are recorded as “Unauthenticated Demo Sign-off” (not a secure electronic signature).'
               )}
             </p>
           </div>
@@ -756,7 +1151,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                       {L(lang, 'Ordre', 'Step')} {visa.ordre} • {lang === 'ar' ? visa.titreAr : visa.titreFr}
                     </span>
                     <h4 className="font-bold text-sm text-slate-900">
-                      {visa.estSigne ? visa.signeParNom : <span className="text-slate-400 italic">{L(lang, 'Signature en attente', 'Signature pending')}</span>}
+                      {visa.estSigne ? visa.signeParNom : <span className="text-slate-400 italic">{L(lang, 'Visa en attente', 'Sign-off pending')}</span>}
                     </h4>
                   </div>
 
@@ -764,7 +1159,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                     <div className="mt-4 pt-3 border-t border-emerald-200/80 text-xs text-emerald-800 space-y-1">
                       <div className="flex items-center gap-1 font-bold">
                         <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                        <span>{L(lang, 'Visé avec succès', 'Signed successfully')}</span>
+                        <span>{L(lang, 'Visa de démonstration non authentifié', 'Unauthenticated demo sign-off')}</span>
                       </div>
                       <div className="font-mono text-[10px] text-slate-500">
                         {formatDateDisplay(visa.dateSignature)}
@@ -774,15 +1169,11 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                     <div className="mt-4 pt-3 border-t border-slate-200">
                       <button
                         type="button"
-                        onClick={() => {
-                          setSigningRole(roleKey);
-                          setEnteredPin('');
-                          setPinError(null);
-                        }}
+                        onClick={() => setSigningRole(roleKey)}
                         className="w-full min-h-[44px] px-3 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition-colors"
                       >
                         <KeyRound className="w-4 h-4 text-amber-400" />
-                        <span>{L(lang, 'Signer avec PIN', 'Sign with PIN')}</span>
+                        <span>{L(lang, 'Visa de démonstration', 'Demo sign-off')}</span>
                       </button>
                     </div>
                   )}
@@ -995,7 +1386,7 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
         </div>
       )}
 
-      {/* MODAL : SIGNATURE DE VISA PAR CODE PIN PERSONNEL */}
+      {/* MODAL : VISA DE DÉMONSTRATION NON AUTHENTIFIÉ (sans PIN ni fausse signature électronique) */}
       {signingRole && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-5 animate-in fade-in zoom-in-95 duration-150">
@@ -1006,10 +1397,10 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                 </div>
                 <div>
                   <h3 className="font-bold text-sm text-slate-900">
-                    {L(lang, 'Visa Officiel', 'Official Sign-off')} — {lang === 'ar' ? sheet.visas[signingRole].titreAr : sheet.visas[signingRole].titreFr}
+                    {L(lang, 'Visa de démonstration non authentifié', 'Unauthenticated Demo Sign-off')} — {lang === 'ar' ? sheet.visas[signingRole].titreAr : sheet.visas[signingRole].titreFr}
                   </h3>
-                  <span className="text-[11px] text-slate-400">
-                    {L(lang, 'Signature certifiée par code personnel', 'Signature certified by personal PIN code')}
+                  <span className="text-[11px] text-amber-700 font-semibold">
+                    {L(lang, 'Ne constitue pas une signature électronique sécurisée', 'Not a secure electronic signature')}
                   </span>
                 </div>
               </div>
@@ -1025,29 +1416,17 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
 
             <div className="space-y-3 text-xs">
               <p className="text-slate-600">
-                {L(lang, 'Vous vous apprêtez à apposer votre visa officiel pour la recrue', 'You are about to apply your official sign-off for recruit')}{' '}
+                {L(lang, 'Vous vous apprêtez à enregistrer un visa de démonstration pour le dossier', 'You are about to record a demonstration sign-off for record')}{' '}
                 <strong>{sheet.nom} {sheet.prenom}</strong> ({sheet.matricule}).
               </p>
 
-              <div>
-                <label className="font-bold text-slate-700 block mb-1.5">
-                  {L(lang, 'Code Personnel / PIN de signature (4 chiffres) :', 'Personal Signature PIN Code (4 digits):')}
-                </label>
-                <input
-                  type="password"
-                  maxLength={8}
-                  placeholder={L(lang, 'Ex: 3010', 'E.g. 3010')}
-                  value={enteredPin}
-                  onChange={(e) => setEnteredPin(e.target.value)}
-                  className="w-full min-h-[46px] px-3 font-mono text-center tracking-widest text-lg font-bold rounded-xl border border-slate-300 focus:ring-2 focus:ring-amber-500 outline-hidden"
-                />
+              <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 text-xs">
+                {L(
+                  lang,
+                  'Aucune authentification réelle n’est active dans ce prototype. Aucun code PIN n’est demandé ni vérifié.',
+                  'No real authentication is active in this prototype. No PIN code is requested or verified.'
+                )}
               </div>
-
-              {pinError && (
-                <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold">
-                  {pinError}
-                </div>
-              )}
             </div>
 
             <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
@@ -1063,7 +1442,66 @@ export const CarreMagiqueSheetTab: React.FC<CarreMagiqueSheetTabProps> = ({
                 onClick={handleConfirmVisaSignature}
                 className="min-h-[44px] px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold cursor-pointer transition-colors shadow-sm"
               >
-                {L(lang, 'Valider et signer le visa', 'Validate and sign')}
+                {L(lang, 'Confirmer le visa de démonstration', 'Confirm demo sign-off')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL : OUVERTURE EXPLICITE D'UNE NOUVELLE VERSION D'ÉVALUATION */}
+      {showNewVersionModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="font-bold text-sm text-slate-900">
+                {L(
+                  lang,
+                  `Ouvrir une nouvelle version d’évaluation (v${(sheet.versionEvaluation || 1) + 1})`,
+                  `Open a new evaluation version (v${(sheet.versionEvaluation || 1) + 1})`
+                )}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNewVersionModal(false)}
+                className="p-1.5 text-slate-400 hover:text-slate-600 rounded-xl cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-xs text-slate-600">
+              {L(
+                lang,
+                'L’instantané historique clôturé (score et décision d’origine) reste conservé sans modification. Indiquez le motif de cette nouvelle version d’évaluation.',
+                'The finalized historical snapshot (original score and decision) remains preserved unmodified. Provide a reason for opening this new evaluation version.'
+              )}
+            </p>
+            <textarea
+              rows={3}
+              value={newVersionReason}
+              onChange={(e) => setNewVersionReason(e.target.value)}
+              placeholder={L(
+                lang,
+                'Ex : Réévaluation suite à formation complémentaire ciblée...',
+                'e.g. Re-evaluation following targeted retraining...'
+              )}
+              className="w-full p-3 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 outline-hidden"
+            />
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowNewVersionModal(false)}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-200 text-slate-600 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                disabled={!newVersionReason.trim()}
+                onClick={handleConfirmNewVersion}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-blue-900 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+              >
+                {L(lang, 'Créer la nouvelle version', 'Create new version')}
               </button>
             </div>
           </div>

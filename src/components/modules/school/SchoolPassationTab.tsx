@@ -23,7 +23,7 @@ import {
   TestAttempt,
   UserProfile
 } from '../../../types';
-import { TRANSLATIONS, L } from '../../../i18n/translations';
+import { TRANSLATIONS, L, maskCIN } from '../../../i18n/translations';
 
 interface SchoolPassationTabProps {
   tests: SchoolTest[];
@@ -60,7 +60,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
   // État Mode Saisie Rapide Formateur (matrice express)
   const [quickAnswers, setQuickAnswers] = useState<Record<string, any>>({});
   const [quickShortScores, setQuickShortScores] = useState<Record<string, number>>({});
-  const [quickDirectScore, setQuickDirectScore] = useState<number>(15);
+  const [quickDirectScore, setQuickDirectScore] = useState<string>('');
 
   const activeTest = tests.find((t) => t.id === selectedTestId) || tests[0];
   const activeRecruit = recruits.find((r) => r.id === selectedRecruitId) || recruits[0];
@@ -160,10 +160,13 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
 
   const handleQuickGradingSubmit = async () => {
     const attemptData = calculateResult(quickAnswers, 'SAISIE_RAPIDE_FORMATEUR');
-    // Possibilité d'overrider avec note directe si renseignée
-    if (quickDirectScore !== undefined) {
-      attemptData.noteSur20 = Number(quickDirectScore);
-      attemptData.estReussi = attemptData.noteSur20 >= activeTest.notePassageSur20;
+    // Possibilité d'overrider avec note directe uniquement si explicitement saisie entre 0 et 20
+    if (quickDirectScore.trim() !== '') {
+      const parsed = Number(quickDirectScore);
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 20) {
+        attemptData.noteSur20 = parsed;
+        attemptData.estReussi = attemptData.noteSur20 >= activeTest.notePassageSur20;
+      }
     }
     const result = await onSubmitAttempt(attemptData);
     setLastSubmissionResult(result);
@@ -215,7 +218,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
             >
               {recruits.map((r) => (
                 <option key={r.id} value={r.id}>
-                  {r.nom} {r.prenom} (CIN: {r.cin})
+                  {r.nom} {r.prenom} (CIN: {maskCIN(r.cin, currentUser.role)})
                 </option>
               ))}
             </select>
@@ -322,12 +325,29 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
 
                 {/* Si illustration image */}
                 {currentQ.imageIllustrationUrl && (
-                  <div className="rounded-xl overflow-hidden border border-slate-200 max-w-md">
+                  <div className="rounded-xl overflow-hidden border border-slate-200 max-w-md bg-slate-50">
                     <img
                       src={currentQ.imageIllustrationUrl}
-                      alt="Illustration"
-                      className="w-full h-48 object-cover"
+                      alt={L(lang, 'Illustration pédagogique de démonstration', 'Demonstration pedagogical illustration', 'رسم توضيحي تجريبي')}
+                      className="w-full h-48 object-contain bg-white"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        img.style.display = 'none';
+                        const fallback = img.nextElementSibling as HTMLElement | null;
+                        if (fallback) fallback.style.display = 'block';
+                      }}
                     />
+                    <div className="hidden p-4 text-xs text-slate-500 text-center">
+                      {L(
+                        lang,
+                        'Illustration locale indisponible (le texte de la question reste pleinement exploitable).',
+                        'Local illustration unavailable (question text remains fully usable).',
+                        'الصورة التوضيحية غير متوفرة حالياً.'
+                      )}
+                    </div>
+                    <div className="px-3 py-1.5 bg-amber-50 border-t border-amber-200 text-[10px] font-semibold text-amber-900">
+                      {L(lang, 'Illustration schématique de démonstration – non validée par LEONI', 'Demonstration schematic illustration – not validated by LEONI', 'رسم توضيحي تجريبي – غير مصادق عليه من ليوني')}
+                    </div>
                   </div>
                 )}
 
@@ -447,7 +467,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                     : L(lang, 'Note insuffisante au test initial', 'Score below passing threshold', 'النقطة غير كافية للنجاح')}
                 </h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  {L(lang, 'Recrue :', 'Recruit:', 'المستفيد:')} {activeRecruit.nom} {activeRecruit.prenom} (CIN: {activeRecruit.cin})
+                  {L(lang, 'Recrue :', 'Recruit:', 'المستفيد:')} {activeRecruit.nom} {activeRecruit.prenom} (CIN: {maskCIN(activeRecruit.cin, currentUser.role)})
                 </p>
               </div>
 
@@ -598,7 +618,8 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
                 max={20}
                 step={0.5}
                 value={quickDirectScore}
-                onChange={(e) => setQuickDirectScore(Number(e.target.value))}
+                placeholder="—"
+                onChange={(e) => setQuickDirectScore(e.target.value)}
                 className="w-16 min-h-[38px] px-2 rounded-lg bg-white border border-blue-300 text-center font-bold font-mono text-blue-900 text-sm"
               />
               <span className="text-xs font-bold text-blue-800">/20</span>
@@ -678,7 +699,7 @@ export const SchoolPassationTab: React.FC<SchoolPassationTabProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
           <span className="text-xs font-bold text-slate-800">
-            {L(lang, 'Historique des tentatives & résultats certifiés', 'Attempt History & Certified Scores', 'سجل المحاولات والنتائج المعتمدة')}
+            {L(lang, 'Historique des tentatives & résultats enregistrés', 'Attempt History & Recorded Scores', 'سجل المحاولات والنتائج المسجلة')}
           </span>
           <span className="text-xs text-slate-500 font-mono">
             {attempts.length} {L(lang, 'passage(s) enregistré(s)', 'attempt(s) recorded', 'محاولة مسجلة')}

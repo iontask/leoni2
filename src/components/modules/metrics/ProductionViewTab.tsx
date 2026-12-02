@@ -17,7 +17,7 @@ import {
   ConsolidatedDashboardData,
   DrilldownTarget
 } from '../../../types/metrics';
-import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel } from '../../../i18n/translations';
+import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel, maskCIN } from '../../../i18n/translations';
 import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
 
 interface ProductionViewTabProps {
@@ -184,7 +184,10 @@ export const ProductionViewTab: React.FC<ProductionViewTabProps> = ({
                   'Standard cycle-time mastery without line bottlenecks'
                 ),
                 recrues: productionRecruits.filter((r) => (r.joursSuiviCompletes || 0) >= 10),
-                valeurAffichee: '96%'
+                valeurAffichee:
+                  data.tauxObjectifCadencePourcent !== null
+                    ? `${data.tauxObjectifCadencePourcent}%`
+                    : L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')
               })
             }
             className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs hover:border-emerald-500 hover:shadow-md transition-all cursor-pointer group"
@@ -196,10 +199,20 @@ export const ProductionViewTab: React.FC<ProductionViewTabProps> = ({
               <TrendingUp className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-2xl sm:text-3xl font-black text-emerald-700 font-mono mt-1">
-              96%
+              {data.tauxObjectifCadencePourcent !== null ? (
+                `${data.tauxObjectifCadencePourcent}%`
+              ) : (
+                <span className="text-sm font-sans font-semibold text-slate-500">
+                  {L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')}
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>{L(lang, 'Temps de cycle tenu', 'Cycle time achieved')}</span>
+              <span>
+                {data.tauxObjectifCadencePourcent !== null
+                  ? L(lang, 'Temps de cycle tenu', 'Cycle time achieved')
+                  : L(lang, 'Aucun suivi quotidien saisi', 'No daily tracking logged')}
+              </span>
               <span className="text-emerald-700 font-semibold group-hover:underline">
                 {L(lang, 'Détail →', 'Details →')}
               </span>
@@ -220,8 +233,13 @@ export const ProductionViewTab: React.FC<ProductionViewTabProps> = ({
                   'Taux de conformité qualité mesuré au poste',
                   'Workstation quality compliance rate'
                 ),
-                recrues: productionRecruits.filter((r) => (r.tauxRespectAQL || 98) >= 98),
-                valeurAffichee: '98.6%'
+                recrues: productionRecruits.filter(
+                  (r) => typeof r.tauxRespectAQL === 'number' && r.tauxRespectAQL >= 98
+                ),
+                valeurAffichee:
+                  data.tauxQualiteLignePourcent !== null
+                    ? `${data.tauxQualiteLignePourcent}%`
+                    : L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')
               })
             }
             className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs hover:border-emerald-500 hover:shadow-md transition-all cursor-pointer group"
@@ -233,10 +251,20 @@ export const ProductionViewTab: React.FC<ProductionViewTabProps> = ({
               <ShieldCheck className="w-4 h-4 text-emerald-600" />
             </div>
             <div className="text-2xl sm:text-3xl font-black text-emerald-700 font-mono mt-1">
-              {L(lang, '98,6%', '98.6%')}
+              {data.tauxQualiteLignePourcent !== null ? (
+                `${data.tauxQualiteLignePourcent}%`
+              ) : (
+                <span className="text-sm font-sans font-semibold text-slate-500">
+                  {L(lang, 'Données insuffisantes', 'Insufficient data', 'بيانات غير كافية')}
+                </span>
+              )}
             </div>
             <p className="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-              <span>{L(lang, 'Zéro défaut client', 'Zero customer defects')}</span>
+              <span>
+                {data.tauxQualiteLignePourcent !== null
+                  ? L(lang, 'Suivi qualité au poste', 'Station quality tracking')
+                  : L(lang, 'Aucun relevé AQL saisi', 'No AQL record logged')}
+              </span>
               <span className="text-emerald-700 font-semibold group-hover:underline">
                 {L(lang, 'Audits →', 'Audits →')}
               </span>
@@ -335,7 +363,7 @@ export const ProductionViewTab: React.FC<ProductionViewTabProps> = ({
                         </span>
                       </div>
                       <div className="text-[11px] text-slate-500 font-mono mt-0.5">
-                        <span>CIN: {recruit.cin}</span>
+                        <span>CIN: {maskCIN(recruit.cin, currentUser.role)}</span>
                         <span> • </span>
                         <span>
                           {L(lang, 'Poste', 'Station')}: {getTypologyLabel(recruit.typologiePoste, lang)}

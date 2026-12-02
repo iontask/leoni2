@@ -1,426 +1,550 @@
-import React from 'react';
+/**
+ * LEONI QualiTrack - Modale de Consultation & Impression A4 du Passeport (Phase 3B)
+ *
+ * - Source unique : charge exclusivement les `QualificationDecisionSnapshot` persistés pour la recrue.
+ * - Sélecteur de versions complet (numéro, date, statut, poste, auteur, active/remplacée/rouverte/révoquée).
+ * - Si le dossier a évolué après la décision : conserve le passeport historique inchangé et affiche
+ *   HORS ZONE D'IMPRESSION « Une version plus récente du dossier existe ».
+ * - Si aucune décision finalisée n'existe : affiche « Aucun passeport final disponible » (ne fabrique jamais
+ *   de passeport qualifié) et propose un aperçu de préparation clairement filigrané « BROUILLON – NON VALIDÉ ».
+ * - Impression A4 via `window.print()` avec libellé honnête « Imprimer ou enregistrer en PDF »,
+ *   isolation propre via React Portal (`document.body`) et séparation stricte écran / `@media print`.
+ */
+
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   Printer,
-  ShieldCheck,
   Award,
-  CheckCircle2,
-  Calendar,
-  User,
-  Factory,
-  FileText,
-  AlertTriangle
+  AlertTriangle,
+  History,
+  FileWarning,
+  ArrowUpRight,
+  FileText
 } from 'lucide-react';
-import { Recruit, Language, UserProfile } from '../../../types';
-import { AuditEvidenceBundle, QualificationDecisionRecord } from '../../../types/qualification';
-import { L, formatDateDisplay, getTypologyLabel } from '../../../i18n/translations';
+import {
+  Language,
+  PassportVersionStatus,
+  QualificationDecisionSnapshot,
+  QualificationPassportViewModel,
+  Recruit,
+  UserProfile
+} from '../../../types';
+import { L, formatDateDisplay, getRoleLabel } from '../../../i18n/translations';
+import { repositoryInstance } from '../../../repositories/storageRepository';
+import { CarreMagiqueEngine } from '../../../engine/carreMagiqueEngine';
+import { MetricsEngine } from '../../../engine/metrics';
+import {
+  buildDraftPassportPreviewModel,
+  buildPassportViewModelFromSnapshot,
+  classifySnapshotVersions,
+  selectDefaultPassportSnapshot
+} from '../../../engine/qualificationPassportEngine';
+import { QualificationPassportDocument } from './QualificationPassportDocument';
 
 interface PassportQualificationPrintModalProps {
   isOpen: boolean;
   onClose: () => void;
   recruit: Recruit;
-  bundle?: AuditEvidenceBundle | null;
-  decision?: QualificationDecisionRecord | null;
+  /** Optionnel : ouvrir directement sur un instantané précis (ex. version historique v1) */
+  initialSnapshotId?: string | null;
   currentUser: UserProfile;
   lang: Language;
+}
+
+function getVersionChipText(status: PassportVersionStatus, lang: Language): string {
+  switch (status) {
+    case 'ACTIVE':
+      return L(lang, 'Active', 'Active', 'نشطة');
+    case 'REMPLACEE':
+      return L(lang, 'Remplacée', 'Superseded', 'مُستبدلة');
+    case 'ROUVERTE':
+      return L(lang, 'Rouverte', 'Reopened', 'مُعاد فتحها');
+    case 'REVOQUEE':
+      return L(lang, 'Révoquée', 'Revoked', 'مُلغاة');
+  }
 }
 
 export const PassportQualificationPrintModal: React.FC<PassportQualificationPrintModalProps> = ({
   isOpen,
   onClose,
   recruit,
-  bundle,
-  decision,
+  initialSnapshotId,
   currentUser,
   lang
 }) => {
-  if (!isOpen) return null;
+  const [loading, setLoading] = useState(true);
+  const [snapshots, setSnapshots] = useState<QualificationDecisionSnapshot[]>([]);
+  const [selectedSnapshotId, setSelectedSnapshotId] = useState<string | null>(null);
+  const [currentDossierFingerprint, setCurrentDossierFingerprint] = useState<string | null>(null);
+  const [showDraftPreview, setShowDraftPreview] = useState(false);
+  const [draftModel, setDraftModel] = useState<QualificationPassportViewModel | null>(null);
+  const [orientation, setOrientation] = useState<'PORTRAIT' | 'LANDSCAPE'>('PORTRAIT');
+
+  // Isolation propre du mode impression sur document.body + fermeture clavier Escape
+  useEffect(() => {
+    if (!isOpen || typeof document === 'undefined') return;
+    document.body.classList.add('passport-print-active');
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.classList.remove('passport-print-active');
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, onClose]);
+
+  // Charger les instantanés de décision de la recrue (source unique du passeport)
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+
+    const load = async () => {
+      setLoading(true);
+      setShowDraftPreview(false);
+      setDraftModel(null);
+
+      try {
+        const list = await repositoryInstance.getQualificationDecisionSnapshots(recruit.id);
+        if (cancelled) return;
+        setSnapshots(list);
+
+        // Empreinte courante du dossier UNIQUEMENT pour afficher l'alerte hors impression si le dossier a évolué
+        try {
+          const elig = await repositoryInstance.evaluateQualificationEligibility(recruit.id);
+          if (!cancelled) {
+            setCurrentDossierFingerprint(elig.dataFingerprint);
+          }
+        } catch {
+          if (!cancelled) setCurrentDossierFingerprint(null);
+        }
+
+        if (list.length > 0) {
+          const explicit = initialSnapshotId
+            ? list.find((s) => s.id === initialSnapshotId) || null
+            : null;
+          const chosen = explicit || selectDefaultPassportSnapshot(list);
+          if (!cancelled && chosen) {
+            setSelectedSnapshotId(chosen.id);
+            await repositoryInstance.logPassportConsultation(
+              {
+                recrueId: recruit.id,
+                snapshotId: chosen.id,
+                versionDecision: chosen.versionDecision,
+                mode: 'SNAPSHOT_FINAL'
+              },
+              currentUser
+            );
+          }
+        } else {
+          setSelectedSnapshotId(null);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, recruit.id, initialSnapshotId, currentUser]);
+
+  const versionOptions = useMemo(() => classifySnapshotVersions(snapshots), [snapshots]);
+
+  const selectedSnapshot = useMemo(
+    () => snapshots.find((s) => s.id === selectedSnapshotId) || null,
+    [snapshots, selectedSnapshotId]
+  );
+
+  const finalPassportModel = useMemo(() => {
+    if (!selectedSnapshot) return null;
+    return buildPassportViewModelFromSnapshot({
+      snapshot: selectedSnapshot,
+      allSnapshotsForRecruit: snapshots,
+      currentDossierFingerprint
+    });
+  }, [selectedSnapshot, snapshots, currentDossierFingerprint]);
+
+  const handleSelectVersion = async (snapshotId: string) => {
+    setSelectedSnapshotId(snapshotId);
+    const target = snapshots.find((s) => s.id === snapshotId);
+    if (target) {
+      await repositoryInstance.logPassportConsultation(
+        {
+          recrueId: recruit.id,
+          snapshotId: target.id,
+          versionDecision: target.versionDecision,
+          mode: 'SNAPSHOT_FINAL'
+        },
+        currentUser
+      );
+    }
+  };
+
+  const handleOpenDraftPreview = async () => {
+    setLoading(true);
+    try {
+      const [sites, workstations, sheet, attempts, validations, params, eligibility] =
+        await Promise.all([
+          repositoryInstance.getAllSites(),
+          repositoryInstance.getAllWorkstations(),
+          repositoryInstance.getCarreMagiqueSheet(recruit.id).catch(() => null),
+          repositoryInstance.getPracticalExerciseAttempts({ recrueId: recruit.id }),
+          repositoryInstance.getRoleValidations({ recrueId: recruit.id }),
+          repositoryInstance.getAllParameters(),
+          repositoryInstance.evaluateQualificationEligibility(recruit.id).catch(() => null)
+        ]);
+
+      const site = sites.find((s) => s.id === recruit.siteId);
+      const ws = workstations.find((w) => w.id === recruit.workstationId) || null;
+      const cmEval = sheet ? CarreMagiqueEngine.evaluateSheet(sheet) : null;
+      const pMap = MetricsEngine.extractParametersMap(params);
+
+      const preview = buildDraftPassportPreviewModel({
+        recruit,
+        siteCode: site?.code,
+        siteNom: site?.nom,
+        workstation: ws,
+        carreMagiqueSheet: sheet,
+        carreMagiqueEval: cmEval,
+        eligibility,
+        practicalAttempts: attempts,
+        roleValidations: validations,
+        joursEcoleRequis: pMap.dureeEcoleJours
+      });
+
+      setDraftModel(preview);
+      setShowDraftPreview(true);
+      await repositoryInstance.logPassportConsultation(
+        {
+          recrueId: recruit.id,
+          mode: 'BROUILLON_APERCU'
+        },
+        currentUser
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handlePrint = () => {
     window.print();
   };
 
-  const qualifDate = decision?.dateDecision || recruit.dateQualification || recruit.visaProductionDate || '2026-10-24';
-  const j90Date = new Date(new Date(qualifDate).getTime() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
+  if (!isOpen) return null;
 
-  return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 print:p-0 print:bg-white print:fixed print:inset-0">
-      <div data-demo-target="modal-passport" className="bg-white rounded-2xl shadow-2xl max-w-4xl w-full border border-slate-200 overflow-hidden print:border-none print:shadow-none print:max-w-none">
-        {/* Top Control Bar (Hidden during print) */}
-        <div className="p-4 bg-slate-900 text-white flex items-center justify-between print:hidden">
-          <div className="flex items-center gap-2">
-            <Award className="w-5 h-5 text-amber-400" />
-            <span className="font-bold text-sm tracking-wide">
-              {L(
-                lang,
-                'LEONI QualiTrack — Fiche de Parcours & Passeport de Qualification',
-                'LEONI QualiTrack — Training Path & Qualification Passport'
-              )}
-            </span>
+  const activeModel = finalPassportModel || (showDraftPreview ? draftModel : null);
+
+  const modalContent = (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={L(
+        lang,
+        'Consultation et impression du passeport de qualification',
+        'Qualification Passport Viewer and Print',
+        'معاينة وطباعة جواز التأهيل'
+      )}
+      className="passport-print-portal fixed inset-0 z-50 overflow-y-auto bg-slate-900/75 backdrop-blur-xs flex items-start justify-center p-3 sm:p-6"
+    >
+      <div
+        data-demo-target="modal-passport"
+        className="bg-white rounded-2xl shadow-2xl max-w-5xl w-full border border-slate-200 overflow-hidden my-auto print:border-none print:shadow-none print:max-w-none print:rounded-none"
+      >
+        {/* Barre de contrôle interactive (HORS ZONE D'IMPRESSION) */}
+        <div className="passport-no-print p-4 bg-slate-900 text-white flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Award className="w-5 h-5 text-amber-400 shrink-0" />
+            <div className="min-w-0">
+              <div className="font-bold text-sm tracking-tight truncate">
+                {L(
+                  lang,
+                  'Passeport de Qualification — Consultation & Impression A4',
+                  'Qualification Passport — Viewer & A4 Print',
+                  'جواز التأهيل — المعاينة والطباعة A4'
+                )}
+              </div>
+              <div className="text-[11px] text-slate-300 truncate">
+                {recruit.nom} {recruit.prenom} ·{' '}
+                {activeModel
+                  ? activeModel.mode === 'SNAPSHOT_FINAL'
+                    ? `${L(lang, 'Instantané figé', 'Frozen snapshot', 'لقطة ثابتة')} v${activeModel.versionDecision}`
+                    : L(lang, 'Aperçu BROUILLON – NON VALIDÉ', 'DRAFT – NOT VALIDATED preview', 'معاينة مسودة – غير مصادق عليها')
+                  : L(lang, 'Aucun passeport final disponible', 'No final passport available', 'لا يوجد جواز نهائي متاح')}
+              </div>
+            </div>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="min-h-[44px] px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold text-xs flex items-center gap-2 transition-colors cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>{L(lang, 'Imprimer / Exporter PDF', 'Print / Export PDF')}</span>
-            </button>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {activeModel && (
+              <>
+                {/* Sélecteur d'orientation A4 (Portrait par défaut, Paysage optionnel pour matrice détaillée) */}
+                <div
+                  role="group"
+                  aria-label={L(lang, 'Orientation d’impression', 'Print orientation', 'اتجاه الطباعة')}
+                  className="flex items-center bg-slate-800 rounded-lg p-0.5 text-[11px]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOrientation('PORTRAIT')}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-md font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                      orientation === 'PORTRAIT'
+                        ? 'bg-white text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {L(lang, 'A4 Portrait', 'A4 Portrait', 'A4 عمودي')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOrientation('LANDSCAPE')}
+                    className={`min-h-[36px] px-2.5 py-1 rounded-md font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                      orientation === 'LANDSCAPE'
+                        ? 'bg-white text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    {L(lang, 'A4 Paysage', 'A4 Landscape', 'A4 أفقي')}
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handlePrint}
+                  className="min-h-[44px] px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold text-xs flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer"
+                >
+                  <Printer className="w-4 h-4" />
+                  <span>
+                    {L(
+                      lang,
+                      'Imprimer ou enregistrer en PDF',
+                      'Print or save as PDF',
+                      'طباعة أو حفظ بصيغة PDF'
+                    )}
+                  </span>
+                </button>
+              </>
+            )}
+
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+              aria-label={L(lang, 'Fermer', 'Close', 'إغلاق')}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Document Printable Body */}
-        <div className="p-6 sm:p-8 space-y-6 text-slate-800 print:p-6 print:text-black">
-          {/* Header officiel LEONI */}
-          <div className="border-b-2 border-blue-900 pb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-2xl font-black text-blue-900 tracking-tight">LEONI</span>
-                <span className="text-xs px-2 py-0.5 bg-blue-100 text-blue-900 font-bold rounded">
-                  WIRING SYSTEMS
+        {/* Sélecteur de versions & bandeau d'évolution du dossier (HORS ZONE D'IMPRESSION) */}
+        {!loading && snapshots.length > 0 && (
+          <div className="passport-no-print bg-slate-50 border-b border-slate-200 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                <History className="w-4 h-4 text-slate-600" />
+                <span>
+                  {L(
+                    lang,
+                    `Versions de décision disponibles (${versionOptions.length})`,
+                    `Available decision versions (${versionOptions.length})`,
+                    `نسخ القرار المتاحة (${versionOptions.length})`
+                  )}
                 </span>
               </div>
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 mt-1 uppercase tracking-tight">
+              <span className="text-[11px] text-slate-500">
                 {L(
                   lang,
-                  'Passeport Individuel de Qualification Opérateur Câblage',
-                  'Individual Wiring Operator Qualification Passport'
+                  'Source unique : instantané immuable (aucun recalcul sur le dossier courant)',
+                  'Single source: immutable snapshot (no recalculation from live dossier)',
+                  'مصدر وحيد: لقطة ثابتة (لا يعاد الحساب من الملف الحالي)'
                 )}
-              </h1>
-              <p className="text-xs text-slate-500 font-mono">
-                {L(
-                  lang,
-                  'Réf : LEONI-MQ-QUAL-2026 • Canevas Officiel Habilitation Industrielle',
-                  'Ref: LEONI-MQ-QUAL-2026 • Official Industrial Authorization Template'
-                )}
-              </p>
+              </span>
             </div>
 
-            <div className="text-right sm:text-right border-l-2 border-slate-200 sm:pl-4">
-              <span className="inline-block px-3 py-1 bg-emerald-100 text-emerald-900 border border-emerald-300 rounded-lg text-xs font-bold uppercase tracking-wider">
-                {decision?.decision === 'AUTONOME' || recruit.statut === 'QUALIFIE_AUTONOME'
-                  ? L(lang, 'QUALIFIÉ AUTONOME (U)', 'QUALIFIED AUTONOMOUS (U)')
-                  : decision?.decision === 'VALIDE_SUIVI_RENFORCE'
-                  ? L(lang, 'VALIDÉ SUIVI RENFORCÉ', 'APPROVED — REINFORCED FOLLOW-UP')
-                  : L(lang, 'EN FORMATION AU POSTE', 'IN WORKSTATION TRAINING')}
-              </span>
-              <div className="text-xs text-slate-500 mt-1 font-mono">
-                {L(lang, 'Émis le', 'Issued on')}: {formatDateDisplay(qualifDate)}
-              </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {versionOptions.map((opt) => {
+                const isSelected = opt.snapshotId === selectedSnapshotId;
+                return (
+                  <button
+                    key={opt.snapshotId}
+                    type="button"
+                    onClick={() => handleSelectVersion(opt.snapshotId)}
+                    aria-pressed={isSelected}
+                    className={`p-3 rounded-xl border text-start transition-colors cursor-pointer space-y-1 ${
+                      isSelected
+                        ? 'bg-white border-blue-600 ring-2 ring-blue-600/20'
+                        : 'bg-white/70 border-slate-200 hover:border-slate-400'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-black text-slate-900">
+                        v{opt.versionDecision} · {opt.decisionProduction}
+                      </span>
+                      <span className="text-[11px] font-semibold text-slate-700">
+                        {getVersionChipText(opt.statutVersion, lang)}
+                        {opt.avecDerogation ? ` · ${L(lang, 'Dérogation', 'Waiver', 'استثناء')}` : ''}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <span className="font-mono">{formatDateDisplay(opt.dateDecision)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {opt.workstationCode} ({opt.workstationNature})
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        {opt.auteurDecisionNom} ({getRoleLabel(opt.auteurDecisionRole, lang)})
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          </div>
 
-          {/* En-tête de l'opérateur */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div>
-              <span className="text-slate-400 block font-semibold">
-                {L(lang, 'Nom & Prénom :', 'Full Name:')}
-              </span>
-              <span className="font-bold text-slate-900 text-sm">
-                {recruit.nom} {recruit.prenom}
-              </span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-semibold">
-                {L(lang, 'N° Matricule :', 'Employee ID:')}
-              </span>
-              <span className="font-mono font-bold text-slate-900">
-                {recruit.matricule || `L-OPR-${recruit.cin.slice(-4)}`}
-              </span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-semibold">
-                {L(lang, 'N° CIN :', 'National ID (CIN):')}
-              </span>
-              <span className="font-mono font-bold text-slate-900">{recruit.cin}</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-semibold">
-                {L(lang, "Date d'embauche :", 'Hire Date:')}
-              </span>
-              <span className="font-mono text-slate-800">{formatDateDisplay(recruit.dateEntree)}</span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-semibold">
-                {L(lang, 'Poste de travail :', 'Workstation:')}
-              </span>
-              <span className="font-bold text-slate-900">
-                {getTypologyLabel(recruit.typologiePoste, lang)}
-              </span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-semibold">
-                {L(lang, 'Typologie poste :', 'Workstation Nature:')}
-              </span>
-              <span
-                className={`font-semibold ${
-                  recruit.workstationNature === 'CRITIQUE' ? 'text-rose-700' : 'text-blue-700'
-                }`}
+            {/* Bandeau hors impression si le dossier a évolué après cet instantané */}
+            {finalPassportModel && finalPassportModel.dossierHasEvolvedSinceSnapshot && (
+              <div
+                data-testid="passport-newer-version-banner"
+                className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3"
               >
-                {recruit.workstationNature === 'CRITIQUE'
-                  ? L(lang, 'CRITIQUE', 'CRITICAL')
-                  : L(lang, 'INITIAL', 'INITIAL')}
-              </span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-semibold">
-                {L(lang, 'Segment & Ligne :', 'Segment & Line:')}
-              </span>
-              <span className="font-bold text-slate-900">
-                {L(lang, 'Seg', 'Seg')} {recruit.segmentAffectation || 'PSA'} - {L(lang, 'Ligne', 'Line')} {recruit.ligneAffectation || '01'}
-              </span>
-            </div>
-            <div>
-              <span className="text-slate-400 block font-semibold">Shift Leader :</span>
-              <span className="text-slate-800">{recruit.shiftLeaderId || 'Rachid Amrani'}</span>
-            </div>
-          </div>
-
-          {/* Synthèse Chronologique des 5 Étapes du Cursus */}
-          <div className="space-y-3">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600 border-b border-slate-200 pb-1 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-blue-700" />
-              {L(
-                lang,
-                'Traçabilité Complète du Cursus d’Intégration',
-                'Full Onboarding Curriculum Traceability'
-              )}
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              {/* Étape 1 : Dossier */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span>{L(lang, '1. Dossier Administratif RH', '1. HR Administrative File')}</span>
-                  <span className="text-emerald-700 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> {L(lang, '100% Conforme', '100% Compliant')}
-                  </span>
-                </div>
-                <div className="text-slate-600 mt-1 space-y-0.5">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                   <div>
-                    {L(
-                      lang,
-                      'CIN, Aptitude médicale, Fiche sécurité, Contrat vérifiés.',
-                      'National ID, medical fitness, safety briefing, contract verified.'
-                    )}
-                  </div>
-                  <div className="text-[11px] text-slate-400 font-mono">
-                    {L(lang, 'Indexé et archivé sous réf.', 'Indexed and archived under ref.')} LEONI-{recruit.cin}
-                  </div>
-                </div>
-              </div>
-
-              {/* Étape 2 : École de Câblage */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span>{L(lang, '2. École de Formation (5 Jours)', '2. Training School (5 Days)')}</span>
-                  <span className="text-emerald-700 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> {L(lang, 'Admis (5/5 j)', 'Passed (5/5 d)')}
-                  </span>
-                </div>
-                <div className="text-slate-600 mt-1 space-y-0.5">
-                  <div>
-                    {L(lang, 'Note Théorique', 'Theory Score')}:{' '}
-                    <strong className="font-mono text-slate-900">{recruit.ecoleScoreTheorie || 17}/20</strong> •{' '}
-                    {L(lang, 'Pratique', 'Practical')}:{' '}
-                    <strong className="font-mono text-slate-900">{recruit.ecoleScorePratique || 16}/20</strong>
-                  </div>
-                  <div className="text-[11px] text-slate-400 font-mono">
-                    {L(lang, 'Validé le', 'Validated on')} {formatDateDisplay(recruit.dateValidationEcole || '2026-09-20')}
-                  </div>
-                </div>
-              </div>
-
-              {/* Étape 3 : Affectation & Dextérité */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span>{L(lang, "3. Affectation & Test Banc d'Essai", '3. Assignment & Test Bench')}</span>
-                  <span className="text-emerald-700 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> {L(lang, 'Apte', 'Fit')}
-                  </span>
-                </div>
-                <div className="text-slate-600 mt-1 space-y-0.5">
-                  <div>
-                    {L(lang, 'Test pratique atelier', 'Shop-floor practical test')}:{' '}
-                    <strong className="font-mono text-slate-900">{recruit.testPratiqueScore || 17}/20</strong>{' '}
-                    ({L(lang, 'Dextérité validée', 'Dexterity validated')})
-                  </div>
-                  <div className="text-[11px] text-slate-400 font-mono">
-                    {L(lang, 'Affectation au poste', 'Assigned to station')}{' '}
-                    {recruit.ligneAffectation ? `L${recruit.ligneAffectation}` : 'Standard'}
-                  </div>
-                </div>
-              </div>
-
-              {/* Étape 4 : Suivi 28J & Carré Magique */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span>{L(lang, '4. Suivi 28 Jours & Carré Magique', '4. 28-Day Follow-up & Magic Square')}</span>
-                  <span className="text-emerald-700 font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> {L(lang, '28/28 Jours', '28/28 Days')}
-                  </span>
-                </div>
-                <div className="text-slate-600 mt-1 space-y-0.5">
-                  <div>
-                    {L(lang, 'Score Carré Magique', 'Magic Square Score')}:{' '}
-                    <strong className="font-mono text-emerald-800">
-                      {bundle?.evaluationCarreMagique?.scoreTotalPhases123 !== undefined
-                        ? `${bundle.evaluationCarreMagique.scoreTotalPhases123.toFixed(2)}/1.00 (${bundle.evaluationCarreMagique.scoreTotalPourcent}%)`
-                        : `${((recruit.carreMagiquePointsConformes || 15) / 16).toFixed(2)}/1.00 (94%)`}
+                    <strong className="block">
+                      {L(
+                        lang,
+                        'Une version plus récente du dossier existe',
+                        'A newer version of the dossier exists',
+                        'توجد نسخة أحدث من هذا الملف'
+                      )}
                     </strong>
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    {L(lang, 'Critères bloquants (15, 16, 17, 18, 20, 26, 29)', 'Blocking criteria (15, 16, 17, 18, 20, 26, 29)')}:{' '}
-                    <strong>{L(lang, '100% Validés', '100% Validated')}</strong>
+                    <span className="text-[11px] text-amber-900">
+                      {L(
+                        lang,
+                        'Le passeport historique affiché ci-dessous reste strictement inchangé (données figées à la date de la décision).',
+                        'The historical passport shown below remains strictly unchanged (data frozen at decision time).',
+                        'يبقى الجواز التاريخي المعروض أدناه دون تغيير (بيانات مجمدة بتاريخ القرار).'
+                      )}
+                    </span>
                   </div>
                 </div>
-              </div>
-            </div>
-          </div>
 
-          {/* Décision Officielle de Qualification */}
-          <div className="border border-slate-300 rounded-xl p-4 bg-slate-50/70 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase text-slate-700 tracking-wide">
-                {L(lang, '5. Décision de Qualification Finale (Étape 5 Métier)', '5. Final Qualification Decision (Stage 5)')}
-              </span>
-              <span className="text-xs font-mono font-bold text-blue-900">
-                {L(lang, 'Réf décision', 'Decision ref')}: {decision?.id || `DEC-${recruit.id}`}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
-              <div>
-                <span className="text-slate-400 block font-semibold">
-                  {L(lang, 'Résultat statué :', 'Official Outcome:')}
-                </span>
-                <span className="font-bold text-sm text-emerald-800">
-                  {decision?.decision || 'AUTONOME'} — {L(lang, 'Habilité Poste', 'Workstation Certified')}
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-400 block font-semibold">
-                  {L(lang, 'Score officiel retenu :', 'Final Official Score:')}
-                </span>
-                <span className="font-mono font-bold text-slate-900 text-sm">
-                  {decision?.scoreTotalPourcent || 94}% ({L(lang, 'Conforme ≥ 90%', 'Compliant ≥ 90%')})
-                </span>
-              </div>
-              <div>
-                <span className="text-slate-400 block font-semibold">
-                  {L(lang, 'Requalification 90J :', '90-Day Requalification:')}
-                </span>
-                <span className="font-mono font-bold text-slate-900 text-sm">
-                  {L(lang, 'Planifiée au', 'Scheduled for')} {formatDateDisplay(j90Date)}
-                </span>
-              </div>
-            </div>
-
-            {decision?.estDerogation && (
-              <div className="mt-2 p-2 bg-amber-50 border border-amber-300 rounded text-xs text-amber-900 flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                <div>
-                  <strong>{L(lang, 'Dérogation formelle accordée :', 'Formal derogation granted:')}</strong>{' '}
-                  {decision.motifDerogation} ({L(lang, 'Validité', 'Validity')}: {decision.dureeDerogationJours}{' '}
-                  {L(lang, 'jours', 'days')}).
-                </div>
+                {finalPassportModel.dossierHasNewerVersion && finalPassportModel.newerSnapshotId && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectVersion(finalPassportModel.newerSnapshotId!)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-900 hover:bg-slate-900 text-white text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <span>
+                      {L(
+                        lang,
+                        `Consulter la version v${finalPassportModel.newerVersionNumber}`,
+                        `View version v${finalPassportModel.newerVersionNumber}`,
+                        `عرض النسخة v${finalPassportModel.newerVersionNumber}`
+                      )}
+                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             )}
           </div>
+        )}
 
-          {/* Cartouche des Visas Officiels (Signatures) */}
-          <div className="space-y-2 pt-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
-              {L(lang, 'Cartouche Officiel des 5 Visas Obligatoires', 'Official Sign-Off Block (5 Mandatory Visas)')}
-            </span>
-
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-[11px]">
-              {/* Formateur Terrain */}
-              <div className="border border-slate-300 rounded-lg p-2.5 bg-white text-center flex flex-col justify-between min-h-[95px]">
-                <div className="font-bold text-slate-800">{L(lang, 'Formateur Terrain', 'Shop-Floor Trainer')}</div>
-                <div className="font-mono text-emerald-700 font-bold my-1 text-xs">
-                  {L(lang, 'VISA CERTIFIÉ', 'CERTIFIED VISA')}
-                </div>
-                <div className="text-slate-400 text-[10px] truncate">
-                  {recruit.formateurProductionReferent || 'Hassan Idrissi'}
-                </div>
-              </div>
-
-              {/* Chef d'Équipe */}
-              <div className="border border-slate-300 rounded-lg p-2.5 bg-white text-center flex flex-col justify-between min-h-[95px]">
-                <div className="font-bold text-slate-800">{L(lang, "Chef d'Équipe (Shift)", 'Shift Leader')}</div>
-                <div className="font-mono text-emerald-700 font-bold my-1 text-xs">
-                  {L(lang, 'VISA CERTIFIÉ', 'CERTIFIED VISA')}
-                </div>
-                <div className="text-slate-400 text-[10px] truncate">
-                  {recruit.shiftLeaderId || 'Rachid Amrani'}
-                </div>
-              </div>
-
-              {/* Auditeur Qualité Ligne */}
-              <div className="border border-slate-300 rounded-lg p-2.5 bg-white text-center flex flex-col justify-between min-h-[95px]">
-                <div className="font-bold text-slate-800">{L(lang, 'Auditeur AQL', 'AQL Auditor')}</div>
-                <div className="font-mono text-emerald-700 font-bold my-1 text-xs">
-                  {recruit.tauxRespectAQL || 98}% {L(lang, 'CONFORME', 'COMPLIANT')}
-                </div>
-                <div className="text-slate-400 text-[10px] truncate">{L(lang, 'AQL Ligne 01', 'AQL Line 01')}</div>
-              </div>
-
-              {/* Responsable Qualité */}
-              <div className="border-2 border-emerald-500 rounded-lg p-2.5 bg-emerald-50/50 text-center flex flex-col justify-between min-h-[95px]">
-                <div className="font-bold text-emerald-950">{L(lang, 'Direction Qualité', 'Quality Dept.')}</div>
-                <div className="font-mono text-emerald-800 font-bold my-1 text-xs">
-                  {recruit.visaQualite
-                    ? L(lang, 'SIGNÉ (PIN)', 'SIGNED (PIN)')
-                    : L(lang, 'VISA ACCORDÉ', 'VISA GRANTED')}
-                </div>
-                <div className="text-slate-500 text-[10px] truncate">
-                  {recruit.visaQualitePar || 'Leila Benali'}
-                </div>
-              </div>
-
-              {/* Responsable Fabrication RFM */}
-              <div className="border-2 border-blue-500 rounded-lg p-2.5 bg-blue-50/50 text-center flex flex-col justify-between min-h-[95px]">
-                <div className="font-bold text-blue-950">{L(lang, 'Resp. Prod. (RFM)', 'Prod. Mgr (RFM)')}</div>
-                <div className="font-mono text-blue-800 font-bold my-1 text-xs">
-                  {recruit.visaProduction
-                    ? L(lang, 'SIGNÉ (PIN)', 'SIGNED (PIN)')
-                    : L(lang, 'VISA ACCORDÉ', 'VISA GRANTED')}
-                </div>
-                <div className="text-slate-500 text-[10px] truncate">
-                  {recruit.visaProductionPar || 'Karim Bennani'}
-                </div>
-              </div>
+        {/* Corps : chargement / absence de décision finale / document imprimable A4 */}
+        {loading ? (
+          <div className="p-10 text-center text-sm text-slate-600">
+            {L(
+              lang,
+              'Chargement de l’instantané de décision...',
+              'Loading decision snapshot...',
+              'جاري تحميل لقطة القرار...'
+            )}
+          </div>
+        ) : activeModel ? (
+          <div className="bg-slate-100/70 p-2 sm:p-6 print:p-0 print:bg-white">
+            <div className="bg-white border border-slate-300 shadow-sm mx-auto print:border-none print:shadow-none">
+              <QualificationPassportDocument
+                model={activeModel}
+                lang={lang}
+                orientation={orientation}
+              />
             </div>
           </div>
-
-          {/* Footer légal d'audit */}
-          <div className="border-t border-slate-200 pt-3 flex flex-col sm:flex-row sm:items-center justify-between text-[10px] text-slate-400 font-mono">
-            <div>
-              {L(
-                lang,
-                'Document certifié inaltérable • LEONI QualiTrack • Horodatage SHA-256',
-                'Certified tamper-proof document • LEONI QualiTrack • SHA-256 Timestamp'
+        ) : (
+          <div className="passport-no-print p-8 sm:p-10 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center mx-auto">
+              <FileWarning className="w-6 h-6" />
+            </div>
+            <div className="space-y-1.5 max-w-xl mx-auto">
+              <h2 className="text-base font-extrabold text-slate-950" data-testid="passport-empty-title">
+                {L(
+                  lang,
+                  'Aucun passeport final disponible',
+                  'No final passport available',
+                  'لا يوجد جواز نهائي متاح'
+                )}
+              </h2>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                {L(
+                  lang,
+                  'Aucune décision finale de qualification production (QualificationDecisionSnapshot) n’a encore été enregistrée pour ce dossier. Le système ne fabrique jamais de passeport qualifié sans instantané validé.',
+                  'No final production qualification decision (QualificationDecisionSnapshot) has been recorded for this dossier yet. The system never fabricates a qualified passport without a finalized snapshot.',
+                  'لم يتم تسجيل أي قرار نهائي للتأهيل الإنتاجي لهذا الملف بعد. لا يُنشئ النظام أبداً جوازاً مؤهلاً دون لقطة قرار نهائية.'
+                )}
+              </p>
+              {recruit.qualificationHistorique?.estQualificationHistorique && (
+                <p className="text-xs text-amber-900 bg-amber-50 border border-amber-300 rounded-lg p-2.5">
+                  {L(
+                    lang,
+                    'Ce dossier porte une qualification historique migrée (avant Phase 3A) sans instantané formalisé ni visas structurés.',
+                    'This dossier holds a migrated historical qualification (pre-Phase 3A) without a formalized snapshot or structured visas.',
+                    'يحمل هذا الملف تأهيلاً تاريخياً مُرحّلاً دون لقطة قرار رسمية أو تأشيرات مهيكلة.'
+                  )}
+                </p>
               )}
             </div>
-            <div>
-              {L(
-                lang,
-                'Auditeur : Consultation conforme aux normes IATF 16949 & VDA 6.3',
-                'Auditor: Review compliant with IATF 16949 & VDA 6.3 standards'
-              )}
+
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={handleOpenDraftPreview}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-400 bg-white hover:bg-slate-50 text-slate-900 text-xs font-bold flex items-center gap-2 cursor-pointer"
+              >
+                <FileText className="w-4 h-4" />
+                <span>
+                  {L(
+                    lang,
+                    'Ouvrir un aperçu de préparation (BROUILLON – NON VALIDÉ)',
+                    'Open preparation preview (DRAFT – NOT VALIDATED)',
+                    'فتح معاينة تحضيرية (مسودة – غير مصادق عليها)'
+                  )}
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer"
+              >
+                {L(lang, 'Fermer', 'Close', 'إغلاق')}
+              </button>
             </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

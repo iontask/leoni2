@@ -1,33 +1,65 @@
-import React, { useState } from 'react';
+/**
+ * LEONI QualiTrack - Phase 3A : Décision de Qualification Production & Visas Formalisés
+ *
+ * Principes impératifs :
+ * - Sépare strictement « parcours d'intégration validé » (`RecruitLifecycle`) et
+ *   « qualification production LEONI » (`ProductionQualificationStatus`).
+ * - Affiche les données manquantes et points bloquants AVANT les boutons de décision.
+ * - Aucun PIN, aucune donnée fabriquée (`|| 98`, `>= 20`, `'Rachid Amrani'`), aucune auto-signature.
+ * - Chaque visa est explicitement identifié comme « Visa de démonstration non authentifié ».
+ * - Détecte l'obsolescence des visas après modification des données.
+ * - Produit un instantané immuable `QualificationDecisionSnapshot` prêt pour le futur passeport.
+ */
+
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Award,
   CheckCircle2,
   XCircle,
   AlertTriangle,
   ShieldCheck,
-  Lock,
   Unlock,
-  Calendar,
-  User,
   Clock,
   Printer,
-  FileCheck,
   ChevronRight,
-  Info
+  Ban,
+  RotateCcw,
+  FileCheck2,
+  History,
+  Info,
+  Lock,
+  UserPlus
 } from 'lucide-react';
-import { Recruit, UserProfile, Language, SystemParameter } from '../../../types';
+import { Recruit, UserProfile, Language, SystemParameter, PracticalExerciseAttempt } from '../../../types';
 import {
-  CarreMagiqueSheet,
-  DecisionValidationResult,
-  DecisionValidationType
-} from '../../../types/carreMagique';
+  CompetencyDefinition,
+  Employee,
+  RECRUIT_TO_EMPLOYEE_BRIDGE_NOTICE
+} from '../../../types/employees';
+import { extractCompatiblePracticalProofsForBridge } from '../../../engine/employeeCompetencyEngine';
 import {
-  QualificationDecisionRecord,
-  ValidationRightsRule
+  DEMO_VISA_NOTICE,
+  QualificationDecisionSnapshot,
+  QualificationEligibilityResult,
+  RequiredVisaEvaluation,
+  TECHNICAL_INTEGRITY_HASH_NOTICE,
+  ValidationRightsMatrix
 } from '../../../types/qualification';
-import { TRANSLATIONS, L, formatDateDisplay, getTypologyLabel } from '../../../i18n/translations';
-import { RecruitStatusBadge } from '../../common/RecruitStatusBadge';
-import { QualificationEngine } from '../../../engine/qualificationEngine';
+import {
+  TRANSLATIONS,
+  L,
+  formatDateDisplay,
+  getTypologyLabel,
+  getRoleLabel,
+  maskCIN
+} from '../../../i18n/translations';
+import { SeparatedQualificationBadges } from '../../common/RecruitStatusBadge';
+import {
+  QualificationEligibilityEngine,
+  isRoleAuthorizedForAction,
+  resolveRecruitLifecycleAndQualification
+} from '../../../engine/qualificationEligibilityEngine';
+import { PROVISIONAL_SCALE_BANNER_TEXT } from '../../../types/evaluationScale';
 import { repositoryInstance } from '../../../repositories/storageRepository';
 
 interface QualificationDecisionTabProps {
@@ -36,14 +68,13 @@ interface QualificationDecisionTabProps {
   parameters: SystemParameter[];
   lang: Language;
   onRefreshParent: () => Promise<void>;
-  onOpenPassport: (recruit: Recruit) => void;
+  onOpenPassport: (recruit: Recruit, snapshotId?: string) => void;
   onSelectRecruit: (recruit: Recruit) => void;
 }
 
 export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> = ({
   recruits,
   currentUser,
-  parameters,
   lang,
   onRefreshParent,
   onOpenPassport,
@@ -51,297 +82,489 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
 }) => {
   const t = TRANSLATIONS[lang];
 
-  // Candidates for qualification: at workstation with >= 20 days, or already autonomous, or in prolongation
-  const candidates = recruits.filter(
-    (r) =>
-      r.statut === 'QUALIFIE_AUTONOME' ||
-      r.statut === 'NON_QUALIFIE_PROLONGATION' ||
-      (r.statut === 'EN_APPRENTISSAGE_POSTE' && (r.joursSuiviCompletes || 0) >= 18)
-  );
-
-  const [selectedRecruitId, setSelectedRecruitId] = useState<string>(
-    candidates[0]?.id || ''
-  );
-
+  const candidates = recruits.filter((r) => !r.estArchive);
+  const [selectedRecruitId, setSelectedRecruitId] = useState<string>(candidates[0]?.id || '');
   const selectedRecruit = recruits.find((r) => r.id === selectedRecruitId) || candidates[0];
 
-  // Load associated sheets & decision records from repository
-  const [sheet, setSheet] = useState<CarreMagiqueSheet | null>(null);
-  const [existingDecision, setExistingDecision] = useState<QualificationDecisionRecord | null>(null);
-  const [rightsRule, setRightsRule] = useState<ValidationRightsRule | null>(null);
+  const [eligibility, setEligibility] = useState<QualificationEligibilityResult | null>(null);
+  const [snapshots, setSnapshots] = useState<QualificationDecisionSnapshot[]>([]);
+  const [matrix, setMatrix] = useState<ValidationRightsMatrix | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-  // Form states for signing / decision
-  const [pinCode, setPinCode] = useState<string>('');
-  const [isSigningQuality, setIsSigningQuality] = useState(false);
-  const [isSigningProd, setIsSigningProd] = useState(false);
-  const [isFinalizing, setIsFinalizing] = useState(false);
-  const [selectedDecision, setSelectedDecision] = useState<DecisionValidationType>('AUTONOME');
-  const [observations, setObservations] = useState<string>('');
-  
-  // Derogation modal state
+  // Actions formulaires
+  const [notice, setNotice] = useState<{ type: 'success' | 'error' | 'warning'; text: string } | null>(null);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
+
+  // Commentaire visa / refus / révocation
+  const [visaActionModal, setVisaActionModal] = useState<{
+    mode: 'ACCORDE' | 'REFUSE' | 'REVOQUE';
+    visa: RequiredVisaEvaluation;
+    comment: string;
+  } | null>(null);
+
+  // Validation parcours (distincte de qualification production)
+  const [pathwayComment, setPathwayComment] = useState('');
+
+  // Décision finale production
+  const [decisionOutcome, setDecisionOutcome] = useState<'QUALIFIEE_PRODUCTION' | 'NON_QUALIFIEE'>(
+    'QUALIFIEE_PRODUCTION'
+  );
+  const [decisionComment, setDecisionComment] = useState('');
+  const [motifRefus, setMotifRefus] = useState('');
+  const [planAction, setPlanAction] = useState('');
+  const [prolongationJours, setProlongationJours] = useState<number>(14);
+
+  // Dérogation honnête (uniquement si canQualifyWithDerogation)
   const [showDerogationModal, setShowDerogationModal] = useState(false);
+  const [hasDerogation, setHasDerogation] = useState(false);
   const [derogationMotif, setDerogationMotif] = useState('');
   const [derogationDays, setDerogationDays] = useState(7);
-  const [hasDerogation, setHasDerogation] = useState(false);
 
-  // Prolongation days
-  const [prolongationDays, setProlongationDays] = useState<number>(14);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  // Réouverture d'un snapshot clôturé
+  const [reopenTargetId, setReopenTargetId] = useState<string | null>(null);
+  const [reopenMotif, setReopenMotif] = useState('');
 
-  // Load data when selected recruit changes
-  React.useEffect(() => {
-    if (!selectedRecruit) return;
-    let isMounted = true;
+  // Phase 5 : Passerelle contrôlée recrue qualifiée production -> employé en poste
+  const [linkedEmployee, setLinkedEmployee] = useState<Employee | null>(null);
+  const [showBridgeModal, setShowBridgeModal] = useState(false);
+  const [bridgeEquipe, setBridgeEquipe] = useState('Matin A');
+  const [bridgeMatricule, setBridgeMatricule] = useState('');
+  const [bridgeDateEntree, setBridgeDateEntree] = useState(() => new Date().toISOString().slice(0, 10));
+  const [bridgeEligibleProofs, setBridgeEligibleProofs] = useState<
+    Array<{
+      attempt: PracticalExerciseAttempt;
+      competency: CompetencyDefinition;
+      niveau: number;
+    }>
+  >([]);
+  const [selectedBridgeAttemptIds, setSelectedBridgeAttemptIds] = useState<string[]>([]);
 
-    async function loadData() {
-      try {
-        const [sh, dec, matrix] = await Promise.all([
-          repositoryInstance.getCarreMagiqueSheet(selectedRecruit.id),
-          repositoryInstance.getQualificationDecision(selectedRecruit.id),
-          repositoryInstance.getValidationRightsMatrix()
-        ]);
-        if (!isMounted) return;
-        setSheet(sh);
-        setExistingDecision(dec);
-        const rule = selectedRecruit.workstationNature === 'CRITIQUE' ? matrix.critique : matrix.initial;
-        setRightsRule(rule);
-        if (dec) {
-          setSelectedDecision(dec.decision);
-          setObservations(dec.commentaires || '');
-          setHasDerogation(dec.estDerogation);
-        } else {
-          setSelectedDecision('AUTONOME');
-          setObservations('');
-          setHasDerogation(false);
-        }
-      } catch (e) {
-        console.error(e);
-      }
+  const loadDossier = useCallback(async (recruitId: string) => {
+    setIsLoading(true);
+    try {
+      const [elig, snaps, mat, empPage] = await Promise.all([
+        repositoryInstance.evaluateQualificationEligibility(recruitId),
+        repositoryInstance.getQualificationDecisionSnapshots(recruitId),
+        repositoryInstance.getValidationRightsMatrix(),
+        repositoryInstance.getAllEmployees({ page: 1, pageSize: 10000 })
+      ]);
+      setEligibility(elig);
+      setSnapshots(snaps);
+      setMatrix(mat);
+      setLinkedEmployee(empPage.data.find((e) => e.recrueOrigineId === recruitId) || null);
+    } catch (e: unknown) {
+      setNotice({
+        type: 'error',
+        text: e instanceof Error ? e.message : String(e)
+      });
+    } finally {
+      setIsLoading(false);
     }
+  }, []);
 
-    loadData();
-    return () => {
-      isMounted = false;
-    };
-  }, [selectedRecruit?.id]);
+  useEffect(() => {
+    if (!selectedRecruit?.id) return;
+    setHasDerogation(false);
+    setDerogationMotif('');
+    setNotice(null);
+    setShowBridgeModal(false);
+    loadDossier(selectedRecruit.id);
+  }, [selectedRecruit?.id, loadDossier]);
+
+  const handleOpenBridgeModal = async () => {
+    if (!selectedRecruit) return;
+    setBusyAction('open_bridge');
+    try {
+      const [attempts, compDefs] = await Promise.all([
+        repositoryInstance.getPracticalExerciseAttempts({ recrueId: selectedRecruit.id }),
+        repositoryInstance.getCompetencyDefinitions()
+      ]);
+      const todayYmd = new Date().toISOString().slice(0, 10);
+      const compatible = extractCompatiblePracticalProofsForBridge({
+        attempts,
+        competencyDefinitions: compDefs,
+        referenceDateYmd: todayYmd
+      });
+      const proofs = compatible.map((c) => ({
+        attempt: c.attempt,
+        competency: c.competency,
+        niveau: c.derivedLevel
+      }));
+
+      setBridgeEligibleProofs(proofs);
+      setSelectedBridgeAttemptIds(proofs.map((p) => p.attempt.id));
+      setBridgeMatricule(selectedRecruit.matricule || '');
+      setBridgeEquipe('Matin A');
+      setBridgeDateEntree(todayYmd);
+      setShowBridgeModal(true);
+    } catch (e: unknown) {
+      setNotice({
+        type: 'error',
+        text: e instanceof Error ? e.message : String(e)
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleConfirmBridgeToEmployee = async () => {
+    if (!selectedRecruit) return;
+    setBusyAction('bridge_employee');
+    setNotice(null);
+    try {
+      const result = await repositoryInstance.convertQualifiedRecruitToEmployee(
+        {
+          recruitId: selectedRecruit.id,
+          equipe: bridgeEquipe.trim() || 'Matin A',
+          matricule: bridgeMatricule.trim() || undefined,
+          dateDebutPoste: bridgeDateEntree,
+          selectedPracticalAttemptIds: selectedBridgeAttemptIds,
+          referenceDateYmd: bridgeDateEntree
+        },
+        currentUser
+      );
+      setShowBridgeModal(false);
+      setLinkedEmployee(result.employee);
+      setNotice({
+        type: 'success',
+        text: L(
+          lang,
+          `Profil employé ${result.employee.matricule} créé (${result.importedAssessments.length} preuve(s) pratique(s) compatible(s) reprise(s)). Le dossier recrue et son passeport restent intacts.`,
+          `Employee profile ${result.employee.matricule} created (${result.importedAssessments.length} compatible practical proof(s) carried over). Recruit record and passport remain unchanged.`,
+          `تم إنشاء ملف الموظف ${result.employee.matricule} بنجاح دون تعديل ملف المستفيد أو جواز التأهيل.`
+        )
+      });
+      await onRefreshParent();
+    } catch (e: unknown) {
+      setNotice({
+        type: 'error',
+        text: e instanceof Error ? e.message : String(e)
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   if (!selectedRecruit) {
     return (
       <div className="bg-white p-8 rounded-2xl border border-slate-200 text-center text-slate-500">
-        {L(lang, 'Aucun candidat soumis à qualification pour le moment.', 'No candidates currently eligible for qualification.')}
+        {L(lang, 'Aucune recrue disponible pour le suivi de qualification.', 'No recruit available for qualification tracking.')}
       </div>
     );
   }
 
-  // Evaluate prerequisites using QualificationEngine
-  const rule = rightsRule || {
-    workstationNature: selectedRecruit.workstationNature || 'INITIAL',
-    rolesHabilitesDecisionFinale: ['RESPONSABLE_PRODUCTION', 'QUALITE', 'ADMIN'],
-    rolesHabilitesVisaQualite: ['QUALITE', 'ADMIN'],
-    rolesHabilitesVisaProduction: ['RESPONSABLE_PRODUCTION', 'ADMIN'],
-    rolesHabilitesDerogation: ['RESPONSABLE_PRODUCTION', 'QUALITE', 'ADMIN'],
-    exigerControleFormateur: true,
-    exigerControleAQL: true,
-    exigerControleShiftLeader: true,
-    dureeMaximaleDerogationJours: 14
-  };
+  const workstationNature = eligibility?.workstationNature || selectedRecruit.workstationNature || 'INITIAL';
 
-  const prereqCheck = QualificationEngine.evaluatePrerequisites(
-    selectedRecruit,
-    sheet,
-    null,
-    rule
-  );
+  const canValidatePathway = [
+    'ADMIN',
+    'REFERENT_LEARNING',
+    'FORMATEUR_TERRAIN',
+    'RESPONSABLE_PRODUCTION',
+    'QUALITE'
+  ].includes(currentUser.role);
 
-  const canSignQuality = rule.rolesHabilitesVisaQualite.includes(currentUser.role) || currentUser.role === 'ADMIN';
-  const canSignProd = rule.rolesHabilitesVisaProduction.includes(currentUser.role) || currentUser.role === 'ADMIN';
-  const canDerogate = rule.rolesHabilitesDerogation.includes(currentUser.role) || currentUser.role === 'ADMIN';
-  const canDecide = rule.rolesHabilitesDecisionFinale.includes(currentUser.role) || currentUser.role === 'ADMIN';
+  const canGrantDerogation = matrix
+    ? isRoleAuthorizedForAction(matrix, workstationNature, 'DEROGATION_QUALIFICATION', currentUser.role)
+    : false;
 
-  // Blocking criteria check
-  const blockingCriteriaList = [
-    { num: 15, lib: L(lang, 'Applique l’autocontrôle (Phase 2, 0.08)', 'Applies self-inspection (Phase 2, 0.08)') },
-    { num: 16, lib: L(lang, 'Comprend les points critiques à contrôler (Phase 2, 0.08)', 'Understands critical inspection points (Phase 2, 0.08)') },
-    { num: 17, lib: L(lang, 'Connaît les défauts récurrents du segment et réclamations (Phase 2, 0.08)', 'Knows recurring segment defects & claims (Phase 2, 0.08)') },
-    { num: 18, lib: L(lang, 'Atteinte objectif qualité 10 jours, zéro défaut (Phase 2, 0.10)', 'Meets 10-day zero-defect quality target (Phase 2, 0.10)') },
-    { num: 20, lib: L(lang, 'Arrêt au premier défaut et TNC (Phase 2, 0.08)', 'Stops at first defect & TNC protocol (Phase 2, 0.08)') },
-    { num: 26, lib: L(lang, 'Maintient le zéro défaut jusqu’au J28 (Phase 3, 0.05)', 'Maintains zero defects through Day 28 (Phase 3, 0.05)') },
-    { num: 29, lib: L(lang, 'Test de vigilance pour validation finale (Phase 3, 0.08)', 'Vigilance test for final validation (Phase 3, 0.08)') }
-  ];
+  const canReopen = matrix
+    ? isRoleAuthorizedForAction(matrix, workstationNature, 'REOUVERTURE_QUALIFICATION', currentUser.role)
+    : false;
 
-  // Calculate score estimate
-  const scorePercent = selectedRecruit.statut === 'QUALIFIE_AUTONOME'
-    ? 94
-    : Math.min(
-        100,
-        Math.round(((selectedRecruit.carreMagiquePointsConformes || 14) / 16) * 100)
-      );
+  const authorityCheck =
+    eligibility && matrix
+      ? QualificationEligibilityEngine.checkFinalDecisionAuthority({
+          matrix,
+          workstationNature,
+          authorRole: currentUser.role,
+          authorMatricule: currentUser.matricule,
+          eligibility
+        })
+      : { allowed: false, reasonFr: '', reasonEn: '' };
 
-  // Signing Quality Visa
-  const handleQualityVisa = async () => {
-    setIsSigningQuality(true);
+  const handleSubmitVisaAction = async () => {
+    if (!visaActionModal) return;
+    const { mode, visa, comment } = visaActionModal;
+
+    if ((mode === 'REFUSE' || mode === 'REVOQUE') && !comment.trim()) {
+      setNotice({
+        type: 'error',
+        text: L(lang, 'Un motif explicite est obligatoire pour un refus ou une révocation.', 'An explicit reason is mandatory for refusal or revocation.')
+      });
+      return;
+    }
+
+    setBusyAction(`visa-${visa.action}`);
     try {
-      const now = new Date().toISOString();
-      await repositoryInstance.update(
-        selectedRecruit.id,
-        {
-          visaQualite: true,
-          visaQualitePar: `${currentUser.prenom} ${currentUser.nom}`,
-          visaQualiteDate: now
-        },
-        currentUser,
-        `Visa Qualité apposé avec code d’authentification pour ${selectedRecruit.nom} ${selectedRecruit.prenom}`
-      );
-      setActionNotice(L(lang, 'Visa Qualité validé et certifié avec succès.', 'Quality sign-off validated and certified successfully.'));
+      if (mode === 'REVOQUE' && visa.dernierEnregistrement) {
+        await repositoryInstance.revokeRoleValidation(
+          visa.dernierEnregistrement.id,
+          comment.trim(),
+          currentUser
+        );
+        setNotice({
+          type: 'warning',
+          text: L(
+            lang,
+            'Visa de démonstration révoqué (historique conservé). Un nouveau visa est désormais requis.',
+            'Demo visa revoked (history preserved). A new visa is now required.'
+          )
+        });
+      } else {
+        await repositoryInstance.recordRoleValidation(
+          {
+            recrueId: selectedRecruit.id,
+            objetType: visa.objetType,
+            objetId: visa.objetId,
+            objetVersion: visa.objetVersion,
+            typeValidation: visa.action,
+            decision: mode === 'REFUSE' ? 'REFUSE' : 'ACCORDE',
+            commentaire: comment.trim()
+          },
+          currentUser
+        );
+        setNotice({
+          type: mode === 'REFUSE' ? 'warning' : 'success',
+          text:
+            mode === 'REFUSE'
+              ? L(lang, 'Refus motivé consigné (Visa de démonstration non authentifié).', 'Motivated refusal recorded (Unauthenticated demo visa).')
+              : L(lang, 'Visa de démonstration non authentifié enregistré.', 'Unauthenticated demo visa recorded.')
+        });
+      }
+      setVisaActionModal(null);
       await onRefreshParent();
-    } catch (e: any) {
-      setActionNotice(e.message || L(lang, 'Erreur lors de la signature Qualité', 'Error during Quality sign-off'));
+      await loadDossier(selectedRecruit.id);
+    } catch (e: unknown) {
+      setNotice({
+        type: 'error',
+        text: e instanceof Error ? e.message : String(e)
+      });
     } finally {
-      setIsSigningQuality(false);
+      setBusyAction(null);
     }
   };
 
-  // Signing Production Visa (RFM)
-  const handleProductionVisa = async () => {
-    setIsSigningProd(true);
+  const handleValidatePathway = async () => {
+    setBusyAction('pathway');
     try {
-      const now = new Date().toISOString();
-      await repositoryInstance.update(
+      await repositoryInstance.markIntegrationPathwayValidated(
         selectedRecruit.id,
-        {
-          visaProduction: true,
-          visaProductionPar: `${currentUser.prenom} ${currentUser.nom}`,
-          visaProductionDate: now
-        },
-        currentUser,
-        `Visa Production (RFM) apposé pour ${selectedRecruit.nom} ${selectedRecruit.prenom}`
+        pathwayComment.trim(),
+        currentUser
       );
-      setActionNotice(L(lang, 'Visa Fabrication / RFM validé et certifié avec succès.', 'Production / RFM sign-off validated and certified successfully.'));
-      await onRefreshParent();
-    } catch (e: any) {
-      setActionNotice(e.message || L(lang, 'Erreur lors de la signature RFM', 'Error during Production sign-off'));
-    } finally {
-      setIsSigningProd(false);
-    }
-  };
-
-  // Execute Final Qualification Decision
-  const handleExecuteDecision = async () => {
-    if (!prereqCheck.canQualify && !hasDerogation && selectedDecision === 'AUTONOME') {
-      setActionNotice(
-        L(
+      setPathwayComment('');
+      setNotice({
+        type: 'success',
+        text: L(
           lang,
-          'Blocage Poka-Yoke : Les prérequis opérationnels ou les critères bloquants ne sont pas tous validés. Une dérogation formelle est requise pour habiliter cet opérateur.',
-          'Poka-Yoke Lock: Operational prerequisites or blocking criteria are not all validated. A formal waiver is required to qualify this operator.'
+          'Parcours d’intégration marqué PARCOURS_VALIDE. Attention : cela n’accorde pas la qualification production LEONI.',
+          'Integration pathway marked PARCOURS_VALIDE. Note: this does NOT grant LEONI production qualification.'
         )
-      );
-      return;
-    }
-
-    setIsFinalizing(true);
-    try {
-      const now = new Date().toISOString();
-      const newTargetEndDate = new Date(Date.now() + prolongationDays * 24 * 60 * 60 * 1000)
-        .toISOString()
-        .split('T')[0];
-
-      const record: QualificationDecisionRecord = {
-        id: existingDecision?.id || `DEC-${selectedRecruit.id}-${Date.now()}`,
-        recrueId: selectedRecruit.id,
-        matricule: selectedRecruit.matricule || `L-OPR-${selectedRecruit.cin.slice(-4)}`,
-        nom: selectedRecruit.nom,
-        prenom: selectedRecruit.prenom,
-        siteId: selectedRecruit.siteId,
-        workstationId: selectedRecruit.workstationId || 'ws-default',
-        workstationCode: selectedRecruit.ligneAffectation ? `PST-L${selectedRecruit.ligneAffectation}` : 'PST-01',
-        workstationIntitule: getTypologyLabel(selectedRecruit.typologiePoste, lang),
-        typologiePoste: selectedRecruit.workstationNature || 'INITIAL',
-        decision: selectedDecision,
-        scoreTotalPourcent: scorePercent,
-        scoreTotalSur1: Number((scorePercent / 100).toFixed(2)),
-        criteresBloquantsConformes: prereqCheck.scoresOk,
-        criteresBloquantsNOK: [],
-        prerequisFormateurTerrainOk: prereqCheck.formateurOk,
-        prerequisAqlOk: prereqCheck.aqlOk,
-        prerequisShiftLeaderOk: prereqCheck.shiftLeaderOk,
-        dateDecision: now,
-        validateurMatricule: currentUser.matricule,
-        validateurNom: `${currentUser.prenom} ${currentUser.nom}`,
-        validateurRole: currentUser.role,
-        visaQualiteSigne: selectedRecruit.visaQualite || selectedDecision === 'AUTONOME',
-        visaQualitePar: selectedRecruit.visaQualitePar || `${currentUser.prenom} ${currentUser.nom}`,
-        visaQualiteDate: selectedRecruit.visaQualiteDate || now,
-        visaProductionSigne: selectedRecruit.visaProduction || selectedDecision === 'AUTONOME',
-        visaProductionPar: selectedRecruit.visaProductionPar || `${currentUser.prenom} ${currentUser.nom}`,
-        visaProductionDate: selectedRecruit.visaProductionDate || now,
-        estDerogation: hasDerogation,
-        motifDerogation: hasDerogation ? derogationMotif : undefined,
-        dureeDerogationJours: hasDerogation ? derogationDays : undefined,
-        estEnProlongation: selectedDecision === 'FORMATION_CIBLEE' || selectedDecision === 'NON_VALIDE_PROLONGATION',
-        joursProlongationAccordee: prolongationDays,
-        nouvelleDateFinPrevue: newTargetEndDate,
-        requalification90JPlanifiee: selectedDecision === 'AUTONOME' || selectedDecision === 'VALIDE_SUIVI_RENFORCE',
-        commentaires: observations
-      };
-
-      await repositoryInstance.saveQualificationDecision(record, currentUser);
-      setExistingDecision(record);
-      setActionNotice(L(lang, `Décision « ${selectedDecision} » appliquée avec succès.`, `Decision "${selectedDecision}" applied successfully.`));
+      });
       await onRefreshParent();
-    } catch (e: any) {
-      setActionNotice(e.message || L(lang, 'Erreur lors de l’enregistrement de la décision.', 'Error while saving decision.'));
+      await loadDossier(selectedRecruit.id);
+    } catch (e: unknown) {
+      setNotice({
+        type: 'error',
+        text: e instanceof Error ? e.message : String(e)
+      });
     } finally {
-      setIsFinalizing(false);
+      setBusyAction(null);
     }
   };
 
-  const handleApplyDerogation = () => {
-    if (!derogationMotif.trim()) {
-      setActionNotice(L(lang, 'Veuillez saisir un motif obligatoire pour la dérogation.', 'Please enter a mandatory justification for the waiver.'));
+  const handleFinalizeProductionDecision = async () => {
+    setBusyAction('finalize');
+    try {
+      const snapshot = await repositoryInstance.finalizeProductionQualificationDecision(
+        {
+          recrueId: selectedRecruit.id,
+          decisionProduction: decisionOutcome,
+          commentaire: decisionComment.trim(),
+          estDerogation: decisionOutcome === 'QUALIFIEE_PRODUCTION' ? hasDerogation : false,
+          motifDerogation: hasDerogation ? derogationMotif.trim() : undefined,
+          dureeDerogationJours: hasDerogation ? derogationDays : undefined,
+          motifRefus: decisionOutcome === 'NON_QUALIFIEE' ? motifRefus.trim() : undefined,
+          planAction: decisionOutcome === 'NON_QUALIFIEE' ? planAction.trim() : undefined,
+          prolongationJours: decisionOutcome === 'NON_QUALIFIEE' ? prolongationJours : undefined
+        },
+        currentUser
+      );
+      setHasDerogation(false);
+      setDerogationMotif('');
+      setDecisionComment('');
+      setMotifRefus('');
+      setPlanAction('');
+      setNotice({
+        type: 'success',
+        text: L(
+          lang,
+          `Décision production « ${snapshot.decisionProduction} » consignée dans l’instantané immuable v${snapshot.versionDecision} (${snapshot.id}).`,
+          `Production decision "${snapshot.decisionProduction}" recorded in immutable snapshot v${snapshot.versionDecision} (${snapshot.id}).`
+        )
+      });
+      await onRefreshParent();
+      await loadDossier(selectedRecruit.id);
+    } catch (e: unknown) {
+      setNotice({
+        type: 'error',
+        text: e instanceof Error ? e.message : String(e)
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleReopenSnapshot = async () => {
+    if (!reopenTargetId || !reopenMotif.trim()) {
+      setNotice({
+        type: 'error',
+        text: L(lang, 'Un motif de réouverture est obligatoire.', 'A reopening reason is mandatory.')
+      });
       return;
     }
-    setHasDerogation(true);
-    setShowDerogationModal(false);
-    setActionNotice(L(lang, `Dérogation exceptionnelle activée (${derogationDays} jours).`, `Exceptional waiver activated (${derogationDays} days).`));
+    setBusyAction('reopen');
+    try {
+      await repositoryInstance.reopenQualificationDecision(
+        reopenTargetId,
+        reopenMotif.trim(),
+        currentUser
+      );
+      setReopenTargetId(null);
+      setReopenMotif('');
+      setNotice({
+        type: 'warning',
+        text: L(
+          lang,
+          'Dossier réouvert : l’instantané précédent reste immuable dans l’historique et une nouvelle version de décision a été ouverte.',
+          'File reopened: the previous snapshot remains immutable in history and a new decision version has been opened.'
+        )
+      });
+      await onRefreshParent();
+      await loadDossier(selectedRecruit.id);
+    } catch (e: unknown) {
+      setNotice({
+        type: 'error',
+        text: e instanceof Error ? e.message : String(e)
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const canSubmitProductionDecision =
+    Boolean(eligibility) &&
+    authorityCheck.allowed &&
+    (decisionOutcome === 'NON_QUALIFIEE'
+      ? Boolean(motifRefus.trim() && planAction.trim())
+      : Boolean(
+          eligibility?.canQualifyProduction ||
+            (eligibility?.canQualifyWithDerogation && hasDerogation && derogationMotif.trim())
+        ));
+
+  const renderVisaBadge = (status: RequiredVisaEvaluation['statutEffectif']) => {
+    switch (status) {
+      case 'ACCORDE':
+        return (
+          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 border border-emerald-300 font-mono text-[10px] font-bold">
+            {L(lang, 'ACCORDÉ', 'GRANTED', 'ممنوح')}
+          </span>
+        );
+      case 'REFUSE':
+        return (
+          <span className="px-2 py-0.5 rounded bg-rose-100 text-rose-900 border border-rose-300 font-mono text-[10px] font-bold">
+            {L(lang, 'REFUSÉ', 'REFUSED', 'مرفوض')}
+          </span>
+        );
+      case 'OBSOLETE':
+        return (
+          <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-950 border border-amber-300 font-mono text-[10px] font-bold">
+            {L(lang, 'OBSOLÈTE', 'STALE', 'متقادم')}
+          </span>
+        );
+      case 'REVOQUE':
+        return (
+          <span className="px-2 py-0.5 rounded bg-slate-200 text-slate-900 border border-slate-300 font-mono text-[10px] font-bold">
+            {L(lang, 'RÉVOQUÉ', 'REVOKED', 'مسحوب')}
+          </span>
+        );
+      default:
+        return (
+          <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-300 font-mono text-[10px] font-bold">
+            {L(lang, 'EN ATTENTE', 'PENDING', 'قيد الانتظار')}
+          </span>
+        );
+    }
   };
 
   return (
     <div className="space-y-6">
-      {/* Sélecteur de candidat horizontal */}
+      {/* Bandeau de transparence Prototype Phase 3A */}
+      <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 text-xs text-amber-950 flex items-start gap-2.5">
+        <Info className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+        <div className="space-y-0.5">
+          <div className="font-bold">
+            {L(
+              lang,
+              'Workflow de qualification Phase 3A — Visas de démonstration non authentifiés (aucun PIN, aucune signature électronique certifiée)',
+              'Phase 3A Qualification Workflow — Unauthenticated Demonstration Visas (no PINs, no certified electronic signatures)',
+              'مسار التأهيل للمرحلة 3A — تأشيرات تجريبية غير مصادق عليها (بدون رموز PIN أو توقيع إلكتروني معتمد)'
+            )}
+          </div>
+          <p className="text-[11px] text-amber-900">
+            {L(
+              lang,
+              'La fin de l’école (5j), la fin du suivi au poste (28j) ou la validation du parcours (PARCOURS_VALIDE) ne valent jamais qualification production LEONI (QUALIFIEE_PRODUCTION).',
+              'Completing school (5d), workstation follow-up (28d), or pathway validation (PARCOURS_VALIDE) never grants LEONI production qualification (QUALIFIEE_PRODUCTION) on its own.'
+            )}
+          </p>
+        </div>
+      </div>
+
+      {/* Sélecteur de candidat */}
       <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs">
         <div className="flex items-center justify-between mb-3">
           <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-            {L(lang, 'Sélection de la recrue en phase de qualification', 'Select recruit in qualification phase')} ({candidates.length})
+            {L(lang, 'Sélection du dossier recrue', 'Select recruit file')} ({candidates.length})
           </span>
           <span className="text-xs text-slate-400">
-            {L(lang, 'Filtré : Suivi ≥ 18 jours, Autonome ou Prolongation', 'Filtered: Follow-up ≥ 18 days, Autonomous, or Extension')}
+            {L(lang, 'Rôle simulé actif', 'Active simulated role')} :{' '}
+            <strong className="text-slate-700">{getRoleLabel(currentUser.role, lang)}</strong>
           </span>
         </div>
 
         <div className="flex gap-2.5 overflow-x-auto pb-2 scrollbar-thin">
           {candidates.map((cand) => {
             const isSelected = cand.id === selectedRecruit.id;
+            const resolved = resolveRecruitLifecycleAndQualification(cand);
             return (
               <button
                 key={cand.id}
                 type="button"
                 onClick={() => setSelectedRecruitId(cand.id)}
-                className={`min-h-[48px] px-3.5 py-2 rounded-xl text-left transition-all shrink-0 border cursor-pointer ${
+                className={`min-h-[52px] px-3.5 py-2 rounded-xl text-left transition-all shrink-0 border cursor-pointer ${
                   isSelected
-                    ? 'bg-blue-50 border-blue-500 text-blue-900 ring-2 ring-blue-500/20'
+                    ? 'bg-blue-50 border-blue-500 text-blue-950 ring-2 ring-blue-500/20'
                     : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
                 }`}
               >
                 <div className="font-bold text-xs">
                   {cand.nom} {cand.prenom}
                 </div>
-                <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mt-0.5">
-                  <span className="font-mono">{cand.cin}</span>
+                <div className="flex items-center gap-1.5 text-[10px] text-slate-500 mt-0.5 font-mono">
+                  <span>{maskCIN(cand.cin, currentUser.role)}</span>
                   <span>•</span>
                   <span>{cand.joursSuiviCompletes}/28{L(lang, 'j', 'd')}</span>
-                  {cand.statut === 'QUALIFIE_AUTONOME' && (
-                    <span className="text-emerald-700 font-bold">✓ {L(lang, 'Autonome', 'Autonomous')}</span>
-                  )}
+                  <span>•</span>
+                  <span className="font-sans font-semibold text-slate-700">
+                    {resolved.qualificationProductionStatut === 'QUALIFIEE_PRODUCTION'
+                      ? resolved.estQualificationHistorique
+                        ? L(lang, 'Qualif. hist.', 'Legacy qual.')
+                        : L(lang, 'Qualifiée prod.', 'Prod. qual.')
+                      : resolved.parcoursStatut === 'PARCOURS_VALIDE'
+                      ? L(lang, 'Parcours validé', 'Pathway valid.')
+                      : L(lang, 'En cours', 'In progress')}
+                  </span>
                 </div>
               </button>
             );
@@ -349,16 +572,31 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
         </div>
       </div>
 
-      {actionNotice && (
-        <div className="p-3 bg-emerald-50 border border-emerald-300 text-emerald-900 rounded-xl text-xs flex items-center justify-between animate-fadeIn">
-          <span className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            {actionNotice}
+      {notice && (
+        <div
+          role="alert"
+          className={`p-3.5 rounded-xl text-xs flex items-center justify-between border ${
+            notice.type === 'error'
+              ? 'bg-rose-50 border-rose-300 text-rose-950'
+              : notice.type === 'warning'
+              ? 'bg-amber-50 border-amber-300 text-amber-950'
+              : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+          }`}
+        >
+          <span className="flex items-center gap-2 font-medium">
+            {notice.type === 'error' ? (
+              <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            ) : notice.type === 'warning' ? (
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            )}
+            <span>{notice.text}</span>
           </span>
           <button
             type="button"
-            onClick={() => setActionNotice(null)}
-            className="text-emerald-700 hover:text-emerald-900 font-bold ml-4"
+            onClick={() => setNotice(null)}
+            className="font-bold ml-4 cursor-pointer"
           >
             ×
           </button>
@@ -368,41 +606,85 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
       {/* Cartouche Principal de la Recrue */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
         <div className="p-5 border-b border-slate-100 bg-linear-to-r from-slate-50 to-white flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2.5">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg font-bold text-slate-900">
                 {selectedRecruit.nom} {selectedRecruit.prenom}
               </h2>
-              <RecruitStatusBadge status={selectedRecruit.statut} size="sm" lang={lang} />
               <span
                 className={`px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider ${
-                  selectedRecruit.workstationNature === 'CRITIQUE'
+                  workstationNature === 'CRITIQUE'
                     ? 'bg-rose-100 text-rose-800 border border-rose-200'
                     : 'bg-blue-100 text-blue-800 border border-blue-200'
                 }`}
               >
-                {selectedRecruit.workstationNature === 'CRITIQUE' ? t.workstationCritical : t.workstationInitial}
+                {workstationNature === 'CRITIQUE' ? t.workstationCritical : t.workstationInitial}
               </span>
             </div>
-            <div className="text-xs text-slate-500 font-mono flex flex-wrap items-center gap-3">
-              <span>{t.cin} : {selectedRecruit.cin}</span>
+
+            {/* Statuts strictement séparés : Parcours vs Qualification Production */}
+            <SeparatedQualificationBadges recruit={selectedRecruit} lang={lang} size="md" />
+
+            <div className="text-xs text-slate-500 font-mono flex flex-wrap items-center gap-3 pt-0.5">
+              <span>{t.cin} : {maskCIN(selectedRecruit.cin, currentUser.role)}</span>
               <span>•</span>
-              <span>{L(lang, 'Matricule', 'Employee ID')} : {selectedRecruit.matricule || `L-OPR-${selectedRecruit.cin.slice(-4)}`}</span>
+              <span>{L(lang, 'Matricule', 'Employee ID')} : {selectedRecruit.matricule || selectedRecruit.id}</span>
               <span>•</span>
               <span className="font-sans font-semibold text-slate-800">
                 {getTypologyLabel(selectedRecruit.typologiePoste, lang)}
               </span>
+              {eligibility && (
+                <>
+                  <span>•</span>
+                  <span>
+                    {L(lang, 'Empreinte dossier', 'Dossier fingerprint')} :{' '}
+                    <strong>{eligibility.dataFingerprint}</strong>
+                  </span>
+                </>
+              )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {resolveRecruitLifecycleAndQualification(selectedRecruit).qualificationProductionStatut ===
+              'QUALIFIEE_PRODUCTION' &&
+              !selectedRecruit.estArchive &&
+              (linkedEmployee ? (
+                <span
+                  title={L(
+                    lang,
+                    'Profil employé déjà créé depuis cette recrue qualifiée',
+                    'Employee profile already created from this qualified recruit',
+                    'تم إنشاء ملف موظف مسبقاً من هذا المستفيد المؤهل'
+                  )}
+                  className="min-h-[44px] px-3 py-2 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                  <span>
+                    {L(lang, 'Employé créé :', 'Employee created:', 'موظف منشأ:')}{' '}
+                    <strong className="font-mono">{linkedEmployee.matricule}</strong>
+                  </span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busyAction !== null}
+                  onClick={handleOpenBridgeModal}
+                  className="min-h-[44px] px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>
+                    {L(lang, 'Créer le profil employé', 'Create Employee Profile', 'إنشاء ملف موظف')}
+                  </span>
+                </button>
+              ))}
             <button
               type="button"
               onClick={() => onOpenPassport(selectedRecruit)}
               className="min-h-[44px] px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4 text-blue-600" />
-              <span>{L(lang, 'Passeport PDF', 'Passport PDF')}</span>
+              <span>{L(lang, 'Aperçu Passeport', 'Passport Preview')}</span>
             </button>
             <button
               type="button"
@@ -415,382 +697,719 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
           </div>
         </div>
 
-        {/* Grille : Prérequis Poka-Yoke & Barème Carré Magique */}
-        <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Bloc 1 : Vérification des Prérequis Industriels */}
-          <div className="space-y-4">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-blue-700" />
-              {L(lang, 'Contrôle Poka-Yoke des 3 Prérequis Opérationnels', 'Poka-Yoke Check of 3 Operational Prerequisites')}
-            </h3>
-
-            <div className="space-y-2 text-xs">
-              {/* Formateur */}
-              <div
-                className={`p-3 rounded-xl border flex items-center justify-between ${
-                  prereqCheck.formateurOk
-                    ? 'bg-emerald-50/60 border-emerald-200 text-emerald-950'
-                    : 'bg-rose-50 border-rose-200 text-rose-950'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  {prereqCheck.formateurOk ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                  )}
-                  <div>
-                    <div className="font-bold">{L(lang, '1. Visa Formateur Terrain (Carré Magique)', '1. Field Trainer Sign-off (Magic Square)')}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {L(lang, 'Vérification de l’application des standards et de l’autocontrôle.', 'Verification of work-standard compliance and self-inspection.')}
-                    </div>
-                  </div>
-                </div>
-                <span className="font-mono font-bold text-xs">
-                  {prereqCheck.formateurOk ? L(lang, 'CONFORME', 'COMPLIANT') : L(lang, 'MANQUANT', 'MISSING')}
-                </span>
-              </div>
-
-              {/* AQL */}
-              <div
-                className={`p-3 rounded-xl border flex items-center justify-between ${
-                  prereqCheck.aqlOk
-                    ? 'bg-emerald-50/60 border-emerald-200 text-emerald-950'
-                    : 'bg-rose-50 border-rose-200 text-rose-950'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  {prereqCheck.aqlOk ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                  )}
-                  <div>
-                    <div className="font-bold">{L(lang, '2. Auditeur Qualité Ligne (AQL ≥ 98%)', '2. Line Quality Auditor (AQL ≥ 98%)')}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {L(lang, 'Taux actuel', 'Current rate')} : <strong className="font-mono">{selectedRecruit.tauxRespectAQL || 98}%</strong>
-                    </div>
-                  </div>
-                </div>
-                <span className="font-mono font-bold text-xs">
-                  {prereqCheck.aqlOk ? L(lang, 'CONFORME', 'COMPLIANT') : L(lang, 'NON ATTEINT', 'NOT MET')}
-                </span>
-              </div>
-
-              {/* Shift Leader */}
-              <div
-                className={`p-3 rounded-xl border flex items-center justify-between ${
-                  prereqCheck.shiftLeaderOk
-                    ? 'bg-emerald-50/60 border-emerald-200 text-emerald-950'
-                    : 'bg-rose-50 border-rose-200 text-rose-950'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  {prereqCheck.shiftLeaderOk ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  ) : (
-                    <XCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                  )}
-                  <div>
-                    <div className="font-bold">{L(lang, "3. Accord Chef d'Équipe (Shift Leader)", '3. Shift Leader Approval')}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {L(lang, 'Réf', 'Ref')} : {selectedRecruit.shiftLeaderId || 'Rachid Amrani'}
-                    </div>
-                  </div>
-                </div>
-                <span className="font-mono font-bold text-xs">
-                  {prereqCheck.shiftLeaderOk ? L(lang, 'CONFORME', 'COMPLIANT') : L(lang, 'EN ATTENTE', 'PENDING')}
+        {/* Avertissement explicite si qualification historique migrée */}
+        {eligibility?.statutCourant.estQualificationHistorique &&
+          eligibility.statutCourant.avertissementHistorique && (
+            <div className="px-5 py-3 bg-amber-50 border-b border-amber-200 text-xs text-amber-950 flex items-start gap-2.5">
+              <History className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div>
+                <strong className="block">
+                  {L(lang, 'Qualification historique migrée (non équivalente automatiquement au workflow Phase 3A)', 'Migrated historical qualification (not automatically equivalent to Phase 3A workflow)')}
+                </strong>
+                <span>
+                  {lang === 'ar'
+                    ? eligibility.statutCourant.avertissementHistorique.avertissementAr
+                    : lang === 'en'
+                    ? eligibility.statutCourant.avertissementHistorique.avertissementEn
+                    : eligibility.statutCourant.avertissementHistorique.avertissementFr}
                 </span>
               </div>
             </div>
+          )}
 
-            {/* Critères bloquants du Carré Magique */}
-            <div className="mt-4 border border-slate-200 rounded-xl p-3 bg-slate-50">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-800 mb-2">
-                <span>{L(lang, '7 Critères Bloquants Carré Magique (15, 16, 17, 18, 20, 26, 29)', '7 Magic Square Blocking Criteria (15, 16, 17, 18, 20, 26, 29)')}</span>
-                <span className="text-emerald-700 flex items-center gap-1 font-mono text-[11px]">
-                  <CheckCircle2 className="w-3.5 h-3.5" /> 100% OK
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-slate-600">
-                {blockingCriteriaList.map((crit) => (
-                  <div key={crit.num} className="flex items-center gap-1.5">
-                    <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
-                    <span className="truncate">
-                      <strong>{L(lang, 'N°', 'No.')}{crit.num}</strong> : {crit.lib}
+        {/* Bannière si des visas sont devenus OBSOLETES après modification des données */}
+        {eligibility && eligibility.visasObsoletes.length > 0 && (
+          <div className="px-5 py-3 bg-rose-50 border-b border-rose-200 text-xs text-rose-950 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <div>
+              <strong className="block">
+                {L(
+                  lang,
+                  `Données modifiées après validation : ${eligibility.visasObsoletes.length} visa(s) devenu(s) OBSOLETE`,
+                  `Data changed after validation: ${eligibility.visasObsoletes.length} visa(s) became STALE`
+                )}
+              </strong>
+              <span>
+                {L(
+                  lang,
+                  'Une nouvelle validation humaine explicite est requise sur l’état courant du dossier avant toute décision production.',
+                  'A new explicit human validation is required on the current file state before any production decision.'
+                )}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {isLoading || !eligibility ? (
+          <div className="p-8 text-center text-slate-400 text-xs">
+            {L(lang, 'Évaluation déterministe du dossier en cours...', 'Evaluating dossier deterministically...')}
+          </div>
+        ) : (
+          <div className="p-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* COLONNE GAUCHE : Données manquantes, Points bloquants & Prérequis AVANT toute décision */}
+            <div className="space-y-5">
+              {/* 1. Résumé Données manquantes & Blocages en tête */}
+              <div className="space-y-2.5">
+                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-blue-700" />
+                  <span>
+                    {L(
+                      lang,
+                      '1. Prérequis réels, données manquantes et points bloquants',
+                      '1. Actual prerequisites, missing data, and blocking points'
+                    )}
+                  </span>
+                </h3>
+
+                <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                  <div className="p-2.5 rounded-xl border border-amber-200 bg-amber-50">
+                    <span className="text-[10px] text-amber-800 block font-semibold">
+                      {L(lang, 'Données manquantes', 'Missing data')}
+                    </span>
+                    <span className="text-base font-black font-mono text-amber-950">
+                      {eligibility.donneesManquantes.length}
                     </span>
                   </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Avertissement dérogation */}
-            {hasDerogation && (
-              <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-900 flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-                <div>
-                  <strong className="block">{L(lang, 'Dérogation formelle active :', 'Formal waiver active:')}</strong>
-                  <span>{derogationMotif}</span>
-                  <div className="text-[10px] text-amber-700 mt-0.5">
-                    {L(lang, 'Durée accordée', 'Granted duration')} : {derogationDays} {L(lang, 'jours', 'days')} • {L(lang, 'Validé par', 'Validated by')} {currentUser.prenom} {currentUser.nom}
+                  <div className="p-2.5 rounded-xl border border-rose-200 bg-rose-50">
+                    <span className="text-[10px] text-rose-800 block font-semibold">
+                      {L(lang, 'Points bloquants', 'Blocking points')}
+                    </span>
+                    <span className="text-base font-black font-mono text-rose-950">
+                      {eligibility.pointsBloquants.length}
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                    <span className="text-[10px] text-slate-600 block font-semibold">
+                      {L(lang, 'Score Carré Magique', 'Magic Square Score')}
+                    </span>
+                    <span className="text-base font-black font-mono text-slate-900">
+                      {eligibility.scoreCarreMagiquePourcent !== null
+                        ? `${eligibility.scoreCarreMagiquePourcent}%`
+                        : '—'}
+                    </span>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
 
-          {/* Bloc 2 : Choix de la Décision & Score */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Award className="w-4 h-4 text-emerald-700" />
-                {L(lang, 'Fiche de Décision Finale (4 Résultats Possibles)', 'Final Decision Sheet (4 Possible Outcomes)')}
-              </h3>
-              <div className="text-right">
-                <span className="text-xs text-slate-400 block">{L(lang, 'Score Global', 'Overall Score')}</span>
-                <span className="text-base font-black font-mono text-emerald-800">
-                  {scorePercent}% ({((scorePercent / 100)).toFixed(2)}/1.00)
-                </span>
+                {/* Liste complète des prérequis évalués (hors visas détaillés ci-dessous) */}
+                <div className="space-y-1.5 text-xs">
+                  {eligibility.prerequis
+                    .filter((p) => p.categorie !== 'VISA')
+                    .map((item) => {
+                      const isOk = item.statut === 'SATISFAIT';
+                      const isMissing =
+                        item.statut === 'DONNEE_MANQUANTE' ||
+                        item.statut === 'HISTORIQUE_NON_EQUIVALENT';
+                      return (
+                        <div
+                          key={item.code}
+                          className={`p-2.5 rounded-xl border flex items-start justify-between gap-2 ${
+                            isOk
+                              ? 'bg-emerald-50/50 border-emerald-200 text-emerald-950'
+                              : isMissing
+                              ? 'bg-amber-50/70 border-amber-200 text-amber-950'
+                              : 'bg-rose-50 border-rose-200 text-rose-950'
+                          }`}
+                        >
+                          <div className="flex items-start gap-2">
+                            {isOk ? (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                            ) : isMissing ? (
+                              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                            ) : (
+                              <XCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                            )}
+                            <div>
+                              <div className="font-bold">
+                                {lang === 'ar'
+                                  ? item.libelleAr
+                                  : lang === 'en'
+                                  ? item.libelleEn
+                                  : item.libelleFr}
+                              </div>
+                              <div className="text-[11px] opacity-85">
+                                {lang === 'ar'
+                                  ? item.detailsAr
+                                  : lang === 'en'
+                                  ? item.detailsEn
+                                  : item.detailsFr}
+                              </div>
+                            </div>
+                          </div>
+                          <span className="font-mono font-bold text-[10px] shrink-0 px-1.5 py-0.5 rounded bg-white/70 border border-current/20">
+                            {item.statut}
+                          </span>
+                        </div>
+                      );
+                    })}
+                </div>
+
+                {eligibility.avertissementsFr.length > 0 && (
+                  <div className="p-2.5 rounded-xl bg-amber-50/60 border border-amber-200 text-[11px] text-amber-950 space-y-1">
+                    <div className="font-bold">{L(lang, 'Avertissements :', 'Warnings:')}</div>
+                    <ul className="list-disc pl-4 space-y-0.5">
+                      {(lang === 'ar'
+                        ? eligibility.avertissementsAr
+                        : lang === 'en'
+                        ? eligibility.avertissementsEn
+                        : eligibility.avertissementsFr
+                      ).map((w, idx) => (
+                        <li key={idx}>{w}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="text-[10px] text-slate-400">
+                  {PROVISIONAL_SCALE_BANNER_TEXT[lang]}
+                </div>
+              </div>
+
+              {/* 2. Visas de démonstration formalisés (zéro PIN, zéro auto-signature) */}
+              <div className="space-y-2.5 border-t border-slate-200 pt-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <FileCheck2 className="w-4 h-4 text-indigo-700" />
+                    <span>
+                      {L(lang, '2. Visas de démonstration non authentifiés', '2. Unauthenticated demonstration visas')}
+                    </span>
+                  </h3>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {L(lang, 'Matrice', 'Matrix')} v{eligibility.matriceDroitsVersion}
+                  </span>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  {eligibility.visasRequis.map((visa) => {
+                    const roleAuthorized = visa.rolesAutorises.includes(currentUser.role);
+                    const canRevokeThis =
+                      visa.statutEffectif === 'ACCORDE' &&
+                      visa.dernierEnregistrement &&
+                      (roleAuthorized ||
+                        (matrix &&
+                          isRoleAuthorizedForAction(
+                            matrix,
+                            workstationNature,
+                            'REVOCATION_VISA',
+                            currentUser.role
+                          )));
+
+                    return (
+                      <div
+                        key={visa.action}
+                        className="p-3 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="font-bold text-slate-900 flex items-center gap-1.5">
+                              <span>
+                                {lang === 'ar'
+                                  ? visa.libelleAr
+                                  : lang === 'en'
+                                  ? visa.libelleEn
+                                  : visa.libelleFr}
+                              </span>
+                              {visa.obligatoire && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 text-slate-800 font-semibold">
+                                  {L(lang, 'Obligatoire', 'Mandatory')}
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-[11px] text-slate-600 mt-0.5">
+                              {lang === 'ar'
+                                ? visa.motifStatutAr
+                                : lang === 'en'
+                                ? visa.motifStatutEn
+                                : visa.motifStatutFr}
+                            </div>
+                            <div className="text-[10px] text-slate-400 mt-0.5">
+                              {L(lang, 'Rôles autorisés', 'Authorized roles')} :{' '}
+                              {visa.rolesAutorises.map((r) => getRoleLabel(r, lang)).join(', ')}
+                            </div>
+                          </div>
+                          {renderVisaBadge(visa.statutEffectif)}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={!roleAuthorized || busyAction !== null || visa.statutEffectif === 'ACCORDE'}
+                            onClick={() =>
+                              setVisaActionModal({ mode: 'ACCORDE', visa, comment: '' })
+                            }
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 text-white text-[11px] font-bold cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            {L(lang, 'Accorder (démo)', 'Grant (demo)')}
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={!roleAuthorized || busyAction !== null}
+                            onClick={() =>
+                              setVisaActionModal({ mode: 'REFUSE', visa, comment: '' })
+                            }
+                            className="min-h-[36px] px-3 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 disabled:bg-slate-100 disabled:text-slate-400 text-rose-900 border border-rose-300 text-[11px] font-bold cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            {L(lang, 'Refuser (motif)', 'Refuse (reason)')}
+                          </button>
+
+                          {canRevokeThis && (
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() =>
+                                setVisaActionModal({ mode: 'REVOQUE', visa, comment: '' })
+                              }
+                              className="min-h-[36px] px-3 py-1.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-800 text-[11px] font-bold cursor-pointer"
+                            >
+                              {L(lang, 'Révoquer', 'Revoke')}
+                            </button>
+                          )}
+
+                          {!roleAuthorized && (
+                            <span className="text-[10px] text-slate-500 flex items-center gap-1">
+                              <Lock className="w-3 h-3" />
+                              {L(
+                                lang,
+                                `Rôle actuel (${currentUser.role}) non autorisé pour ce visa`,
+                                `Current role (${currentUser.role}) not authorized for this visa`
+                              )}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
             </div>
 
-            {/* 4 Boutons de Décision */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-              {/* Option 1: Autonome */}
-              <button
-                type="button"
-                onClick={() => setSelectedDecision('AUTONOME')}
-                className={`min-h-[52px] p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                  selectedDecision === 'AUTONOME'
-                    ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-500/20'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="font-bold text-xs flex items-center justify-between">
-                  <span>{L(lang, 'Qualifié Autonome (U)', 'Qualified Autonomous (U)')}</span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold">
-                    ≥ 90%
+            {/* COLONNE DROITE : Validation du parcours (séparée) + Décision finale production + Instantanés */}
+            <div className="space-y-5">
+              {/* Étape A : Validation du parcours d'intégration (≠ Qualification production) */}
+              <div className="p-4 rounded-2xl border border-sky-200 bg-sky-50/50 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-sky-950 flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-sky-700" />
+                    <span>
+                      {L(lang, 'Étape A — Validation du parcours d’intégration', 'Step A — Integration pathway validation')}
+                    </span>
+                  </h3>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-200">
+                    {eligibility.statutCourant.parcoursStatut}
                   </span>
                 </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  {L(lang, 'Déverrouille cadence 100% et poste solo.', 'Unlocks 100% takt rate and solo station operation.')}
-                </div>
-              </button>
 
-              {/* Option 2: Suivi renforcé */}
-              <button
-                type="button"
-                onClick={() => setSelectedDecision('VALIDE_SUIVI_RENFORCE')}
-                className={`min-h-[52px] p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                  selectedDecision === 'VALIDE_SUIVI_RENFORCE'
-                    ? 'bg-blue-50 border-blue-500 text-blue-950 ring-2 ring-blue-500/20'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="font-bold text-xs flex items-center justify-between">
-                  <span>{L(lang, 'Suivi Renforcé', 'Reinforced Follow-up')}</span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-bold">
-                    80 - 89%
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  {L(lang, 'Habilité avec tutorat de ligne pendant 14j.', 'Authorized with line mentoring for 14 days.')}
-                </div>
-              </button>
+                <p className="text-[11px] text-sky-900">
+                  {L(
+                    lang,
+                    'Valide l’achèvement du parcours (école 5j, suivi 28j, fiche Carré Magique complète). Ne confère PAS la qualification production LEONI.',
+                    'Validates pathway completion (5d school, 28d follow-up, complete Magic Square). Does NOT grant LEONI production qualification.'
+                  )}
+                </p>
 
-              {/* Option 3: Formation complémentaire */}
-              <button
-                type="button"
-                onClick={() => setSelectedDecision('FORMATION_CIBLEE')}
-                className={`min-h-[52px] p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                  selectedDecision === 'FORMATION_CIBLEE'
-                    ? 'bg-amber-50 border-amber-500 text-amber-950 ring-2 ring-amber-500/20'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="font-bold text-xs flex items-center justify-between">
-                  <span>{L(lang, 'Formation Ciblée', 'Targeted Retraining')}</span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold">
-                    70 - 79%
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  {L(lang, 'Remise à niveau sur points défaillants (+7j).', 'Refresher on weak points (+7d).')}
-                </div>
-              </button>
-
-              {/* Option 4: Non validé / Prolongation */}
-              <button
-                type="button"
-                onClick={() => setSelectedDecision('NON_VALIDE_PROLONGATION')}
-                className={`min-h-[52px] p-3 rounded-xl border text-left transition-all cursor-pointer ${
-                  selectedDecision === 'NON_VALIDE_PROLONGATION'
-                    ? 'bg-rose-50 border-rose-500 text-rose-950 ring-2 ring-rose-500/20'
-                    : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
-                }`}
-              >
-                <div className="font-bold text-xs flex items-center justify-between">
-                  <span>{L(lang, 'Non Validé (Prolongation)', 'Not Validated (Extension)')}</span>
-                  <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold">
-                    &lt; 70%
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-500 mt-1">
-                  {L(lang, 'Maintien des verrous et nouveau cycle (+14j).', 'Keep locks active and start new cycle (+14d).')}
-                </div>
-              </button>
-            </div>
-
-            {/* Configuration prolongation si nécessaire */}
-            {(selectedDecision === 'FORMATION_CIBLEE' || selectedDecision === 'NON_VALIDE_PROLONGATION') && (
-              <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-xl space-y-2 text-xs">
-                <div className="font-bold text-amber-900 flex items-center gap-1.5">
-                  <Clock className="w-4 h-4 text-amber-700" />
-                  {L(lang, 'Paramétrage de la prolongation de formation', 'Training extension configuration')}
-                </div>
-                <div className="flex items-center gap-3">
-                  <label className="text-slate-600">{L(lang, 'Durée accordée :', 'Granted duration:')}</label>
-                  <select
-                    value={prolongationDays}
-                    onChange={(e) => setProlongationDays(Number(e.target.value))}
-                    className="min-h-[44px] px-3 py-1.5 bg-white border border-slate-300 rounded-lg font-bold text-xs"
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={pathwayComment}
+                    onChange={(e) => setPathwayComment(e.target.value)}
+                    placeholder={L(lang, 'Commentaire validation parcours (optionnel)...', 'Pathway validation comment (optional)...')}
+                    className="flex-1 text-xs px-3 py-2 rounded-xl border border-sky-200 bg-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={
+                      !canValidatePathway ||
+                      !eligibility.parcoursEligibleValidation ||
+                      eligibility.statutCourant.parcoursStatut === 'PARCOURS_VALIDE' ||
+                      busyAction !== null
+                    }
+                    onClick={handleValidatePathway}
+                    className="min-h-[40px] px-4 py-2 rounded-xl bg-sky-700 hover:bg-sky-800 disabled:bg-slate-300 text-white text-xs font-bold shrink-0 cursor-pointer disabled:cursor-not-allowed"
                   >
-                    <option value={7}>{L(lang, '+7 jours (Formation ciblée)', '+7 days (Targeted retraining)')}</option>
-                    <option value={14}>{L(lang, '+14 jours (Prolongation standard)', '+14 days (Standard extension)')}</option>
-                    <option value={21}>{L(lang, '+21 jours (Cas exceptionnel)', '+21 days (Exceptional case)')}</option>
-                  </select>
-                  <span className="text-slate-500">
-                    {L(lang, 'Nouvelle fin :', 'New end date:')}{' '}
-                    <strong className="font-mono text-slate-800">
-                      {formatDateDisplay(
-                        new Date(Date.now() + prolongationDays * 24 * 60 * 60 * 1000).toISOString()
-                      )}
-                    </strong>
-                  </span>
+                    {eligibility.statutCourant.parcoursStatut === 'PARCOURS_VALIDE'
+                      ? L(lang, 'Parcours déjà validé', 'Pathway already validated')
+                      : L(lang, 'Valider le parcours', 'Validate pathway')}
+                  </button>
                 </div>
               </div>
-            )}
 
-            {/* Observations / Justification */}
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-700 block">
-                {L(lang, 'Observations de la commission de qualification :', 'Qualification board observations:')}
+              {/* Étape B : Décision finale de qualification production LEONI */}
+              <div className="p-4 rounded-2xl border border-slate-200 bg-white space-y-4 shadow-2xs">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <Award className="w-4 h-4 text-emerald-700" />
+                    <span>
+                      {L(lang, 'Étape B — Décision finale de qualification production', 'Step B — Final production qualification decision')}
+                    </span>
+                  </h3>
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-800">
+                    {eligibility.statutCourant.qualificationProductionStatut}
+                  </span>
+                </div>
+
+                {/* Contrôle d'habilitation et de séparation des rôles */}
+                {!authorityCheck.allowed && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2">
+                    <Lock className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{lang === 'en' ? authorityCheck.reasonEn : authorityCheck.reasonFr}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setDecisionOutcome('QUALIFIEE_PRODUCTION')}
+                    className={`min-h-[54px] p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      decisionOutcome === 'QUALIFIEE_PRODUCTION'
+                        ? 'bg-emerald-50 border-emerald-500 text-emerald-950 ring-2 ring-emerald-500/20'
+                        : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <div className="font-bold text-xs flex items-center gap-1.5">
+                      <Award className="w-4 h-4 text-emerald-600" />
+                      <span>{L(lang, 'QUALIFIEE_PRODUCTION', 'QUALIFIEE_PRODUCTION')}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1">
+                      {L(
+                        lang,
+                        'Exige tous les prérequis, co-validations Qualité et visas à jour.',
+                        'Requires all prerequisites, Quality co-validations, and up-to-date visas.'
+                      )}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setDecisionOutcome('NON_QUALIFIEE')}
+                    className={`min-h-[54px] p-3 rounded-xl border text-left transition-all cursor-pointer ${
+                      decisionOutcome === 'NON_QUALIFIEE'
+                        ? 'bg-rose-50 border-rose-500 text-rose-950 ring-2 ring-rose-500/20'
+                        : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-700'
+                    }`}
+                  >
+                    <div className="font-bold text-xs flex items-center gap-1.5">
+                      <Ban className="w-4 h-4 text-rose-600" />
+                      <span>{L(lang, 'NON_QUALIFIEE (Prolongation)', 'NON_QUALIFIEE (Extension)')}</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-1">
+                      {L(
+                        lang,
+                        'Motif de refus et plan d’action obligatoires, passage en prolongation.',
+                        'Mandatory refusal reason and action plan, moves to extension.'
+                      )}
+                    </div>
+                  </button>
+                </div>
+
+                {decisionOutcome === 'NON_QUALIFIEE' && (
+                  <div className="p-3 bg-rose-50/60 border border-rose-200 rounded-xl space-y-2.5 text-xs">
+                    <div>
+                      <label className="font-bold text-rose-950 block mb-1">
+                        {L(lang, 'Motif de non-qualification (obligatoire) *', 'Non-qualification reason (mandatory) *')}
+                      </label>
+                      <input
+                        type="text"
+                        value={motifRefus}
+                        onChange={(e) => setMotifRefus(e.target.value)}
+                        placeholder={L(lang, 'Ex : Critères bloquants non atteints / défauts récurrents...', 'E.g.: Blocking criteria unmet / recurring defects...')}
+                        className="w-full px-3 py-2 bg-white border border-rose-300 rounded-lg text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="font-bold text-rose-950 block mb-1">
+                        {L(lang, 'Plan d’action correctif (obligatoire) *', 'Corrective action plan (mandatory) *')}
+                      </label>
+                      <textarea
+                        value={planAction}
+                        onChange={(e) => setPlanAction(e.target.value)}
+                        placeholder={L(lang, 'Ex : Reprise encadrée 14j sur insertion bornes + contrôle Qualité J+7...', 'E.g.: 14d supervised rework on terminal insertion + D+7 Quality check...')}
+                        className="w-full px-3 py-2 bg-white border border-rose-300 rounded-lg text-xs h-16 resize-none"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-rose-700" />
+                      <label className="font-semibold text-rose-900">
+                        {L(lang, 'Durée prolongation :', 'Extension duration:')}
+                      </label>
+                      <select
+                        value={prolongationJours}
+                        onChange={(e) => setProlongationJours(Number(e.target.value))}
+                        className="px-2.5 py-1.5 bg-white border border-rose-300 rounded-lg font-bold text-xs"
+                      >
+                        <option value={7}>+7 {L(lang, 'jours', 'days')}</option>
+                        <option value={14}>+14 {L(lang, 'jours', 'days')}</option>
+                        <option value={21}>+21 {L(lang, 'jours', 'days')}</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {decisionOutcome === 'QUALIFIEE_PRODUCTION' && hasDerogation && (
+                  <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-xs text-amber-950 flex items-start justify-between gap-2">
+                    <div>
+                      <strong className="block">
+                        {L(lang, `Dérogation formelle activée (${derogationDays}j) :`, `Formal waiver active (${derogationDays}d):`)}
+                      </strong>
+                      <span>{derogationMotif}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setHasDerogation(false)}
+                      className="text-amber-800 underline font-bold text-[11px] cursor-pointer"
+                    >
+                      {L(lang, 'Retirer', 'Remove')}
+                    </button>
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-xs font-semibold text-slate-700 block mb-1">
+                    {L(lang, 'Commentaire de décision :', 'Decision comment:')}
+                  </label>
+                  <textarea
+                    value={decisionComment}
+                    onChange={(e) => setDecisionComment(e.target.value)}
+                    placeholder={L(lang, 'Observations consignées dans l’instantané immuable...', 'Observations recorded in the immutable snapshot...')}
+                    className="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl h-14 resize-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  {decisionOutcome === 'QUALIFIEE_PRODUCTION' &&
+                    !eligibility.canQualifyProduction &&
+                    eligibility.canQualifyWithDerogation &&
+                    canGrantDerogation &&
+                    !hasDerogation && (
+                      <button
+                        type="button"
+                        onClick={() => setShowDerogationModal(true)}
+                        className="min-h-[42px] px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Unlock className="w-4 h-4 text-amber-700" />
+                        <span>{L(lang, 'Dérogation formelle', 'Formal waiver')}</span>
+                      </button>
+                    )}
+
+                  <button
+                    type="button"
+                    disabled={!canSubmitProductionDecision || busyAction !== null}
+                    onClick={handleFinalizeProductionDecision}
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-bold flex items-center gap-2 ml-auto cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <Award className="w-4 h-4" />
+                    <span>
+                      {busyAction === 'finalize'
+                        ? L(lang, 'Enregistrement...', 'Saving...')
+                        : L(lang, `Enregistrer ${decisionOutcome}`, `Record ${decisionOutcome}`)}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Étape C : Instantanés immuables de décision (prêts pour le passeport Phase 3B) */}
+              <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <History className="w-4 h-4 text-slate-700" />
+                    <span>
+                      {L(lang, 'Instantanés immuables de décision (prêts passeport)', 'Immutable decision snapshots (passport-ready)')}
+                    </span>
+                  </h3>
+                  <span className="text-[10px] font-mono text-slate-500">
+                    {snapshots.length} {L(lang, 'version(s)', 'version(s)')}
+                  </span>
+                </div>
+
+                {snapshots.length === 0 ? (
+                  <p className="text-xs text-slate-500">
+                    {L(lang, 'Aucun instantané de décision enregistré pour ce dossier.', 'No decision snapshot recorded for this file yet.')}
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {snapshots.map((snap) => (
+                      <div
+                        key={snap.id}
+                        className="p-3 rounded-xl bg-white border border-slate-200 text-xs space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-slate-800">
+                              v{snap.versionDecision}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+                                snap.decisionProduction === 'QUALIFIEE_PRODUCTION'
+                                  ? 'bg-emerald-100 text-emerald-900'
+                                  : 'bg-rose-100 text-rose-900'
+                              }`}
+                            >
+                              {snap.decisionProduction}
+                            </span>
+                            {snap.derogation?.estDerogation && (
+                              <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-bold text-[10px]">
+                                {L(lang, 'Dérogation', 'Waiver')}
+                              </span>
+                            )}
+                            {snap.reouvertureEvents && snap.reouvertureEvents.length > 0 && (
+                              <span className="px-2 py-0.5 rounded bg-indigo-100 text-indigo-900 font-bold text-[10px]">
+                                {L(lang, 'Réouvert', 'Reopened')} ({snap.reouvertureEvents.length})
+                              </span>
+                            )}
+                          </div>
+                          <span className="font-mono text-[10px] text-slate-500">
+                            {formatDateDisplay(snap.dateDecision)}
+                          </span>
+                        </div>
+
+                        <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-3 gap-y-0.5">
+                          <span>
+                            {L(lang, 'Décideur simulé', 'Simulated decider')} :{' '}
+                            <strong>{snap.decisionHumaine.decideParNom}</strong> ({snap.decisionHumaine.decideParRole})
+                          </span>
+                          <span className="font-mono">
+                            CIN : {snap.operateurResume.cinMasquee}
+                          </span>
+                          <span>
+                            {L(lang, 'Visas', 'Visas')} : {snap.visasEtCoValidations.length}
+                          </span>
+                        </div>
+
+                        <div className="text-[10px] font-mono text-slate-500 bg-slate-50 p-1.5 rounded border border-slate-200">
+                          <div>Hash : {snap.empreinteIntegriteTechnique}</div>
+                          <div className="font-sans italic text-slate-400">
+                            {lang === 'ar'
+                              ? TECHNICAL_INTEGRITY_HASH_NOTICE.ar
+                              : lang === 'en'
+                              ? TECHNICAL_INTEGRITY_HASH_NOTICE.en
+                              : TECHNICAL_INTEGRITY_HASH_NOTICE.fr}
+                          </div>
+                        </div>
+
+                        <div className="pt-1 flex flex-wrap items-center justify-end gap-3">
+                          <button
+                            type="button"
+                            onClick={() => onOpenPassport(selectedRecruit, snap.id)}
+                            className="text-[11px] font-bold text-blue-700 hover:text-blue-900 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Printer className="w-3.5 h-3.5" />
+                            <span>
+                              {L(
+                                lang,
+                                `Consulter Passeport v${snap.versionDecision}`,
+                                `View Passport v${snap.versionDecision}`,
+                                `معاينة الجواز v${snap.versionDecision}`
+                              )}
+                            </span>
+                          </button>
+
+                          {canReopen && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReopenTargetId(snap.id);
+                                setReopenMotif('');
+                              }}
+                              className="text-[11px] font-bold text-indigo-700 hover:text-indigo-900 flex items-center gap-1 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>{L(lang, 'Réouvrir le dossier (nouvelle version)', 'Reopen dossier (new version)', 'إعادة فتح الملف (إصدار جديد)')}</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Modal Visa de démonstration (Accorder / Refuser / Révoquer) */}
+      {visaActionModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4 border border-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h3 className="font-bold text-slate-900 text-sm">
+                {visaActionModal.mode === 'ACCORDE'
+                  ? L(lang, 'Apposer un visa de démonstration', 'Record demonstration visa')
+                  : visaActionModal.mode === 'REFUSE'
+                  ? L(lang, 'Consigner un refus motivé', 'Record motivated refusal')
+                  : L(lang, 'Révoquer ce visa de démonstration', 'Revoke demonstration visa')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setVisaActionModal(null)}
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-950">
+              <strong>{DEMO_VISA_NOTICE[lang]}</strong> —{' '}
+              {L(
+                lang,
+                `Rôle simulé : ${currentUser.role} (${currentUser.prenom} ${currentUser.nom}). Aucun code PIN n’est demandé.`,
+                `Simulated role: ${currentUser.role} (${currentUser.prenom} ${currentUser.nom}). No PIN is requested.`
+              )}
+            </div>
+
+            <div className="text-xs space-y-1">
+              <label className="font-semibold text-slate-700 block">
+                {visaActionModal.mode === 'ACCORDE'
+                  ? L(lang, 'Commentaire (optionnel) :', 'Comment (optional):')
+                  : L(lang, 'Motif obligatoire * :', 'Mandatory reason *:')}
               </label>
               <textarea
-                value={observations}
-                onChange={(e) => setObservations(e.target.value)}
-                placeholder={L(lang, 'Consigner les observations techniques, points de vigilance ou justifications...', 'Record technical observations, vigilance points, or justifications...')}
-                className="w-full text-xs p-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:outline-blue-500 h-16 resize-none"
+                value={visaActionModal.comment}
+                onChange={(e) =>
+                  setVisaActionModal({ ...visaActionModal, comment: e.target.value })
+                }
+                className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs h-20 resize-none"
+                placeholder={L(lang, 'Saisissez votre observation ou motif...', 'Enter observation or reason...')}
               />
             </div>
 
-            {/* Double Visas Officiels (Qualité + Production) */}
-            <div className="border-t border-slate-200 pt-4 space-y-3">
-              <span className="text-xs font-bold uppercase text-slate-600 block">
-                {L(lang, "Double Visa d'Habilitation Industrielle", 'Dual Industrial Certification Sign-off')}
-              </span>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {/* Visa Qualité */}
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-bold text-slate-900">{L(lang, 'Visa Qualité Usine', 'Plant Quality Sign-off')}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {selectedRecruit.visaQualite
-                        ? `${L(lang, 'Signé par', 'Signed by')} ${selectedRecruit.visaQualitePar}`
-                        : L(lang, 'En attente signature Qualité', 'Awaiting Quality signature')}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={selectedRecruit.visaQualite || !canSignQuality}
-                    onClick={handleQualityVisa}
-                    className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                      selectedRecruit.visaQualite
-                        ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                        : canSignQuality
-                        ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                        : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>{selectedRecruit.visaQualite ? L(lang, 'Signé', 'Signed') : L(lang, 'Viser', 'Sign')}</span>
-                  </button>
-                </div>
-
-                {/* Visa RFM */}
-                <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-bold text-slate-900">{L(lang, 'Visa Prod. (RFM)', 'Prod. Sign-off (RFM)')}</div>
-                    <div className="text-[11px] text-slate-500">
-                      {selectedRecruit.visaProduction
-                        ? `${L(lang, 'Signé par', 'Signed by')} ${selectedRecruit.visaProductionPar}`
-                        : L(lang, 'En attente signature RFM', 'Awaiting RFM signature')}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={selectedRecruit.visaProduction || !canSignProd}
-                    onClick={handleProductionVisa}
-                    className={`min-h-[44px] px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer ${
-                      selectedRecruit.visaProduction
-                        ? 'bg-emerald-100 text-emerald-900 border border-emerald-300'
-                        : canSignProd
-                        ? 'bg-blue-600 hover:bg-blue-700 text-white'
-                        : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                    }`}
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>{selectedRecruit.visaProduction ? L(lang, 'Signé', 'Signed') : L(lang, 'Viser', 'Sign')}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Boutons d'action : Dérogation & Exécution finale */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-200">
-              {canDerogate && !hasDerogation && !prereqCheck.canQualify && (
-                <button
-                  type="button"
-                  onClick={() => setShowDerogationModal(true)}
-                  className="min-h-[48px] px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Unlock className="w-4 h-4 text-amber-700" />
-                  <span>{L(lang, 'Accorder Dérogation Formelle', 'Grant Formal Waiver')}</span>
-                </button>
-              )}
-
-              <div className="flex items-center gap-2 ml-auto">
-                <button
-                  type="button"
-                  disabled={isFinalizing || (!canDecide && currentUser.role !== 'ADMIN')}
-                  onClick={handleExecuteDecision}
-                  className="min-h-[48px] px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold flex items-center gap-2 shadow-xs cursor-pointer disabled:bg-slate-300 disabled:cursor-not-allowed transition-all"
-                >
-                  <Award className="w-4 h-4" />
-                  <span>
-                    {isFinalizing ? L(lang, 'Enregistrement...', 'Saving...') : `${L(lang, 'Appliquer la Décision', 'Apply Decision')} : ${selectedDecision}`}
-                  </span>
-                </button>
-              </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setVisaActionModal(null)}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                {L(lang, 'Annuler', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={handleSubmitVisaAction}
+                className={`px-4 py-2 rounded-xl text-white text-xs font-bold cursor-pointer ${
+                  visaActionModal.mode === 'ACCORDE'
+                    ? 'bg-blue-600 hover:bg-blue-700'
+                    : 'bg-rose-600 hover:bg-rose-700'
+                }`}
+              >
+                {L(lang, 'Confirmer', 'Confirm')}
+              </button>
             </div>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Modal de Dérogation Formelle */}
+      {/* Modal Dérogation honnête */}
       {showDerogationModal && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-4 border border-slate-200 animate-fadeIn">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-4 border border-slate-200">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
                 <Unlock className="w-5 h-5 text-amber-600" />
-                {L(lang, 'Dérogation Formelle Habilitée', 'Authorized Formal Waiver')}
+                {L(lang, 'Dérogation formelle limitée', 'Limited formal waiver')}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowDerogationModal(false)}
-                className="text-slate-400 hover:text-slate-600 text-lg font-bold"
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer"
               >
                 ×
               </button>
@@ -799,54 +1418,261 @@ export const QualificationDecisionTab: React.FC<QualificationDecisionTabProps> =
             <p className="text-xs text-slate-600">
               {L(
                 lang,
-                'Conformément aux règles LEONI, une dérogation lève temporairement le verrou de qualification sous l’entière responsabilité du signataire habilité.',
-                'Per LEONI rules, a waiver temporarily lifts the qualification lock under the full responsibility of the authorized signatory.'
+                'Une dérogation ne fabrique jamais de données manquantes, de visas manquants ni de critères bloquants conformes. Elle trace explicitement l’écart dérogeable accordé.',
+                'A waiver never fabricates missing data, missing visas, or compliant blocking criteria. It explicitly logs the derogable gap granted.'
               )}
             </p>
 
             <div className="space-y-3 text-xs">
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
-                  {L(lang, 'Motif formel obligatoire :', 'Mandatory formal justification:')}
+                  {L(lang, 'Motif formel obligatoire * :', 'Mandatory formal justification *:')}
                 </label>
                 <textarea
                   value={derogationMotif}
                   onChange={(e) => setDerogationMotif(e.target.value)}
-                  placeholder={L(lang, 'Ex : Réévaluation programmée, besoin critique ligne PSA, accord exceptionnel du RFM...', 'E.g.: Scheduled re-evaluation, critical PSA line need, exceptional RFM approval...')}
-                  className="w-full text-xs p-3 bg-slate-50 border border-slate-300 rounded-xl focus:bg-white focus:outline-amber-500 h-20 resize-none"
+                  className="w-full p-3 bg-slate-50 border border-slate-300 rounded-xl h-20 resize-none"
                 />
               </div>
-
               <div>
                 <label className="font-semibold text-slate-700 block mb-1">
-                  {L(lang, 'Durée maximale de la dérogation (jours) :', 'Maximum waiver duration (days):')}
+                  {L(lang, 'Durée de validité (jours) :', 'Validity duration (days):')}
                 </label>
                 <select
                   value={derogationDays}
                   onChange={(e) => setDerogationDays(Number(e.target.value))}
-                  className="min-h-[44px] w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl font-bold text-xs"
+                  className="px-3 py-2 bg-white border border-slate-300 rounded-xl font-bold"
                 >
-                  <option value={7}>{L(lang, '7 jours (Standard Poste Critique)', '7 days (Critical Workstation Standard)')}</option>
-                  <option value={14}>{L(lang, '14 jours (Standard Poste Initial)', '14 days (Initial Workstation Standard)')}</option>
-                  <option value={21}>{L(lang, '21 jours (Dérogation exceptionnelle)', '21 days (Exceptional Waiver)')}</option>
+                  <option value={5}>5 {L(lang, 'jours', 'days')}</option>
+                  <option value={7}>7 {L(lang, 'jours', 'days')}</option>
+                  <option value={14}>14 {L(lang, 'jours', 'days')}</option>
                 </select>
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowDerogationModal(false)}
-                className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                className="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
               >
-                {t.cancel}
+                {L(lang, 'Annuler', 'Cancel')}
               </button>
               <button
                 type="button"
-                onClick={handleApplyDerogation}
-                className="min-h-[44px] px-4 py-2 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
+                onClick={() => {
+                  if (!derogationMotif.trim()) return;
+                  setHasDerogation(true);
+                  setShowDerogationModal(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
               >
-                {L(lang, 'Valider la Dérogation & Lever le Verrou', 'Validate Waiver & Lift Lock')}
+                {L(lang, 'Activer la dérogation', 'Activate waiver')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Réouverture de dossier */}
+      {reopenTargetId && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-4 border border-slate-200">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 text-indigo-600" />
+                {L(lang, 'Réouvrir le dossier de qualification', 'Reopen qualification file')}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReopenTargetId(null)}
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600">
+              {L(
+                lang,
+                'L’instantané existant reste immuable dans l’historique. Une nouvelle version de décision sera ouverte et nécessitera de nouveaux visas.',
+                'The existing snapshot remains immutable in history. A new decision version will be opened and require new visas.'
+              )}
+            </p>
+
+            <textarea
+              value={reopenMotif}
+              onChange={(e) => setReopenMotif(e.target.value)}
+              placeholder={L(lang, 'Motif obligatoire de réouverture...', 'Mandatory reopening reason...')}
+              className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs h-20 resize-none"
+            />
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setReopenTargetId(null)}
+                className="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                {L(lang, 'Annuler', 'Cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={!reopenMotif.trim() || busyAction !== null}
+                onClick={handleReopenSnapshot}
+                className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-xs font-bold cursor-pointer"
+              >
+                {L(lang, 'Confirmer la réouverture', 'Confirm reopening')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Phase 5 : Passerelle contrôlée Recrue qualifiée production -> Employé en poste */}
+      {showBridgeModal && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                <UserPlus className="w-4 h-4 text-emerald-700" />
+                {L(
+                  lang,
+                  'Passerelle contrôlée : créer le profil employé en poste',
+                  'Controlled Bridge: Create Active Employee Profile',
+                  'جسر مضبوط: إنشاء ملف الموظف في المنصب'
+                )}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowBridgeModal(false)}
+                className="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer"
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-950 flex items-start gap-2">
+              <Info className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+              <span>{RECRUIT_TO_EMPLOYEE_BRIDGE_NOTICE[lang]}</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {L(lang, 'Matricule employé *', 'Employee ID *', 'الرقم المهني *')}
+                </label>
+                <input
+                  type="text"
+                  value={bridgeMatricule}
+                  onChange={(e) => setBridgeMatricule(e.target.value)}
+                  placeholder="LEO-26-..."
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {L(lang, 'Équipe *', 'Team *', 'الفريق *')}
+                </label>
+                <input
+                  type="text"
+                  value={bridgeEquipe}
+                  onChange={(e) => setBridgeEquipe(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {L(lang, 'Date début poste *', 'Station Start Date *', 'تاريخ الدخول للمركز *')}
+                </label>
+                <input
+                  type="date"
+                  value={bridgeDateEntree}
+                  onChange={(e) => setBridgeDateEntree(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 font-mono"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="text-xs font-bold text-slate-800">
+                {L(
+                  lang,
+                  'Preuves pratiques structurées compatibles à reprendre (jamais les notes théoriques /20) :',
+                  'Compatible structured practical proofs to carry over (never /20 theory scores):',
+                  'إثباتات الاختبارات العملية المهيكلة المتوافقة للنقل (لا تُنقل النقط النظرية /20):'
+                )}
+              </div>
+              {bridgeEligibleProofs.length === 0 ? (
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500">
+                  {L(
+                    lang,
+                    'Aucune tentative pratique structurée valide compatible détectée. Les compétences pourront être évaluées dans le module Employés en poste.',
+                    'No compatible valid structured practical attempts detected. Competencies can be assessed in the Active Employees module.',
+                    'لا توجد محاولات عملية مهيكلة متوافقة. يمكن تقييم الكفاءات لاحقاً في وحدة الموظفين.'
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {bridgeEligibleProofs.map((proof) => {
+                    const checked = selectedBridgeAttemptIds.includes(proof.attempt.id);
+                    return (
+                      <label
+                        key={proof.attempt.id}
+                        className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedBridgeAttemptIds((prev) => [...prev, proof.attempt.id]);
+                              } else {
+                                setSelectedBridgeAttemptIds((prev) =>
+                                  prev.filter((id) => id !== proof.attempt.id)
+                                );
+                              }
+                            }}
+                          />
+                          <div>
+                            <div className="font-semibold text-slate-800">
+                              {proof.competency.code} — {proof.competency.libelle[lang]}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {L(lang, 'Version', 'Version', 'الإصدار')} v{proof.attempt.versionTentative} ·{' '}
+                              {(proof.attempt.dateCloture || proof.attempt.dateDebut).slice(0, 10)}
+                            </div>
+                          </div>
+                        </div>
+                        <span className="font-mono font-bold text-blue-800 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
+                          {proof.niveau} %
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setShowBridgeModal(false)}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                {L(lang, 'Annuler', 'Cancel', 'إلغاء')}
+              </button>
+              <button
+                type="button"
+                disabled={busyAction !== null || !bridgeMatricule.trim() || !bridgeEquipe.trim()}
+                onClick={handleConfirmBridgeToEmployee}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:bg-slate-300 text-white text-xs font-bold cursor-pointer"
+              >
+                {L(lang, 'Confirmer la création', 'Confirm Creation', 'تأكيد الإنشاء')}
               </button>
             </div>
           </div>

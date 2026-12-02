@@ -18,24 +18,48 @@ const __dirname = path.dirname(__filename);
 const app = express();
 app.use(express.json({ limit: '25mb' }));
 
-const port = Number(process.env.PORT || 3000);
+function resolveServerPort(): number {
+  const portFlagIndex = process.argv.indexOf('--port');
+  if (portFlagIndex !== -1 && process.argv[portFlagIndex + 1]) {
+    const cliPort = Number(process.argv[portFlagIndex + 1]);
+    if (Number.isFinite(cliPort) && cliPort > 0) return cliPort;
+  }
+  if (process.env.NODE_ENV === 'production' && process.env.PORT) {
+    const envPort = Number(process.env.PORT);
+    if (Number.isFinite(envPort) && envPort > 0) return envPort;
+  }
+  return 3000;
+}
 
-// Initialisation sécurisée du SDK Gemini côté serveur avec télémétrie aistudio-build
-const apiKey = process.env.GEMINI_API_KEY;
-const ai = apiKey
-  ? new GoogleGenAI({
-      apiKey,
-      httpOptions: {
-        headers: {
-          'User-Agent': 'aistudio-build'
-        }
+const port = resolveServerPort();
+
+// Initialisation sécurisée du SDK Gemini côté serveur (lecture dynamique depuis process.env)
+function getGeminiApiKey(): string {
+  const raw = (process.env.GEMINI_API_KEY || '').trim();
+  if (!raw || raw === 'MY_GEMINI_API_KEY') return '';
+  return raw;
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const key = getGeminiApiKey();
+  if (!key) return null;
+  return new GoogleGenAI({
+    apiKey: key,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build'
       }
-    })
-  : null;
+    }
+  });
+}
 
-// Middleware de sécurité et d'audit : sanitisation stricte des journaux techniques (zéro PII)
+// Clé API OCR.space lue exclusivement côté serveur depuis process.env (aucune valeur codée en dur)
+function getOcrSpaceApiKey(): string {
+  return (process.env.OCR_SPACE_API_KEY || '').trim();
+}
+
+// Middleware de sanitisation des journaux techniques serveur (masquage automatique CIN / téléphones)
 function sanitizeLogDetails(message: string): string {
-  // Masque automatiquement les numéros CIN et téléphones des logs techniques serveur
   return message
     .replace(/[A-Z]{1,2}\d{5,8}/gi, '[CIN_PROTECTED]')
     .replace(/(\+?\d{2,3}[\s-]?)?0?[67]\d{8}/g, '[TEL_PROTECTED]');
@@ -44,17 +68,23 @@ function sanitizeLogDetails(message: string): string {
 function logTechnicalEvent(level: 'INFO' | 'WARN' | 'ERROR', action: string, message: string) {
   const timestamp = new Date().toISOString();
   const sanitized = sanitizeLogDetails(message);
-  console.log(`[${timestamp}] [LEONI-SECURITY] [${level}] [${action}] ${sanitized}`);
+  console.log(`[${timestamp}] [LEONI-PROTOTYPE] [${level}] [${action}] ${sanitized}`);
 }
 
-// Middleware de vérification RBAC côté serveur sur les endpoints sensibles
+/**
+ * LIMITATION PROTOTYPE UNIQUEMENT :
+ * Ce middleware vérifie uniquement le header déclaratif `x-user-role` envoyé par le client.
+ * Il NE constitue PAS une authentification réelle ni un contrôle d'accès RBAC serveur sécurisé.
+ * En production, il devra être remplacé par une authentification SSO/JWT vérifiée côté serveur.
+ */
 function requireAdminRole(req: Request, res: Response, next: () => void) {
   const userRole = (req.headers['x-user-role'] as string) || '';
   if (userRole !== 'ADMINISTRATION' && userRole !== 'ADMIN') {
-    logTechnicalEvent('WARN', 'RBAC_ACCESS_DENIED', `Tentative d'accès non autorisé au endpoint ${req.path} avec le rôle: ${userRole || 'ANONYME'}`);
+    logTechnicalEvent('WARN', 'PROTOTYPE_ROLE_HEADER_REJECTED', `Accès refusé sur ${req.path} (header déclaratif x-user-role absent ou non autorisé)`);
     return res.status(403).json({
-      error: 'Accès refusé. Rôle ADMINISTRATION ou ADMIN requis côté serveur.',
-      code: 'ERR_FORBIDDEN_ROLE'
+      error: 'Accès refusé dans le prototype (rôle simulé ADMINISTRATION ou ADMIN requis).',
+      code: 'ERR_FORBIDDEN_ROLE',
+      prototypeNotice: 'Limitation prototype : le header x-user-role ne constitue pas une authentification serveur.'
     });
   }
   next();
@@ -62,21 +92,22 @@ function requireAdminRole(req: Request, res: Response, next: () => void) {
 
 /**
  * Endpoint GET /api/security/sensitive-data/policy
- * Retourne la politique de conservation et sécurité des données sensibles
+ * Décrit honnêtement les limites du prototype (sans prétendre à une conformité réglementaire en l'état)
  */
 app.get('/api/security/sensitive-data/policy', (_req: Request, res: Response) => {
   res.json({
-    protectionCIN: 'Affichage partiel masqué (ex: BK••••21) pour tous les rôles non-administration',
+    mode: 'prototype',
+    avertissement: 'Prototype de démonstration : données fictives stockées localement dans localStorage. Ne pas importer de documents personnels réels.',
+    protectionCIN: 'Masquage d’affichage UI (ex: BK••••21) pour les rôles simulés non-administration (ne remplace pas un chiffrement ni un contrôle serveur authentifié).',
     piecesSensibles: ['DOC_CNI', 'DOC_CASIER'],
-    accesPiecesSensibles: 'Strictement réservé au rôle ADMINISTRATION RH',
-    journalisation: 'Toute consultation est obligatoirement consignée dans le registre d’audit infalsifiable',
-    dureeConservationMois: 60,
-    reglementations: ['RGPD / GDPR', 'CNDP Loi 09-08 (Maroc)', 'IATF 16949:2016 §7.2']
+    authentificationServeur: false,
+    rbacServeurSecurise: false,
+    stockageLocalSecurise: false,
+    journalAuditInfalsifiable: false,
+    conformiteReglementaireValidee: false,
+    remarqueArchitecture: 'Le header x-user-role est une simulation de rôle de prototype et localStorage n’est ni chiffré ni infalsifiable.'
   });
 });
-
-// Clé API OCR.space configurée pour la numérisation réelle
-const OCR_SPACE_API_KEY = process.env.OCR_SPACE_API_KEY || 'K81967793988957';
 
 /**
  * Normalise toute date issue d'un document ou de l'OCR vers le format standard ISO strict AAAA-MM-JJ (ex: 2001-05-14)
@@ -408,6 +439,7 @@ async function runGeminiFieldAnalysis(
   remarqueSynthese: string;
   modeleUtilise: string;
 }> {
+  const ai = getGeminiClient();
   if (!ai) {
     const fallbackClean = heuristicCleanse(rawText, fileName, currentFields);
     return {
@@ -500,7 +532,7 @@ ${rawText || '(Aucun texte extrait)'}
       const normalizedBirthDate = normalizeDateToISO(parsed.dateNaissance);
       const normalizedExpDate = normalizeDateToISO(parsed.dateExpiration);
 
-      logTechnicalEvent('INFO', 'AI_CLEANSE_SUCCESS', `Traitement IA réussi avec ${modelName} : CIN=${parsed.cin}, Nom=${parsed.nom}, Date=${normalizedBirthDate}`);
+      logTechnicalEvent('INFO', 'AI_CLEANSE_SUCCESS', `Normalisation de champs terminée via ${modelName} (champs détectés: cin=${Boolean(parsed.cin)}, nom=${Boolean(parsed.nom)}, date=${Boolean(normalizedBirthDate)})`);
 
       return {
         modeleUtilise: modelName,
@@ -531,13 +563,25 @@ ${rawText || '(Aucun texte extrait)'}
 
 /**
  * Endpoint POST /api/ocr/scan-document
- * Proxy sécurisé vers l'API réelle OCR.space avec extraction automatique des champs
+ * Proxy côté serveur vers OCR.space (clé lue exclusivement depuis process.env.OCR_SPACE_API_KEY).
+ * Aucun appel externe n'est effectué si la clé n'est pas configurée.
  */
-app.post('/api/ocr/scan-document', async (req: Request, res: Response) => {
+export async function handleOcrScanDocument(req: Request, res: Response) {
   try {
-    const { imageBase64, documentType = 'CNI', language = 'fre', fileName = 'document.jpg' } = req.body;
+    const ocrApiKey = getOcrSpaceApiKey();
+    if (!ocrApiKey) {
+      logTechnicalEvent('INFO', 'OCR_NOT_CONFIGURED', 'Requête OCR refusée : variable serveur OCR_SPACE_API_KEY non configurée.');
+      return res.status(503).json({
+        success: false,
+        configured: false,
+        code: 'OCR_NOT_CONFIGURED',
+        error: 'OCR non configuré'
+      });
+    }
 
-    if (!imageBase64) {
+    const { imageBase64, documentType = 'CNI', language = 'fre', fileName = 'document.jpg' } = req.body || {};
+
+    if (!imageBase64 || typeof imageBase64 !== 'string') {
       return res.status(400).json({
         success: false,
         error: 'Aucun document ou image fourni en base64.',
@@ -545,16 +589,15 @@ app.post('/api/ocr/scan-document', async (req: Request, res: Response) => {
       });
     }
 
-    logTechnicalEvent('INFO', 'OCR_SCAN_REQUEST', `Requête d'extraction OCR.space pour type ${documentType} (fichier: ${fileName})`);
+    logTechnicalEvent('INFO', 'OCR_SCAN_REQUEST', `Requête OCR côté serveur pour type ${String(documentType)}`);
 
-    const isPdf = fileName.toLowerCase().endsWith('.pdf') || imageBase64.includes('application/pdf');
+    const isPdf = String(fileName).toLowerCase().endsWith('.pdf') || imageBase64.includes('application/pdf');
     const primaryEngine = isPdf ? '1' : '2';
 
-    // Appel direct à l'API OCR.space avec FormData
     const formData = new FormData();
-    formData.append('apikey', OCR_SPACE_API_KEY);
+    formData.append('apikey', ocrApiKey);
     formData.append('base64Image', imageBase64);
-    formData.append('language', language);
+    formData.append('language', String(language));
     formData.append('isOverlayRequired', 'false');
     formData.append('detectOrientation', 'true');
     formData.append('scale', 'true');
@@ -564,25 +607,24 @@ app.post('/api/ocr/scan-document', async (req: Request, res: Response) => {
       formData.append('isSearchablePdfHideTextLayer', 'false');
     }
 
-    let ocrResponse = await fetch('https://api.ocr.space/parse/image', {
+    const ocrResponse = await fetch('https://api.ocr.space/parse/image', {
       method: 'POST',
       body: formData
     });
 
     if (!ocrResponse.ok) {
-      throw new Error(`OCR.space API HTTP ${ocrResponse.status} ${ocrResponse.statusText}`);
+      throw new Error(`OCR_UPSTREAM_HTTP_${ocrResponse.status}`);
     }
 
-    let ocrData: any = await ocrResponse.json();
-    let rawText = (ocrData.ParsedResults || []).map((r: any) => r.ParsedText || '').join('\n');
+    const ocrData = (await ocrResponse.json()) as { ParsedResults?: Array<{ ParsedText?: string }> };
+    let rawText = (ocrData.ParsedResults || []).map((r) => r.ParsedText || '').join('\n');
 
-    // Stratégie Dual-Engine : si le moteur 2 n'a détecté aucun texte lisible (< 5 caractères), retenter avec moteur 1
     if (rawText.trim().length < 5 && primaryEngine === '2') {
-      logTechnicalEvent('INFO', 'OCR_ENGINE_RETRY', `Moteur 2 a retourné peu de texte (${rawText.length} car.), nouvelle tentative avec Moteur 1`);
+      logTechnicalEvent('INFO', 'OCR_ENGINE_RETRY', 'Nouvelle tentative OCR avec moteur secondaire.');
       const retryFormData = new FormData();
-      retryFormData.append('apikey', OCR_SPACE_API_KEY);
+      retryFormData.append('apikey', ocrApiKey);
       retryFormData.append('base64Image', imageBase64);
-      retryFormData.append('language', language);
+      retryFormData.append('language', String(language));
       retryFormData.append('detectOrientation', 'true');
       retryFormData.append('scale', 'true');
       retryFormData.append('OCREngine', '1');
@@ -593,25 +635,23 @@ app.post('/api/ocr/scan-document', async (req: Request, res: Response) => {
         body: retryFormData
       });
       if (retryRes.ok) {
-        const retryData: any = await retryRes.json();
-        const retryText = (retryData.ParsedResults || []).map((r: any) => r.ParsedText || '').join('\n');
+        const retryData = (await retryRes.json()) as { ParsedResults?: Array<{ ParsedText?: string }> };
+        const retryText = (retryData.ParsedResults || []).map((r) => r.ParsedText || '').join('\n');
         if (retryText.trim().length > rawText.trim().length) {
           rawText = retryText;
         }
       }
     }
 
-    const initialParsed = parseOCRDocument(rawText, documentType);
-    let parsedResult: any = {
+    const initialParsed = parseOCRDocument(rawText, String(documentType));
+    const parsedResult: Record<string, unknown> = {
       ...initialParsed,
-      nomFichier: fileName,
+      nomFichier: String(fileName),
       rawText
     };
 
-    // Analyse IA systématique du texte brut pour peupler et valider les champs
     if (rawText && rawText.trim().length > 0) {
-      logTechnicalEvent('INFO', 'AI_POPULATE_FIELDS', `Analyse IA du texte brut OCR pour peupler les champs (${rawText.length} car.)`);
-      const aiAnalysis = await runGeminiFieldAnalysis(rawText, fileName, documentType, {
+      const aiAnalysis = await runGeminiFieldAnalysis(rawText, String(fileName), String(documentType), {
         cin: initialParsed.cinExtraite,
         nom: initialParsed.nomExtrait,
         prenom: initialParsed.prenomExtrait,
@@ -625,7 +665,7 @@ app.post('/api/ocr/scan-document', async (req: Request, res: Response) => {
       if (aiAnalysis.dateExpiration) parsedResult.dateExpirationExtraite = aiAnalysis.dateExpiration;
       if (aiAnalysis.adresse) parsedResult.adresseExtraite = aiAnalysis.adresse;
 
-      parsedResult.confianceScore = Math.max(parsedResult.confianceScore, aiAnalysis.confianceGlobale);
+      parsedResult.confianceScore = Math.max(initialParsed.confianceScore, aiAnalysis.confianceGlobale);
       parsedResult.aiValidation = {
         analyseEffectuee: true,
         estConformeAgeLegal: aiAnalysis.estConformeAgeLegal,
@@ -639,7 +679,7 @@ app.post('/api/ocr/scan-document', async (req: Request, res: Response) => {
     logTechnicalEvent(
       'INFO',
       'OCR_SCAN_SUCCESS',
-      `Extraction et peuplement IA terminés : CIN=${parsedResult.cinExtraite || '(non détecté)'}, Nom=${parsedResult.nomExtrait || '(non détecté)'}, Confiance=${parsedResult.confianceScore}%`
+      `Extraction OCR terminée (type=${String(documentType)}, confiance=${String(parsedResult.confianceScore)}%, texteDetecte=${rawText.trim().length > 0})`
     );
 
     return res.json({
@@ -648,42 +688,30 @@ app.post('/api/ocr/scan-document', async (req: Request, res: Response) => {
       rawText,
       data: parsedResult
     });
-  } catch (err: any) {
-    logTechnicalEvent('WARN', 'OCR_SCAN_FALLBACK', `Erreur OCR.space (${err.message}). Retour état neutre sans fausses données.`);
-
-    const emptyResult = {
-      cinExtraite: '',
-      nomExtrait: '',
-      prenomExtrait: '',
-      dateNaissanceExtraite: '',
-      dateExpirationExtraite: undefined,
-      adresseExtraite: undefined,
-      confianceScore: 0,
-      sourceDocument: 'CNI' as const,
-      estSimule: false,
-      rawText: '',
-      nomFichier: req.body?.fileName || 'document.jpg'
-    };
-
-    return res.json({
-      success: true,
-      provider: 'ocr.space',
-      rawText: '',
-      data: emptyResult
+  } catch {
+    logTechnicalEvent('WARN', 'OCR_SCAN_ERROR', 'Échec technique lors de l’appel OCR côté serveur.');
+    return res.status(502).json({
+      success: false,
+      code: 'OCR_SERVICE_UNAVAILABLE',
+      error: 'Service OCR indisponible. Veuillez utiliser la saisie manuelle.'
     });
   }
-});
+}
+
+app.post('/api/ocr/scan-document', handleOcrScanDocument);
 
 /**
  * Endpoint GET /api/ocr/status
- * Vérification de la disponibilité et de la configuration OCR.space
+ * Vérification de la disponibilité OCR côté serveur sans exposer aucune clé (même masquée)
  */
 app.get('/api/ocr/status', (_req: Request, res: Response) => {
+  const configured = Boolean(getOcrSpaceApiKey());
   res.json({
     status: 'ok',
     service: 'OCR.space Document Scanner',
-    apiKeyConfigured: !!OCR_SPACE_API_KEY,
-    keyMasked: OCR_SPACE_API_KEY ? `${OCR_SPACE_API_KEY.slice(0, 4)}...${OCR_SPACE_API_KEY.slice(-4)}` : null,
+    apiKeyConfigured: configured,
+    available: configured,
+    message: configured ? 'Service OCR configuré côté serveur.' : 'OCR non configuré',
     supportedDocumentTypes: ['CNI', 'DIPLOME', 'CASIER', 'MEDICAL', 'AUTRE'],
     supportedLanguages: ['fre', 'ara', 'eng']
   });
@@ -691,20 +719,20 @@ app.get('/api/ocr/status', (_req: Request, res: Response) => {
 
 /**
  * Route POST /api/ocr/cleanse-fields
- * Phase IA (Gemini 3.8 Flash) pour analyser le texte brut OCR et peupler/valider les champs CNI
+ * Normalisation heuristique / IA des champs extraits sans journalisation de contenu personnel
  */
 app.post('/api/ocr/cleanse-fields', async (req: Request, res: Response) => {
   try {
-    const { rawText = '', fileName = '', documentType = 'CNI', currentFields = {} } = req.body;
-    logTechnicalEvent('INFO', 'AI_CLEANSE_REQUEST', `Nettoyage et peuplement IA pour document ${fileName || documentType}`);
-    const aiAnalysis = await runGeminiFieldAnalysis(rawText, fileName, documentType, currentFields);
+    const { rawText = '', fileName = '', documentType = 'CNI', currentFields = {} } = req.body || {};
+    logTechnicalEvent('INFO', 'AI_CLEANSE_REQUEST', `Nettoyage de champs demandé pour type ${String(documentType)}`);
+    const aiAnalysis = await runGeminiFieldAnalysis(String(rawText), String(fileName), String(documentType), currentFields);
     return res.json({
       success: true,
       isSimulated: aiAnalysis.modeleUtilise === 'heuristic-cleanser',
       ...aiAnalysis
     });
-  } catch (err: any) {
-    logTechnicalEvent('ERROR', 'AI_CLEANSE_ERROR', `Erreur traitement IA: ${err.message}`);
+  } catch {
+    logTechnicalEvent('ERROR', 'AI_CLEANSE_ERROR', 'Erreur lors de la normalisation des champs.');
     const fallbackClean = heuristicCleanse(req.body?.rawText, req.body?.fileName, req.body?.currentFields);
     return res.json({
       success: true,
@@ -717,10 +745,10 @@ app.post('/api/ocr/cleanse-fields', async (req: Request, res: Response) => {
 
 /**
  * Route POST /api/gemini/analyze-gesture
- * Analyse multimodale assistée par IA d'un geste opératoire sur poste de câblage
- * Respecte strictement : "Suggestion IA, à valider par le formateur"
+ * Analyse multimodale assistée par IA d'un geste opératoire sur poste de câblage.
+ * Ne fabrique JAMAIS de note estimée ni d'observation simulée lorsque Gemini est absent ou en erreur.
  */
-app.post('/api/gemini/analyze-gesture', async (req: Request, res: Response) => {
+export async function handleAnalyzeGesture(req: Request, res: Response) {
   try {
     const {
       photoBase64,
@@ -730,38 +758,27 @@ app.post('/api/gemini/analyze-gesture', async (req: Request, res: Response) => {
       criteria = [],
       recruitName = 'Opérateur',
       context = ''
-    } = req.body;
+    } = req.body || {};
 
-    logTechnicalEvent('INFO', 'AI_ANALYSIS_REQUEST', `Requête d'évaluation gestuelle pour poste ${workstationCode}`);
+    logTechnicalEvent('INFO', 'AI_ANALYSIS_REQUEST', `Requête d'évaluation gestuelle pour poste ${String(workstationCode)}`);
 
-    // Si aucune clé Gemini n'est configurée dans l'environnement, retour simulé réaliste
+    const ai = getGeminiClient();
     if (!ai) {
-      const simulatedCriteria = criteria.map((c: any, idx: number) => {
-        // Simule un critère avec une observation d'écart mineur pour tester la relecture formateur
-        const hasWarning = idx === 4;
-        return {
-          id: c.id,
-          code: c.code,
-          statutIA: hasWarning ? 'NOK' : 'OK',
-          observationIA: hasWarning
-            ? 'Légère torsion axiale du conducteur constatée avant mise sous tension. Risque de contrainte mécanique.'
-            : 'Mouvement rectiligne fluide, enfoncement complet constaté avec déclic de verrouillage.',
-          confianceIA: hasWarning ? 86 : 94
-        };
-      });
-
-      return res.json({
-        success: true,
-        isSimulated: true,
-        modeleUtilise: 'simulated-quality-inspector',
-        noteEstimeeSur20: 17.5,
-        syntheseObservation: `Analyse simulée pour opérateur sur ${workstationCode} - ${workstationTitle}. Bonne posture générale, vérifier l'absence de torsion sur le point 5.`,
-        criteres: simulatedCriteria,
-        avertissement: 'Suggestion IA générée pour assistance au formateur. Validation humaine obligatoire avant décision.'
+      logTechnicalEvent('INFO', 'AI_UNAVAILABLE', 'Clé GEMINI_API_KEY non configurée : analyse IA indisponible (aucune note simulée).');
+      return res.status(503).json({
+        success: false,
+        available: false,
+        isSimulated: false,
+        code: 'AI_UNAVAILABLE',
+        error: 'Analyse IA indisponible',
+        modeleUtilise: null,
+        noteEstimeeSur20: null,
+        syntheseObservation: null,
+        criteres: [],
+        avertissement: 'Analyse IA indisponible : aucune note estimée n’a été attribuée. Utilisez la grille et la décision manuelle du formateur.'
       });
     }
 
-    // Préparation de l'appel Gemini multimodal
     const promptText = `Tu es un assistant expert en assurance qualité et gestes opératoires pour les usines de câblage automobile LEONI Maroc.
 L'utilisateur te fournit une image ou une situation d'atelier pour l'opérateur "${recruitName}" sur le poste "${workstationCode} - ${workstationTitle}".
 Contexte additionnel : ${context || 'Évaluation en école de câblage / banc de formation'}.
@@ -778,14 +795,13 @@ Pour CHAQUE critère de la liste :
 Fournis également syntheseObservation (2-3 phrases résumant les points forts et points d'attention) et noteEstimeeSur20.
 RAPPEL IMPÉRATIF : Ton analyse est une suggestion d'assistance au formateur. Le formateur valide ou corrige chaque point.`;
 
-    const contentsParts: any[] = [];
+    const contentsParts: Array<{ inlineData?: { mimeType: string; data: string }; text?: string }> = [];
 
-    if (photoBase64) {
-      // Nettoyage éventuel du préfixe data URI
+    if (photoBase64 && typeof photoBase64 === 'string') {
       const cleanedData = photoBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '');
       contentsParts.push({
         inlineData: {
-          mimeType,
+          mimeType: String(mimeType),
           data: cleanedData
         }
       });
@@ -829,54 +845,56 @@ RAPPEL IMPÉRATIF : Ton analyse est une suggestion d'assistance au formateur. Le
 
     return res.json({
       success: true,
+      available: true,
       isSimulated: false,
       modeleUtilise: 'gemini-3.8-flash',
       ...parsed,
       avertissement: 'Suggestion IA générée pour assistance au formateur. Validation humaine obligatoire avant décision.'
     });
-  } catch (err: any) {
-    logTechnicalEvent('ERROR', 'AI_ANALYSIS_ERROR', `Erreur traitement analyse IA: ${err.message}`);
-
-    // Fallback gracieux en cas d'erreur de quota ou de réseau
-    const fallbackCriteria = (req.body.criteria || []).map((c: any, idx: number) => ({
-      id: c.id,
-      code: c.code,
-      statutIA: idx === 4 ? 'NOK' : 'OK',
-      observationIA: idx === 4
-        ? 'Vérifier manuellement le rayon de courbure et la tension du fil sur ce point.'
-        : 'Alignement conforme au standard opératoire LEONI constaté.',
-      confianceIA: 85
-    }));
-
-    return res.json({
-      success: true,
-      isSimulated: true,
-      fallbackReason: err.message,
-      modeleUtilise: 'simulated-quality-inspector',
-      noteEstimeeSur20: 17,
-      syntheseObservation: `Observation en mode secours atelier. Alignement visuel global satisfaisant. Contrôle formateur recommandé.`,
-      criteres: fallbackCriteria,
-      avertissement: 'Suggestion IA générée pour assistance au formateur. Validation humaine obligatoire avant décision.'
+  } catch {
+    logTechnicalEvent('ERROR', 'AI_ANALYSIS_ERROR', 'Échec technique lors de l’appel Gemini : analyse IA indisponible.');
+    return res.status(503).json({
+      success: false,
+      available: false,
+      isSimulated: false,
+      code: 'AI_UNAVAILABLE',
+      error: 'Analyse IA indisponible',
+      modeleUtilise: null,
+      noteEstimeeSur20: null,
+      syntheseObservation: null,
+      criteres: [],
+      avertissement: 'Analyse IA indisponible : aucune note estimée n’a été attribuée. Utilisez la grille et la décision manuelle du formateur.'
     });
   }
-});
+}
 
-// Endpoint de santé et vérification système
+app.post('/api/gemini/analyze-gesture', handleAnalyzeGesture);
+
+// Endpoint de santé et vérification système (honnête sur les limites du prototype)
 app.get('/api/health', (_req, res) => {
   res.json({
     status: 'ok',
-    service: 'LEONI QualiTrack Full-Stack Backend',
-    geminiAvailable: !!ai,
+    mode: 'prototype',
+    service: 'LEONI QualiTrack Prototype Backend',
+    ocrConfigured: Boolean(getOcrSpaceApiKey()),
+    geminiAvailable: Boolean(getGeminiClient()),
     timestamp: new Date().toISOString(),
-    securityAudit: {
-      zeroPiiInTechnicalLogs: true,
-      rbacServerEnforcement: true,
-      appendOnlyAuditLog: true
+    prototypeLimitations: {
+      authenticationConfigured: false,
+      headerRoleCheckIsPrototypeOnly: true,
+      rbacServerEnforcement: false,
+      appendOnlyAuditLog: false,
+      storageType: 'browser_localStorage_unsecured',
+      complianceCertified: false,
+      notice:
+        'Prototype de démonstration : x-user-role n’est pas une authentification ni un RBAC serveur sécurisé ; localStorage n’est ni sécurisé ni un journal infalsifiable.'
     }
   });
 });
 
-// Démarrage serveur et montage Vite
+export { app };
+
+// Démarrage serveur et montage Vite (désactivé lors des tests unitaires Vitest)
 async function start() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
@@ -893,8 +911,10 @@ async function start() {
   }
 
   app.listen(port, '0.0.0.0', () => {
-    logTechnicalEvent('INFO', 'SERVER_STARTUP', `Serveur LEONI QualiTrack prêt sur port ${port}`);
+    logTechnicalEvent('INFO', 'SERVER_STARTUP', `Serveur prototype LEONI QualiTrack prêt sur port ${port}`);
   });
 }
 
-start();
+if (process.env.VITEST !== 'true') {
+  start();
+}

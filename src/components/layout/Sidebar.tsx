@@ -30,7 +30,9 @@ import {
   CheckCircle2,
   AlertCircle,
   Activity,
-  Sparkles
+  Sparkles,
+  Grid3X3,
+  Bell
 } from 'lucide-react';
 import { Language, UserRole, Recruit, AuditLog } from '../../types';
 import { TRANSLATIONS, L } from '../../i18n/translations';
@@ -41,6 +43,8 @@ export type AppModule =
   | 'AFFECTATION'
   | 'SUIVI_POSTE'
   | 'QUALIFICATION'
+  | 'EMPLOYES'
+  | 'ALERTES'
   | 'INDICATEURS'
   | 'PARAMETRAGE'
   | 'AUDIT';
@@ -52,6 +56,9 @@ interface SidebarProps {
   lang: Language;
   recruits?: Recruit[];
   auditLogs?: AuditLog[];
+  employeesCount?: number;
+  openAlertsCount?: number;
+  overdueAlertsCount?: number;
   currentSiteName?: string;
 }
 
@@ -81,6 +88,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   lang,
   recruits = [],
   auditLogs = [],
+  employeesCount = 0,
+  openAlertsCount = 0,
+  overdueAlertsCount = 0,
   currentSiteName
 }) => {
   const t = TRANSLATIONS[lang];
@@ -121,6 +131,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       'AFFECTATION',
       'SUIVI_POSTE',
       'QUALIFICATION',
+      'EMPLOYES',
+      'ALERTES',
       'INDICATEURS',
       'PARAMETRAGE',
       'AUDIT'
@@ -134,10 +146,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
         return;
       }
 
-      // Alt+1 à Alt+8 pour navigation rapide
+      // Alt+1 à Alt+9 pour navigation rapide
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         const num = parseInt(e.key, 10);
-        if (num >= 1 && num <= 8) {
+        if (num >= 1 && num <= 9) {
           e.preventDefault();
           const targetId = shortcutModules[num - 1];
           if (targetId) {
@@ -276,12 +288,50 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
     // --- SECTION 2 : GOUVERNANCE & PILOTAGE ---
     {
+      id: 'EMPLOYES',
+      label: t.navEmployes,
+      shortLabel: L(lang, 'Employés', 'Employees', 'الموظفون'),
+      icon: Grid3X3,
+      section: 'GOVERNANCE',
+      shortcut: 'Alt+6',
+      getDynamicStats: () => ({
+        countText: `${employeesCount}`,
+        subtext: L(lang, 'Matrice & cycles', 'Matrix & cycles', 'المصفوفة والدورات'),
+        isSuccess: employeesCount > 0
+      })
+    },
+    {
+      id: 'ALERTES',
+      label: t.navAlertes,
+      shortLabel: L(lang, 'Alertes', 'Alerts', 'التنبيهات'),
+      icon: Bell,
+      section: 'GOVERNANCE',
+      shortcut: 'Alt+7',
+      getDynamicStats: () => ({
+        countText: `${openAlertsCount}`,
+        subtext:
+          overdueAlertsCount > 0
+            ? L(
+                lang,
+                `${overdueAlertsCount} en retard`,
+                `${overdueAlertsCount} overdue`,
+                `${overdueAlertsCount} متأخرة`
+              )
+            : openAlertsCount > 0
+            ? L(lang, 'Échéances à suivre', 'Due dates to track', 'مواعيد للمتابعة')
+            : L(lang, 'Interne (0 e-mail)', 'In-app (0 email)', 'داخلي (بدون بريد)'),
+        hasAlert: openAlertsCount > 0,
+        isSuccess: openAlertsCount === 0,
+        alertCount: openAlertsCount
+      })
+    },
+    {
       id: 'INDICATEURS',
       label: t.navIndicateurs,
       shortLabel: L(lang, 'Indicateurs', 'Metrics', 'المؤشرات'),
       icon: BarChart3,
       section: 'GOVERNANCE',
-      shortcut: 'Alt+6',
+      shortcut: 'Alt+8',
       getDynamicStats: (recs) => {
         const total = recs.filter((r) => !r.estArchive).length;
         const qual = recs.filter((r) => !r.estArchive && r.qualifiee).length;
@@ -299,7 +349,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       shortLabel: L(lang, 'Paramétrage', 'Settings', 'الإعدادات'),
       icon: Sliders,
       section: 'GOVERNANCE',
-      shortcut: 'Alt+7',
+      shortcut: 'Alt+9',
       restricted: !['REFERENT_LEARNING', 'ADMIN'].includes(userRole),
       getDynamicStats: (_recs, _logs, role) => {
         const canEdit = ['REFERENT_LEARNING', 'ADMIN'].includes(role);
@@ -315,7 +365,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       shortLabel: L(lang, 'Audit', 'Audit', 'التدقيق'),
       icon: ShieldCheck,
       section: 'GOVERNANCE',
-      shortcut: 'Alt+8',
+      shortcut: 'Alt+0',
       getDynamicStats: (_recs, logs) => {
         return {
           countText: `${logs.length}`,
@@ -324,7 +374,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         };
       }
     }
-  ], [t, lang, userRole]);
+  ], [t, lang, userRole, employeesCount, openAlertsCount, overdueAlertsCount]);
 
   // Filtrage par texte si recherche active
   const filteredItems = useMemo(() => {

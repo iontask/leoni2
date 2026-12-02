@@ -20,8 +20,14 @@ import {
   TestAttempt,
   TrainingContent,
   UserProfile,
-  Workstation
+  Workstation,
+  WORKSTATION_REQUIREMENTS_DEMO_NOTICE,
+  WorkstationPracticalRequirement
 } from '../types';
+import {
+  getDefaultDemoWorkstationCompetencyRequirements,
+  getDefaultDemoWorkstationPeriodicity
+} from './employeeDemoData';
 
 export const INITIAL_SITES: Site[] = [
   {
@@ -264,25 +270,25 @@ export const INITIAL_PARAMETERS: SystemParameter[] = [
     id: 'param-04',
     cle: 'SEUIL_CARRE_MAGIQUE_POINTS',
     valeur: 14,
-    unite: '/16 points',
-    description: 'Seuil minimum de points conformes requis sur la grille Carré Magique pour éligibilité au visa.',
+    unite: '/16 points (hérité)',
+    description: '[Paramètre hérité /16] Conservé uniquement pour rétrocompatibilité des anciens dossiers sans fiche Carré Magique graduée ; non utilisé comme source de vérité par la grille 0/25/50/75/100 %.',
     version: 1,
     dateModification: '2026-09-01T08:00:00Z',
     modifieParMatricule: 'L-LRN-801',
     modifieParNom: 'Omar Ouazzani',
-    motifModification: 'Matrice de conformité auditée par la direction Qualité'
+    motifModification: 'Conservé pour rétrocompatibilité historique /16 (remplacé pour les fiches graduées par le barème pondéré en %)'
   },
   {
     id: 'param-05',
     cle: 'POINTS_TOTAL_CARRE_MAGIQUE',
     valeur: 16,
-    unite: 'points',
-    description: 'Nombre total de critères audités sur la grille Carré Magique (sécurité, geste, cadence, 5S).',
+    unite: 'points (hérité)',
+    description: '[Paramètre hérité /16] Dénominateur historique conservé uniquement pour rétrocompatibilité des anciens dossiers ; la grille Carré Magique graduée utilise les coefficients pondérés (somme = 1,00).',
     version: 1,
     dateModification: '2026-09-01T08:00:00Z',
     modifieParMatricule: 'L-LRN-801',
     modifieParNom: 'Omar Ouazzani',
-    motifModification: 'Format standardisé 16 critères atelier'
+    motifModification: 'Conservé pour rétrocompatibilité historique /16'
   },
   {
     id: 'param-06',
@@ -391,6 +397,138 @@ export const INITIAL_PARAMETERS: SystemParameter[] = [
     modifieParMatricule: 'L-LRN-801',
     modifieParNom: 'Omar Ouazzani',
     motifModification: 'Condition d’acquisition du niveau U par série continue de conformité'
+  },
+  {
+    id: 'param-15',
+    cle: 'NIVEAU_MIN_CRITERE_BLOQUANT_CM',
+    valeur: 100,
+    unite: '% (0/25/50/75/100)',
+    description: '[Hypothèse de démonstration — échelle provisoire à valider par LEONI] Niveau minimal requis sur chaque critère bloquant du Carré Magique pour être considéré conforme (défaut : 100 %, donc 75 % reste non conforme).',
+    version: 1,
+    dateModification: '2026-11-30T08:00:00Z',
+    modifieParMatricule: 'L-LRN-801',
+    modifieParNom: 'Omar Ouazzani',
+    motifModification: 'Phase 1 : paramétrage centralisé du seuil minimal bloquant sur l’échelle provisoire 0/25/50/75/100 %'
+  },
+  {
+    id: 'param-16',
+    cle: 'ECHELLE_EVALUATION_CARRE_MAGIQUE_VERSION',
+    valeur: 'LEONI_5_LEVELS_DRAFT_V1',
+    unite: 'version échelle',
+    description: 'Identifiant de l’échelle graduée provisoire à valider par LEONI (0 / 25 / 50 / 75 / 100 % + NON_EVALUE). Ne constitue pas une norme officielle LEONI validée tant qu’elle n’est pas entérinée par RH Learning & Qualité.',
+    version: 1,
+    dateModification: '2026-11-30T08:00:00Z',
+    modifieParMatricule: 'L-LRN-801',
+    modifieParNom: 'Omar Ouazzani',
+    motifModification: 'Phase 1 : traçabilité explicite de la version d’échelle provisoire'
+  },
+  {
+    id: 'param-17',
+    cle: 'SEUIL_MIN_CRITERE_CRITIQUE_EX_PRATIQUE',
+    valeur: 100,
+    unite: '% (0/25/50/75/100)',
+    description: '[Paramètre provisoire à valider par LEONI] Niveau minimal requis sur un critère critique des exercices pratiques (Enrubannage, Insertion de bornes, Tests électriques). Défaut de démonstration : 100 %.',
+    version: 1,
+    dateModification: '2026-11-30T10:00:00Z',
+    modifieParMatricule: 'L-LRN-801',
+    modifieParNom: 'Omar Ouazzani',
+    motifModification: 'Phase 2A : seuil provisoire configurable pour critères critiques d’exercices pratiques'
+  },
+  {
+    id: 'param-18',
+    cle: 'EXERCICES_PRATIQUES_MODELE_VERSION',
+    valeur: 'LEONI_PRACTICAL_EXERCISES_DRAFT_V1',
+    unite: 'version modèle',
+    description: '[Modèle provisoire de démonstration à valider par LEONI] Version du modèle structuré d’exercices pratiques (3 familles). Ne remplace pas encore la qualification production.',
+    version: 1,
+    dateModification: '2026-11-30T10:00:00Z',
+    modifieParMatricule: 'L-LRN-801',
+    modifieParNom: 'Omar Ouazzani',
+    motifModification: 'Phase 2A : traçabilité du modèle d’exercices pratiques'
+  },
+  {
+    id: 'param-19',
+    cle: 'RECOMMANDATION_MODELE_VERSION',
+    valeur: 'LEONI_ASSIGNMENT_REC_DRAFT_V1',
+    unite: 'version modèle',
+    description: '[Aide à la décision de démonstration à valider par LEONI] Version du moteur de recommandation explicable des postes (statut explicite prioritaire sur le score secondaire).',
+    version: 1,
+    dateModification: '2026-11-30T14:00:00Z',
+    modifieParMatricule: 'L-LRN-801',
+    modifieParNom: 'Omar Ouazzani',
+    motifModification: 'Phase 2B : traçabilité du modèle de recommandation de postes'
+  },
+  {
+    id: 'param-20',
+    cle: 'POIDS_RECOMMANDATION_PRATIQUE',
+    valeur: 60,
+    unite: '% (provisoire)',
+    description: '[Pondération provisoire à valider par LEONI] Poids indicatif des exercices pratiques structurés dans le score secondaire de recommandation de poste (ne remplace jamais le statut explicite).',
+    version: 1,
+    dateModification: '2026-11-30T14:00:00Z',
+    modifieParMatricule: 'L-LRN-801',
+    modifieParNom: 'Omar Ouazzani',
+    motifModification: 'Phase 2B : pondération provisoire centralisée (pratique)'
+  },
+  {
+    id: 'param-21',
+    cle: 'POIDS_RECOMMANDATION_THEORIE',
+    valeur: 25,
+    unite: '% (provisoire)',
+    description: '[Pondération provisoire à valider par LEONI] Poids indicatif de la note théorique école dans le score secondaire (ne compense jamais une donnée pratique manquante ou insuffisante).',
+    version: 1,
+    dateModification: '2026-11-30T14:00:00Z',
+    modifieParMatricule: 'L-LRN-801',
+    modifieParNom: 'Omar Ouazzani',
+    motifModification: 'Phase 2B : pondération provisoire centralisée (théorie)'
+  },
+  {
+    id: 'param-22',
+    cle: 'POIDS_RECOMMANDATION_ASSIDUITE',
+    valeur: 15,
+    unite: '% (provisoire)',
+    description: '[Pondération provisoire à valider par LEONI] Poids indicatif de l’assiduité école dans le score secondaire de recommandation.',
+    version: 1,
+    dateModification: '2026-11-30T14:00:00Z',
+    modifieParMatricule: 'L-LRN-801',
+    modifieParNom: 'Omar Ouazzani',
+    motifModification: 'Phase 2B : pondération provisoire centralisée (assiduité)'
+  },
+  {
+    id: 'param-23',
+    cle: 'VALIDITE_EXERCICE_PRATIQUE_DEFAUT_MOIS',
+    valeur: 12,
+    unite: 'mois (provisoire)',
+    description: '[Paramètre provisoire à valider par LEONI] Durée de validité maximale par défaut (en mois) d’une tentative pratique validée lorsque le poste ne définit pas de durée spécifique.',
+    version: 1,
+    dateModification: '2026-11-30T14:00:00Z',
+    modifieParMatricule: 'L-LRN-801',
+    modifieParNom: 'Omar Ouazzani',
+    motifModification: 'Phase 2B : règle d’expiration paramétrable des exercices pratiques'
+  },
+  {
+    id: 'param-24',
+    cle: 'PERIODICITE_REEVALUATION_DEFAUT_MOIS',
+    valeur: 12,
+    unite: 'mois (provisoire)',
+    description: '[Paramètre provisoire à valider par RH Learning et Qualité] Périodicité globale par défaut (3, 6 ou 12 mois) des réévaluations employés en poste lorsqu’aucune périodicité poste ou individuelle n’est définie.',
+    version: 1,
+    dateModification: '2026-12-01T08:00:00Z',
+    modifieParMatricule: 'L-LRN-801',
+    modifieParNom: 'Omar Ouazzani',
+    motifModification: 'Phase 5 : périodicité provisoire par défaut pour réévaluation employés en poste'
+  },
+  {
+    id: 'param-25',
+    cle: 'SEUIL_BIENTOT_DUE_JOURS',
+    valeur: 30,
+    unite: 'jours (provisoire)',
+    description: '[Paramètre provisoire à valider par RH Learning et Qualité] Nombre de jours avant la date d’échéance à partir duquel une réévaluation passe au statut « Bientôt due ».',
+    version: 1,
+    dateModification: '2026-12-01T08:00:00Z',
+    modifieParMatricule: 'L-LRN-801',
+    modifieParNom: 'Omar Ouazzani',
+    motifModification: 'Phase 5 : seuil provisoire de pré-alerte avant échéance de réévaluation'
   }
 ];
 
@@ -657,17 +795,18 @@ export function generateInitialRecruits(): Recruit[] {
       motifProlongation = 'Défaut de répétabilité sur le test électrique TNC - Cycle de 7 jours additionnels sous tutorat AQL';
     }
 
-    // Documents administratifs simulés
+    // Documents administratifs simulés (métadonnées uniquement : aucun binaire base64 ni image Unsplash fictive)
     const documents: Record<string, import('../types').RecruitDocument> = {
       DOC_CNI: {
         id: `doc-cni-${id}`,
         codeRequirement: 'DOC_CNI',
-        nomFichier: `CNI_${person.cin}_recto_verso.pdf`,
+        nomFichier: `CNI_dossier_${id}_recto_verso.pdf`,
         typeMime: 'application/pdf',
         tailleKo: 420,
         dateDepot: '2026-10-18T09:00:00Z',
         deposeParMatricule: 'L-ADM-101',
-        apercuUrl: 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=400&q=80'
+        stockageBinaireStatut: 'SANS_BINAIRE',
+        estSimule: true
       }
     };
 
@@ -675,11 +814,13 @@ export function generateInitialRecruits(): Recruit[] {
       documents['DOC_CASIER'] = {
         id: `doc-cas-${id}`,
         codeRequirement: 'DOC_CASIER',
-        nomFichier: `Fiche_Anthropometrique_${person.cin}.pdf`,
+        nomFichier: `Fiche_Anthropometrique_${id}.pdf`,
         typeMime: 'application/pdf',
         tailleKo: 310,
         dateDepot: '2026-10-18T09:15:00Z',
-        deposeParMatricule: 'L-ADM-101'
+        deposeParMatricule: 'L-ADM-101',
+        stockageBinaireStatut: 'SANS_BINAIRE',
+        estSimule: true
       };
       documents['DOC_DIPLOME'] = {
         id: `doc-dip-${id}`,
@@ -688,7 +829,9 @@ export function generateInitialRecruits(): Recruit[] {
         typeMime: 'application/pdf',
         tailleKo: 540,
         dateDepot: '2026-10-18T09:20:00Z',
-        deposeParMatricule: 'L-ADM-101'
+        deposeParMatricule: 'L-ADM-101',
+        stockageBinaireStatut: 'SANS_BINAIRE',
+        estSimule: true
       };
       documents['DOC_REGLEMENT'] = {
         id: `doc-reg-${id}`,
@@ -697,7 +840,9 @@ export function generateInitialRecruits(): Recruit[] {
         typeMime: 'application/pdf',
         tailleKo: 280,
         dateDepot: '2026-10-18T09:25:00Z',
-        deposeParMatricule: 'L-ADM-101'
+        deposeParMatricule: 'L-ADM-101',
+        stockageBinaireStatut: 'SANS_BINAIRE',
+        estSimule: true
       };
     }
 
@@ -858,8 +1003,8 @@ export const INITIAL_QUESTIONS: Question[] = [
     ],
     bonneReponseIndex: 0,
     points: 2,
-    imageIllustrationUrl: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=600&q=80',
-    explicationFr: 'Les toufix définissent les points de dérivation et les tolérances dimensionnelles du faisceau.',
+    imageIllustrationUrl: './demo-supports/demo-qst05-illustration.svg',
+    explicationFr: 'Les toufix définissent les points de dérivation et les tolérances dimensionnelles du faisceau (schéma d’illustration de démonstration).',
     explicationAr: 'تحدد حوامل التوفيكس تفرعات الفايسو والأبعاد المطابقة لدفتر الشروط.'
   },
   {
@@ -1060,71 +1205,221 @@ export const INITIAL_TRAINING_CONTENTS: TrainingContent[] = [
   {
     id: 'cnt-01',
     code: 'DOC-ECOLE-J1',
-    titreFr: 'J1 : Accueil, Culture d’Entreprise LEONI, Sécurité & Standards 5S',
-    titreAr: 'اليوم 1 : الاستقبال، ثقافة ليوني، السلامة ومعايير 5S',
+    titreFr: 'J1 : Accueil, Sécurité & Standards 5S (Support fictif de démonstration)',
+    titreEn: 'D1: Onboarding, Safety & 5S Standards (Fictional demo document)',
+    titreAr: 'اليوم 1 : الاستقبال، السلامة ومعايير 5S (محتوى تجريبي افتراضي)',
     theme: 'SECURITE_5S',
     typeSupport: 'PDF',
+    langue: 'multi',
     jourEcoleRattache: 1,
     dureeEstimeeMinutes: 60,
-    urlSupport: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=600&q=80',
-    descriptionFr: 'Présentation de l’usine LEONI Bouskoura, port des EPIs, bacs rouges et organisation des postes.',
-    descriptionAr: 'التعريف بمصنع ليوني، ارتداء معدات الوقاية، صناديق العزل الحمراء وتنظيم مراكز العمل.',
+    sourceType: 'LOCAL_ASSET',
+    urlSupport: './demo-supports/demo-j1-accueil-securite.pdf',
+    nomFichier: 'demo-j1-accueil-securite.pdf',
+    typeMime: 'application/pdf',
+    version: 1,
+    statut: 'PUBLIE',
+    dateCreation: '2026-10-01T08:00:00Z',
+    datePublication: '2026-10-01T08:30:00Z',
+    auteurNom: 'Salma Berrada',
+    auteurMatricule: 'L-LRN-801',
+    contenuDemonstration: true,
+    descriptionFr: 'Support PDF réel multi-pages de démonstration (non validé par LEONI) : accueil, EPI et bacs rouges.',
+    descriptionEn: 'Real multi-page demo PDF (not validated by LEONI): onboarding, PPE, and red bins.',
+    descriptionAr: 'ملف PDF تجريبي متعدد الصفحات (غير مصادق عليه من ليوني) : الاستقبال، معدات الوقاية وصناديق العزل.',
+    historiqueVersions: [
+      {
+        version: 1,
+        contentId: 'cnt-01',
+        statut: 'PUBLIE',
+        dateCreation: '2026-10-01T08:00:00Z',
+        datePublication: '2026-10-01T08:30:00Z',
+        auteurNom: 'Salma Berrada',
+        auteurMatricule: 'L-LRN-801',
+        typeSupport: 'PDF',
+        sourceType: 'LOCAL_ASSET',
+        urlSupport: './demo-supports/demo-j1-accueil-securite.pdf',
+        nomFichier: 'demo-j1-accueil-securite.pdf',
+        typeMime: 'application/pdf',
+        motifVersion: 'Version initiale de démonstration'
+      }
+    ],
     consulteParRecrues: ['rec-001', 'rec-002', 'rec-003', 'rec-004']
   },
   {
     id: 'cnt-02',
     code: 'DOC-ECOLE-J2',
-    titreFr: 'J2 : Lecture de Schéma de Câblage, Code des Couleurs & Normes DIN',
-    titreAr: 'اليوم 2 : قراءة مخططات الأسلاك، ترميز الألوان ومعايير DIN',
+    titreFr: 'J2 : Lecture de Schéma & Code Couleurs (Support fictif de démonstration)',
+    titreEn: 'D2: Harness Schematic & Color Code (Fictional demo document)',
+    titreAr: 'اليوم 2 : قراءة المخططات وترميز الألوان (محتوى تجريبي افتراضي)',
     theme: 'CABLERIE_BASE',
     typeSupport: 'PDF',
+    langue: 'multi',
     jourEcoleRattache: 2,
     dureeEstimeeMinutes: 75,
-    urlSupport: 'https://images.unsplash.com/photo-1581092335397-9583fe92d232?auto=format&fit=crop&w=600&q=80',
-    descriptionFr: 'Correspondance des couleurs primaires et secondaires, sections de fil (0.35 mm² à 2.5 mm²), tolérances.',
-    descriptionAr: 'مطابقة الألوان الأساسية والثانوية، مقاطع الأسلاك ومجالات التسامح المسموح بها.',
+    sourceType: 'LOCAL_ASSET',
+    urlSupport: './demo-supports/demo-j2-lecture-schema.pdf',
+    nomFichier: 'demo-j2-lecture-schema.pdf',
+    typeMime: 'application/pdf',
+    version: 1,
+    statut: 'PUBLIE',
+    dateCreation: '2026-10-01T08:05:00Z',
+    datePublication: '2026-10-01T08:35:00Z',
+    auteurNom: 'Salma Berrada',
+    auteurMatricule: 'L-LRN-801',
+    contenuDemonstration: true,
+    descriptionFr: 'Support PDF réel de démonstration (non validé par LEONI) : repères couleurs et sections de fil.',
+    descriptionEn: 'Real demo PDF (not validated by LEONI): color codes and wire cross-sections.',
+    descriptionAr: 'ملف PDF تجريبي حقيقي (غير مصادق عليه من ليوني) : رموز الألوان ومقاطع الأسلاك.',
+    historiqueVersions: [
+      {
+        version: 1,
+        contentId: 'cnt-02',
+        statut: 'PUBLIE',
+        dateCreation: '2026-10-01T08:05:00Z',
+        datePublication: '2026-10-01T08:35:00Z',
+        auteurNom: 'Salma Berrada',
+        auteurMatricule: 'L-LRN-801',
+        typeSupport: 'PDF',
+        sourceType: 'LOCAL_ASSET',
+        urlSupport: './demo-supports/demo-j2-lecture-schema.pdf',
+        nomFichier: 'demo-j2-lecture-schema.pdf',
+        typeMime: 'application/pdf',
+        motifVersion: 'Version initiale de démonstration'
+      }
+    ],
     consulteParRecrues: ['rec-001', 'rec-002', 'rec-003']
   },
   {
     id: 'cnt-03',
     code: 'DOC-ECOLE-J3',
-    titreFr: 'J3 : Technologie de Dénudage & Sertissage Mécanique (Crimping)',
-    titreAr: 'اليوم 3 : تكنولوجيا تعرية الأسلاك والكبس الميكانيكي (Crimping)',
+    titreFr: 'J3 : Planche visuelle Dénudage & Sertissage (Illustration de démonstration)',
+    titreEn: 'D3: Stripping & Crimping Visual Sheet (Demo illustration)',
+    titreAr: 'اليوم 3 : لوحة بصرية للتعرية والكبس (رسم توضيحي تجريبي)',
     theme: 'GESTE_POSTE',
     typeSupport: 'IMAGE',
+    langue: 'multi',
     jourEcoleRattache: 3,
     dureeEstimeeMinutes: 90,
-    urlSupport: 'https://images.unsplash.com/photo-1581092580497-e0d23cbdf1dc?auto=format&fit=crop&w=600&q=80',
-    descriptionFr: 'Hauteur et largeur de sertissage, contrôle de traction destructif périodique et micrographie.',
-    descriptionAr: 'ارتفاع وعرض الكبس، فحص قوة الشد الدورية والمجهرية.',
+    sourceType: 'LOCAL_ASSET',
+    urlSupport: './demo-supports/demo-j3-illustration-demo.png',
+    nomFichier: 'demo-j3-illustration-demo.png',
+    typeMime: 'image/png',
+    version: 1,
+    statut: 'PUBLIE',
+    dateCreation: '2026-10-01T08:10:00Z',
+    datePublication: '2026-10-01T08:40:00Z',
+    auteurNom: 'Salma Berrada',
+    auteurMatricule: 'L-LRN-801',
+    contenuDemonstration: true,
+    descriptionFr: 'Image PNG locale de démonstration (non validée par LEONI) : repères visuels généraux de démonstration.',
+    descriptionEn: 'Local demo PNG illustration (not validated by LEONI): general visual markers.',
+    descriptionAr: 'صورة PNG محلية تجريبية (غير مصادق عليها من ليوني) : معالم بصرية تجريبية.',
+    historiqueVersions: [
+      {
+        version: 1,
+        contentId: 'cnt-03',
+        statut: 'PUBLIE',
+        dateCreation: '2026-10-01T08:10:00Z',
+        datePublication: '2026-10-01T08:40:00Z',
+        auteurNom: 'Salma Berrada',
+        auteurMatricule: 'L-LRN-801',
+        typeSupport: 'IMAGE',
+        sourceType: 'LOCAL_ASSET',
+        urlSupport: './demo-supports/demo-j3-illustration-demo.png',
+        nomFichier: 'demo-j3-illustration-demo.png',
+        typeMime: 'image/png',
+        motifVersion: 'Version initiale de démonstration'
+      }
+    ],
     consulteParRecrues: ['rec-001', 'rec-002']
   },
   {
     id: 'cnt-04',
     code: 'DOC-ECOLE-J4',
-    titreFr: 'J4 : Insertion dans Boîtiers, Tug-Test & Système de Maintien Toufix',
-    titreAr: 'اليوم 4 : تركيب الموصلات، اختبار السحب اليدوي ونظام توفيكس',
+    titreFr: 'J4 : Capsule Vidéo Insertion & Tug-Test (Vidéo fictive de démonstration)',
+    titreEn: 'D4: Insertion & Tug-Test Clip (Fictional demo video)',
+    titreAr: 'اليوم 4 : مقطع فيديو التركيب واختبار السحب (فيديو تجريبي افتراضي)',
     theme: 'CONNECTIQUE',
     typeSupport: 'VIDEO',
+    langue: 'multi',
     jourEcoleRattache: 4,
     dureeEstimeeMinutes: 80,
-    urlSupport: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=600&q=80',
-    descriptionFr: 'Démonstration vidéo du bon geste d’encliquetage, verrou secondaire TPA et pose sur planche Toufix.',
-    descriptionAr: 'عرض مرئي للحركة السليمة للتركيب، إغلاق القفل الثانوي والتثبيت على لوحة التوفيكس.',
+    sourceType: 'LOCAL_ASSET',
+    urlSupport: './demo-supports/demo-j4-capsule-demo.mp4',
+    nomFichier: 'demo-j4-capsule-demo.mp4',
+    typeMime: 'video/mp4',
+    version: 1,
+    statut: 'PUBLIE',
+    dateCreation: '2026-10-01T08:15:00Z',
+    datePublication: '2026-10-01T08:45:00Z',
+    auteurNom: 'Salma Berrada',
+    auteurMatricule: 'L-LRN-801',
+    contenuDemonstration: true,
+    descriptionFr: 'Courte vidéo MP4 locale de démonstration (non validée par LEONI) : test du lecteur vidéo réel.',
+    descriptionEn: 'Short local demo MP4 video (not validated by LEONI): real HTML5 video playback test.',
+    descriptionAr: 'فيديو MP4 محلي قصير تجريبي (غير مصادق عليه من ليوني) : اختبار مشغل الفيديو الفعلي.',
+    historiqueVersions: [
+      {
+        version: 1,
+        contentId: 'cnt-04',
+        statut: 'PUBLIE',
+        dateCreation: '2026-10-01T08:15:00Z',
+        datePublication: '2026-10-01T08:45:00Z',
+        auteurNom: 'Salma Berrada',
+        auteurMatricule: 'L-LRN-801',
+        typeSupport: 'VIDEO',
+        sourceType: 'LOCAL_ASSET',
+        urlSupport: './demo-supports/demo-j4-capsule-demo.mp4',
+        nomFichier: 'demo-j4-capsule-demo.mp4',
+        typeMime: 'video/mp4',
+        motifVersion: 'Version initiale de démonstration'
+      }
+    ],
     consulteParRecrues: ['rec-001']
   },
   {
     id: 'cnt-05',
     code: 'DOC-ECOLE-J5',
-    titreFr: 'J5 : Rubanage, Contrôle Visuel 100% & Préparation au Banc d’Essai TNC',
-    titreAr: 'اليوم 5 : التغليف الشريطي، الفحص البصري والتحضير لاختبار TNC',
+    titreFr: 'J5 : Synthèse Rubanage, Visuel & Préparation TNC (Support fictif de démonstration)',
+    titreEn: 'D5: Taping, Visual Check & TNC Prep (Fictional demo document)',
+    titreAr: 'اليوم 5 : ملخص التغليف، الفحص البصري واختبار TNC (محتوى تجريبي افتراضي)',
     theme: 'QUALITE_DEFAUT',
     typeSupport: 'PDF',
+    langue: 'multi',
     jourEcoleRattache: 5,
     dureeEstimeeMinutes: 60,
-    urlSupport: 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=600&q=80',
-    descriptionFr: 'Validation finale du geste qualité, critères zéro défaut et passation des épreuves de fin d’école.',
-    descriptionAr: 'المصادقة النهائية على حركات الجودة ومعايير خلو العيوب واختبارات إنهاء المدرسة.',
+    sourceType: 'LOCAL_ASSET',
+    urlSupport: './demo-supports/demo-j5-synthese-ecole.pdf',
+    nomFichier: 'demo-j5-synthese-ecole.pdf',
+    typeMime: 'application/pdf',
+    version: 1,
+    statut: 'PUBLIE',
+    dateCreation: '2026-10-01T08:20:00Z',
+    datePublication: '2026-10-01T08:50:00Z',
+    auteurNom: 'Salma Berrada',
+    auteurMatricule: 'L-LRN-801',
+    contenuDemonstration: true,
+    descriptionFr: 'Support PDF réel de démonstration (non validé par LEONI) : synthèse de fin d’école 5 jours.',
+    descriptionEn: 'Real demo PDF (not validated by LEONI): 5-day school wrap-up summary.',
+    descriptionAr: 'ملف PDF تجريبي حقيقي (غير مصادق عليه من ليوني) : ملخص نهاية مدرسة التكوين.',
+    historiqueVersions: [
+      {
+        version: 1,
+        contentId: 'cnt-05',
+        statut: 'PUBLIE',
+        dateCreation: '2026-10-01T08:20:00Z',
+        datePublication: '2026-10-01T08:50:00Z',
+        auteurNom: 'Salma Berrada',
+        auteurMatricule: 'L-LRN-801',
+        typeSupport: 'PDF',
+        sourceType: 'LOCAL_ASSET',
+        urlSupport: './demo-supports/demo-j5-synthese-ecole.pdf',
+        nomFichier: 'demo-j5-synthese-ecole.pdf',
+        typeMime: 'application/pdf',
+        motifVersion: 'Version initiale de démonstration'
+      }
+    ],
     consulteParRecrues: []
   }
 ];
@@ -1225,6 +1520,118 @@ export const INITIAL_TEST_ATTEMPTS: TestAttempt[] = [
   }
 ];
 
+export const DEFAULT_DEMO_WORKSTATION_REQUIREMENTS: Record<string, WorkstationPracticalRequirement[]> = {
+  'ws-01': [
+    {
+      id: 'wpr-ws01-ins',
+      exerciseFamily: 'TERMINAL_INSERTION',
+      obligatoire: true,
+      niveauMinimalRequis: 75,
+      dureeValiditeMois: 12,
+      criticite: 'STANDARD',
+      derogeable: true,
+      commentaireAccompagnement: 'Accompagnement formateur terrain recommandé sur l’insertion axiale et le Pull-Test.'
+    }
+  ],
+  'ws-02': [
+    {
+      id: 'wpr-ws02-tap',
+      exerciseFamily: 'TAPING',
+      obligatoire: true,
+      niveauMinimalRequis: 75,
+      dureeValiditeMois: 12,
+      criticite: 'STANDARD',
+      derogeable: true,
+      commentaireAccompagnement: 'Reprise guidée sur la régularité et le recouvrement d’enrubannage.'
+    }
+  ],
+  'ws-03': [
+    {
+      id: 'wpr-ws03-tap',
+      exerciseFamily: 'TAPING',
+      obligatoire: true,
+      niveauMinimalRequis: 100,
+      dureeValiditeMois: 12,
+      criticite: 'CRITIQUE',
+      derogeable: true,
+      commentaireAccompagnement: 'Consolidation requise sur la finition géométrique sans pli ni tension excessive.'
+    },
+    {
+      id: 'wpr-ws03-ins',
+      exerciseFamily: 'TERMINAL_INSERTION',
+      obligatoire: false,
+      niveauMinimalRequis: 75,
+      dureeValiditeMois: 12,
+      criticite: 'STANDARD',
+      derogeable: true,
+      commentaireAccompagnement: 'Compétence complémentaire insertion recommandée : planifier un atelier pratique en accompagnement.'
+    }
+  ],
+  'ws-04': [
+    {
+      id: 'wpr-ws04-ins',
+      exerciseFamily: 'TERMINAL_INSERTION',
+      obligatoire: true,
+      niveauMinimalRequis: 100,
+      dureeValiditeMois: 6,
+      criticite: 'CRITIQUE',
+      derogeable: true,
+      exigeCoValidationQualite: true
+    },
+    {
+      id: 'wpr-ws04-elec',
+      exerciseFamily: 'ELECTRICAL_TEST',
+      obligatoire: true,
+      niveauMinimalRequis: 100,
+      dureeValiditeMois: 6,
+      criticite: 'CRITIQUE',
+      derogeable: true,
+      exigeCoValidationQualite: true
+    }
+  ],
+  'ws-05': [
+    {
+      id: 'wpr-ws05-elec',
+      exerciseFamily: 'ELECTRICAL_TEST',
+      obligatoire: true,
+      niveauMinimalRequis: 100,
+      dureeValiditeMois: 6,
+      criticite: 'CRITIQUE',
+      derogeable: false,
+      exigeCoValidationQualite: true
+    },
+    {
+      id: 'wpr-ws05-ins',
+      exerciseFamily: 'TERMINAL_INSERTION',
+      obligatoire: true,
+      niveauMinimalRequis: 75,
+      dureeValiditeMois: 12,
+      criticite: 'STANDARD',
+      derogeable: true
+    }
+  ],
+  // ws-06 : exemple explicite de poste ne requérant AUCUNE des 3 familles pratiques
+  'ws-06': [],
+  'ws-07': [
+    {
+      id: 'wpr-ws07-ins',
+      exerciseFamily: 'TERMINAL_INSERTION',
+      obligatoire: true,
+      niveauMinimalRequis: 100,
+      dureeValiditeMois: 6,
+      criticite: 'CRITIQUE',
+      derogeable: true
+    }
+  ]
+};
+
+export function getDefaultDemoWorkstationRequirements(
+  workstationId: string
+): WorkstationPracticalRequirement[] {
+  const list = DEFAULT_DEMO_WORKSTATION_REQUIREMENTS[workstationId];
+  return list ? JSON.parse(JSON.stringify(list)) : [];
+}
+
 export const INITIAL_WORKSTATIONS: Workstation[] = [
   {
     id: 'ws-01',
@@ -1248,6 +1655,11 @@ export const INITIAL_WORKSTATIONS: Workstation[] = [
       testGesteReussiExige: false,
       specialitesCompatibles: ['Câblage général', 'Opérateur assemblage standard']
     },
+    exigencesPratiques: getDefaultDemoWorkstationRequirements('ws-01'),
+    exigencesPratiquesStatut: 'BROUILLON',
+    mentionValidationExigencesPratiques: WORKSTATION_REQUIREMENTS_DEMO_NOTICE.fr,
+    competencesRequisesEmployes: getDefaultDemoWorkstationCompetencyRequirements('ws-01'),
+    periodiciteReevaluationMois: getDefaultDemoWorkstationPeriodicity('ws-01'),
     descriptionFr: 'Poste initial accessible aux débutants : insertion des voies, déclic franc et test de traction unitaire.',
     descriptionAr: 'مركز عمل أولي متاح للمبتدئين : إدخال الأسلاك في الحجرات، سماع صوت التثبيت واختبار السحب.'
   },
@@ -1273,6 +1685,11 @@ export const INITIAL_WORKSTATIONS: Workstation[] = [
       testGesteReussiExige: false,
       specialitesCompatibles: ['Câblage général', 'Opérateur rubanage standard']
     },
+    exigencesPratiques: getDefaultDemoWorkstationRequirements('ws-02'),
+    exigencesPratiquesStatut: 'BROUILLON',
+    mentionValidationExigencesPratiques: WORKSTATION_REQUIREMENTS_DEMO_NOTICE.fr,
+    competencesRequisesEmployes: getDefaultDemoWorkstationCompetencyRequirements('ws-02'),
+    periodiciteReevaluationMois: getDefaultDemoWorkstationPeriodicity('ws-02'),
     descriptionFr: 'Poste initial : rubanage PVC ou feutrine à recouvrement 50%, protection des dérivations sans fil pincé.',
     descriptionAr: 'مركز أولي : لف الأشرطة البلاستيكية أو الصوفية بنسبة تغطية 50% وحماية التفرعات.'
   },
@@ -1298,6 +1715,11 @@ export const INITIAL_WORKSTATIONS: Workstation[] = [
       testGesteReussiExige: true,
       specialitesCompatibles: ['Électromécanique', 'Câblage automobile certifié', 'Bac technique / CQP']
     },
+    exigencesPratiques: getDefaultDemoWorkstationRequirements('ws-03'),
+    exigencesPratiquesStatut: 'BROUILLON',
+    mentionValidationExigencesPratiques: WORKSTATION_REQUIREMENTS_DEMO_NOTICE.fr,
+    competencesRequisesEmployes: getDefaultDemoWorkstationCompetencyRequirements('ws-03'),
+    periodiciteReevaluationMois: getDefaultDemoWorkstationPeriodicity('ws-03'),
     descriptionFr: 'Poste critique : contrôle des longueurs de branches, positionnement des agrafes et conformité tridimensionnelle.',
     descriptionAr: 'مركز عمل حرج : قياس أطوال التفرعات، وضع المشابك ومطابقة الهيكل الثلاثي الأبعاد.'
   },
@@ -1323,6 +1745,11 @@ export const INITIAL_WORKSTATIONS: Workstation[] = [
       testGesteReussiExige: true,
       specialitesCompatibles: ['Électromécanique', 'Maintenance industrielle', 'Électricité auto']
     },
+    exigencesPratiques: getDefaultDemoWorkstationRequirements('ws-04'),
+    exigencesPratiquesStatut: 'BROUILLON',
+    mentionValidationExigencesPratiques: WORKSTATION_REQUIREMENTS_DEMO_NOTICE.fr,
+    competencesRequisesEmployes: getDefaultDemoWorkstationCompetencyRequirements('ws-04'),
+    periodiciteReevaluationMois: getDefaultDemoWorkstationPeriodicity('ws-04'),
     descriptionFr: 'Poste critique étanchéité moteur : mise sous pression d’air, détection fuites mbar, verrouillage TPA/CPA.',
     descriptionAr: 'مركز حرج لحزم المحرك : ضغط الهواء لكشف التسرب بالميليبار وتأكيد القفل الثانوي.'
   },
@@ -1348,6 +1775,11 @@ export const INITIAL_WORKSTATIONS: Workstation[] = [
       testGesteReussiExige: true,
       specialitesCompatibles: ['Électronique', 'Électrotechnique', 'Câblage embarqué']
     },
+    exigencesPratiques: getDefaultDemoWorkstationRequirements('ws-05'),
+    exigencesPratiquesStatut: 'BROUILLON',
+    mentionValidationExigencesPratiques: WORKSTATION_REQUIREMENTS_DEMO_NOTICE.fr,
+    competencesRequisesEmployes: getDefaultDemoWorkstationCompetencyRequirements('ws-05'),
+    periodiciteReevaluationMois: getDefaultDemoWorkstationPeriodicity('ws-05'),
     descriptionFr: 'Poste critique : contrôle de continuité 100%, résistance d’isolement et absence d’inversion pinout.',
     descriptionAr: 'مركز حرج : الفحص الشامل 100% للتوصيل والعزل الكهربائي وعدم قلب أي خط.'
   },
@@ -1370,10 +1802,15 @@ export const INITIAL_WORKSTATIONS: Workstation[] = [
       assiduiteMinJours: 5,
       noteEcoleMin: 15,
       diplomeExige: false,
-      testGesteReussiExige: true,
+      testGesteReussiExige: false,
       specialitesCompatibles: ['Logistique industrielle', 'Câblage général', 'Conditionnement automobile']
     },
-    descriptionFr: 'Poste critique : pliage sécurisé sans écrasement des connecteurs, pose des détrompeurs de transport.',
+    exigencesPratiques: getDefaultDemoWorkstationRequirements('ws-06'),
+    exigencesPratiquesStatut: 'BROUILLON',
+    mentionValidationExigencesPratiques: WORKSTATION_REQUIREMENTS_DEMO_NOTICE.fr,
+    competencesRequisesEmployes: getDefaultDemoWorkstationCompetencyRequirements('ws-06'),
+    periodiciteReevaluationMois: getDefaultDemoWorkstationPeriodicity('ws-06'),
+    descriptionFr: 'Poste logistique critique : pliage sécurisé sans écrasement des connecteurs, pose des détrompeurs de transport (aucune famille pratique requise).',
     descriptionAr: 'مركز حرج : طي آمن لحزم الكوابل دون إتلاف الموصلات ووضع علامات الشحن والتصدير.'
   },
   {
@@ -1398,6 +1835,11 @@ export const INITIAL_WORKSTATIONS: Workstation[] = [
       testGesteReussiExige: true,
       specialitesCompatibles: ['Mécanique de précision', 'Câblage machine', 'Opérateur Komax certifié']
     },
+    exigencesPratiques: getDefaultDemoWorkstationRequirements('ws-07'),
+    exigencesPratiquesStatut: 'BROUILLON',
+    mentionValidationExigencesPratiques: WORKSTATION_REQUIREMENTS_DEMO_NOTICE.fr,
+    competencesRequisesEmployes: getDefaultDemoWorkstationCompetencyRequirements('ws-07'),
+    periodiciteReevaluationMois: getDefaultDemoWorkstationPeriodicity('ws-07'),
     descriptionFr: 'Poste critique de préparation amont : coupe, dénudage au millimètre et sertissage selon norme LEONI Crimp.',
     descriptionAr: 'مركز حرج لتهيئة الأسلاك : القطع والتجريد الدقيق وكبس الموصلات وفق معايير ليوني المعتمدة.'
   }

@@ -10,7 +10,7 @@
  * 7. Fiche de parcours & Passeport de qualification exportable en PDF
  */
 
-import React, { useState } from 'react';
+import React, { useState, Suspense, lazy } from 'react';
 import {
   Award,
   ShieldCheck,
@@ -29,18 +29,21 @@ import { QualificationDecisionTab } from './qualification/QualificationDecisionT
 import { AuditVaultTab } from './qualification/AuditVaultTab';
 import { Requalification90JTab } from './qualification/Requalification90JTab';
 import { ValidationRightsTab } from './qualification/ValidationRightsTab';
-import { PassportQualificationPrintModal } from './qualification/PassportQualificationPrintModal';
 import { useDemoFeatureListener } from '../../utils/demoBridge';
+import { resolveRecruitLifecycleAndQualification } from '../../engine/qualificationEligibilityEngine';
+
+const PassportQualificationPrintModal = lazy(() =>
+  import('./qualification/PassportQualificationPrintModal').then((m) => ({
+    default: m.PassportQualificationPrintModal
+  }))
+);
 
 interface QualificationModuleProps {
   recruits: Recruit[];
   currentUser: UserProfile;
   parameters: SystemParameter[];
   lang: Language;
-  onSignQualityVisa?: (recruitId: string) => Promise<void>;
-  onSignProductionVisa?: (recruitId: string) => Promise<void>;
-  onFinalizeQualification?: (recruitId: string) => Promise<void>;
-  onTriggerPokaYoke: (action: string, recruit: Recruit) => void;
+  onTriggerPokaYoke?: (action: string, recruit: Recruit) => void;
   onSelectRecruit: (recruit: Recruit) => void;
   onRefreshParent?: () => Promise<void>;
 }
@@ -52,47 +55,50 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
   currentUser,
   parameters,
   lang,
-  onSignQualityVisa,
-  onSignProductionVisa,
-  onFinalizeQualification,
-  onTriggerPokaYoke,
   onSelectRecruit,
   onRefreshParent
 }) => {
   const t = TRANSLATIONS[lang];
   const [activeTab, setActiveTab] = useState<QualifTab>('DECISIONS');
 
-  // Modal Passeport Print
-  const [passportRecruit, setPassportRecruit] = useState<Recruit | null>(null);
+  // Modal Passeport Print (Phase 3B — source unique QualificationDecisionSnapshot)
+  const [passportTarget, setPassportTarget] = useState<{
+    recruit: Recruit;
+    snapshotId?: string | null;
+  } | null>(null);
+
+  const openPassportFor = (recruit: Recruit, snapshotId?: string | null) => {
+    setPassportTarget({ recruit, snapshotId: snapshotId ?? null });
+  };
 
   useDemoFeatureListener((evt) => {
     if (!evt.isDemoMode) {
-      setPassportRecruit(null);
+      setPassportTarget(null);
       return;
     }
     if (evt.action === 'CLOSE_PREVIEW') {
-      setPassportRecruit(null);
+      setPassportTarget(null);
       return;
     }
     if (evt.featureId === 'qua-1') {
-      setPassportRecruit(null);
+      setPassportTarget(null);
       setActiveTab('DECISIONS');
     } else if (evt.featureId === 'qua-2') {
       setActiveTab('AUDIT_VAULT');
       if (evt.action === 'OPEN_PREVIEW' || evt.action === 'RUN_ACTION') {
         const auto = recruits.find((r) => r.statut === 'QUALIFIE_AUTONOME') || recruits[0];
-        if (auto) setPassportRecruit(auto);
+        if (auto) openPassportFor(auto);
       } else {
-        setPassportRecruit(null);
+        setPassportTarget(null);
       }
     } else if (evt.featureId === 'qua-3') {
-      setPassportRecruit(null);
+      setPassportTarget(null);
       setActiveTab('REQUALIF_90J');
     } else if (evt.featureId === 'qua-4') {
-      setPassportRecruit(null);
+      setPassportTarget(null);
       setActiveTab('RIGHTS');
     } else {
-      setPassportRecruit(null);
+      setPassportTarget(null);
     }
   });
 
@@ -102,23 +108,36 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
     }
   };
 
-  // KPIs
-  const countAutonomes = recruits.filter(
-    (r) => r.statut === 'QUALIFIE_AUTONOME' || r.qualifiee
+  // KPIs Phase 3A : séparation stricte Parcours validé vs Qualification production vs Dossiers incomplets
+  const resolvedList = recruits.map((r) => ({
+    recruit: r,
+    state: resolveRecruitLifecycleAndQualification(r)
+  }));
+
+  const countParcoursValides = resolvedList.filter(
+    ({ state }) => state.parcoursStatut === 'PARCOURS_VALIDE'
   ).length;
 
-  const countAQualifier = recruits.filter(
-    (r) =>
-      r.statut === 'EN_APPRENTISSAGE_POSTE' &&
-      (r.joursSuiviCompletes || 0) >= 18
+  const countQualifiesProductionPhase3A = resolvedList.filter(
+    ({ state }) => state.estQualifieeProductionPhase3A
   ).length;
 
-  const countProlongation = recruits.filter(
-    (r) => r.statut === 'NON_QUALIFIE_PROLONGATION' || r.estEnProlongation
+  const countQualifiesHistoriques = resolvedList.filter(
+    ({ state }) => state.estQualificationHistorique && state.estQualifieeProductionOuHistorique
   ).length;
 
-  const countDerogations = recruits.filter(
-    (r) => r.traceAffectation?.estDerogation
+  const countDossiersIncomplets = resolvedList.filter(
+    ({ state }) =>
+      state.qualificationProductionStatut === 'INCOMPLETE' ||
+      state.qualificationProductionStatut === 'PRETE_POUR_DECISION' ||
+      state.parcoursStatut === 'PARCOURS_VALIDATION_EN_ATTENTE' ||
+      state.parcoursStatut === 'PARCOURS_A_COMPLETER'
+  ).length;
+
+  const countProlongation = resolvedList.filter(
+    ({ state }) =>
+      state.parcoursStatut === 'PROLONGATION' ||
+      state.qualificationProductionStatut === 'NON_QUALIFIEE'
   ).length;
 
   return (
@@ -128,7 +147,7 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
         <div>
           <div className="flex items-center gap-2 text-emerald-700 font-bold text-xs uppercase tracking-wider">
             <ShieldCheck className="w-4 h-4" />
-            <span>{L(lang, 'Étape 5 Métier LEONI QualiTrack', 'Process Stage 5 — LEONI QualiTrack', 'المرحلة 5 — ليوني كواليتراك')}</span>
+            <span>{L(lang, 'Étape 5 Métier LEONI QualiTrack — Phases 3A & 3B', 'Process Stage 5 — LEONI QualiTrack (Phases 3A & 3B)', 'المرحلة 5 — ليوني كواليتراك (المرحلتان 3A و 3B)')}</span>
           </div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5 mt-0.5">
             <Award className="w-6 h-6 text-emerald-600" />
@@ -137,90 +156,100 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             {L(
               lang,
-              'Habilitation industrielle finale, double visa Qualité & RFM, coffre-fort d’audit < 2 min et requalification 90J.',
-              'Final industrial certification, dual Quality & Production (RFM) sign-off, < 2 min audit vault, and 90-day requalification.',
-              'التأهيل الصناعي النهائي، التأشيرة المزدوجة للجودة والإنتاج، خزينة التدقيق < دقيقتين وإعادة التأهيل بعد 90 يوماً.'
+              'Séparation stricte entre parcours d’intégration validé et qualification production LEONI, visas de démonstration non authentifiés, instantanés de décision immuables et passeport A4 imprimable.',
+              'Strict separation between validated integration pathway and LEONI production qualification, unauthenticated demo visas, immutable decision snapshots, and printable A4 passport.',
+              'فصل صارم بين مسار الإدماج المصادق عليه وتأهيل الإنتاج، تأشيرات تجريبية غير مصادق عليها، لقطات قرار ثابتة وجواز A4 قابل للطباعة.'
             )}
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          {passportRecruit ? (
+          {passportTarget ? (
             <button
               type="button"
-              onClick={() => setPassportRecruit(passportRecruit)}
+              onClick={() => openPassportFor(passportTarget.recruit, passportTarget.snapshotId)}
               className="min-h-[44px] px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4" />
-              <span>{L(lang, 'Imprimer Passeport', 'Print Passport', 'طباعة الجواز')}</span>
+              <span>{L(lang, 'Consulter / Imprimer Passeport', 'View / Print Passport', 'معاينة / طباعة الجواز')}</span>
             </button>
           ) : (
             <button
               type="button"
               onClick={() => {
                 const auto = recruits.find((r) => r.statut === 'QUALIFIE_AUTONOME') || recruits[0];
-                if (auto) setPassportRecruit(auto);
+                if (auto) openPassportFor(auto);
               }}
               className="min-h-[44px] px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Printer className="w-4 h-4 text-blue-600" />
-              <span>{L(lang, 'Aperçu Passeport', 'Preview Passport', 'معاينة الجواز')}</span>
+              <span>{L(lang, 'Passeport de Qualification', 'Qualification Passport', 'جواز التأهيل')}</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* KPI Cards */}
+      {/* KPI Cards (séparation stricte Parcours vs Qualification production) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {/* KPI 1: Qualifiés Autonomes */}
+        {/* KPI 1: Parcours d'intégration validés */}
+        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-5 h-5" />
+          </div>
+          <div>
+            <span className="text-slate-400 text-xs block font-semibold">
+              {L(lang, 'Parcours Validés', 'Validated Pathways', 'المسارات المصادق عليها')}
+            </span>
+            <span className="text-lg font-black font-mono text-sky-800">{countParcoursValides}</span>
+            <span className="text-[10px] text-slate-400 block">
+              {L(lang, '≠ Qualification prod.', '≠ Prod. qualification', '≠ تأهيل الإنتاج')}
+            </span>
+          </div>
+        </div>
+
+        {/* KPI 2: Qualifiés Production LEONI */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
             <Award className="w-5 h-5" />
           </div>
           <div>
             <span className="text-slate-400 text-xs block font-semibold">
-              {L(lang, 'Opérateurs Autonomes', 'Autonomous Operators', 'العاملون المستقلون')}
+              {L(lang, 'Qualifiés Production', 'Production Qualified', 'المؤهلون للإنتاج')}
             </span>
-            <span className="text-lg font-black font-mono text-emerald-800">{countAutonomes}</span>
+            <span className="text-lg font-black font-mono text-emerald-800">
+              {countQualifiesProductionPhase3A}
+              {countQualifiesHistoriques > 0 && (
+                <span className="text-xs font-semibold text-amber-700 ml-1.5">
+                  (+{countQualifiesHistoriques} {L(lang, 'hist.', 'legacy', 'تاريخي')})
+                </span>
+              )}
+            </span>
           </div>
         </div>
 
-        {/* KPI 2: Dossiers à Qualifier */}
+        {/* KPI 3: Dossiers incomplets / en attente */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
             <Users className="w-5 h-5" />
           </div>
           <div>
             <span className="text-slate-400 text-xs block font-semibold">
-              {L(lang, 'Dossiers à Qualifier', 'Ready for Qualification', 'ملفات قيد التأهيل')}
+              {L(lang, 'Dossiers Incomplets / En Attente', 'Incomplete / Pending', 'ملفات غير مكتملة / قيد الانتظار')}
             </span>
-            <span className="text-lg font-black font-mono text-blue-900">{countAQualifier}</span>
+            <span className="text-lg font-black font-mono text-amber-900">{countDossiersIncomplets}</span>
           </div>
         </div>
 
-        {/* KPI 3: En Prolongation */}
+        {/* KPI 4: Prolongation / Non qualifiés */}
         <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
-            <Clock className="w-5 h-5" />
-          </div>
-          <div>
-            <span className="text-slate-400 text-xs block font-semibold">
-              {L(lang, 'En Prolongation', 'Under Extension', 'في فترة تمديد')}
-            </span>
-            <span className="text-lg font-black font-mono text-rose-800">{countProlongation}</span>
-          </div>
-        </div>
-
-        {/* KPI 4: Dérogations */}
-        <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-2xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center shrink-0">
             <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
             <span className="text-slate-400 text-xs block font-semibold">
-              {L(lang, 'Dérogations Actives', 'Active Waivers', 'الاستثناءات النشطة')}
+              {L(lang, 'Non Qualifiés / Prolongation', 'Not Qualified / Extension', 'غير مؤهلين / تمديد')}
             </span>
-            <span className="text-lg font-black font-mono text-amber-800">{countDerogations}</span>
+            <span className="text-lg font-black font-mono text-rose-800">{countProlongation}</span>
           </div>
         </div>
       </div>
@@ -289,7 +318,7 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
             parameters={parameters}
             lang={lang}
             onRefreshParent={handleRefresh}
-            onOpenPassport={(rec) => setPassportRecruit(rec)}
+            onOpenPassport={(rec, snapId) => openPassportFor(rec, snapId)}
             onSelectRecruit={onSelectRecruit}
           />
         )}
@@ -299,7 +328,7 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
             recruits={recruits}
             currentUser={currentUser}
             lang={lang}
-            onOpenPassport={(rec) => setPassportRecruit(rec)}
+            onOpenPassport={(rec, snapId) => openPassportFor(rec, snapId)}
             onSelectRecruit={onSelectRecruit}
           />
         )}
@@ -323,15 +352,24 @@ export const QualificationModule: React.FC<QualificationModuleProps> = ({
         )}
       </div>
 
-      {/* Modal Passeport Imprimable */}
-      {passportRecruit && (
-        <PassportQualificationPrintModal
-          isOpen={Boolean(passportRecruit)}
-          onClose={() => setPassportRecruit(null)}
-          recruit={passportRecruit}
-          currentUser={currentUser}
-          lang={lang}
-        />
+      {/* Modal Passeport Imprimable (Phase 3B) */}
+      {passportTarget && (
+        <Suspense
+          fallback={
+            <div role="status" className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center text-white text-sm font-semibold">
+              {L(lang, 'Chargement du passeport de qualification...', 'Loading qualification passport...', 'جارٍ تحميل جواز التأهيل...')}
+            </div>
+          }
+        >
+          <PassportQualificationPrintModal
+            isOpen={Boolean(passportTarget)}
+            onClose={() => setPassportTarget(null)}
+            recruit={passportTarget.recruit}
+            initialSnapshotId={passportTarget.snapshotId}
+            currentUser={currentUser}
+            lang={lang}
+          />
+        </Suspense>
       )}
     </div>
   );

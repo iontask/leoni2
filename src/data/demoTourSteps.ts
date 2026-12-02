@@ -80,10 +80,10 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
     id: 'dossiers',
     stepIndex: 1,
     badge: 'Step 1 • Day 0',
-    title: 'Recruit Files, AI/OCR Scan & SAP Liaison',
+    title: 'Recruit Files, OCR/AI Scan & SAP CSV Demo Adapter',
     module: 'DOSSIERS',
     targetSelector: '[data-demo-target="recruits-table"]',
-    arrowLabel: 'AI/OCR Onboarding & SAP Sync',
+    arrowLabel: 'OCR/AI Onboarding & SAP CSV Demo',
     subFeatures: [
       {
         id: 'dos-1',
@@ -118,14 +118,14 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
       },
       {
         id: 'dos-4',
-        label: 'SAP Employee ID Liaison & Privacy',
-        detail: 'Reconcile temporary files with official SAP Employee IDs while automatically masking CIN numbers for non-HR roles.',
-        arrowTag: 'SAP Sync & Role CIN Masking',
+        label: 'SAP CSV Demo Liaison & Privacy',
+        detail: 'Reconcile temporary files with SAP Employee IDs via offline CSV batches (no direct SAP connection) while automatically masking CIN numbers for non-HR roles.',
+        arrowTag: 'SAP CSV Demo & Role CIN Masking',
         targetSelector: '[data-demo-target="modal-sap-liaison"]',
         fallbackSelector: '[data-demo-target="btn-sap-liaison"]',
-        interactiveHint: 'Live SAP Adapter open — export pending hires or reconcile SAP IDs',
+        interactiveHint: 'Live SAP CSV Demo Adapter open — export pending hires or import a reconciliation CSV',
         hasModalPreview: true,
-        actionLabel: 'Open SAP HR Sync'
+        actionLabel: 'Open SAP CSV Demo Adapter'
       }
     ],
     keyImpact: 'Paperless HR onboarding with 100% file compliance before Day 1'
@@ -207,12 +207,12 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
       },
       {
         id: 'aff-3',
-        label: 'AI-Assisted Practical Bench Test',
-        detail: 'Evaluates manual dexterity and wiring accuracy at the test bench with AI-assisted scoring before granting live line assignment.',
-        arrowTag: 'Dexterity Test Bench',
+        label: 'Structured Practical Exercises (3 Families)',
+        detail: 'Evaluates Taping, Terminal Insertion, and Electrical Test rubrics on the provisional 0/25/50/75/100% scale with draft saving, trainer sign-off, versioned history, and optional AI observation.',
+        arrowTag: 'Practical Exercises (3 Families)',
         targetSelector: '[data-demo-target="assignment-content"]',
         fallbackSelector: '[data-demo-target="sidebar-AFFECTATION"]',
-        interactiveHint: 'Select a trainee and test the practical dexterity rubric live'
+        interactiveHint: 'Select a trainee, choose one of the 3 practical families, and record a graded attempt live'
       },
       {
         id: 'aff-4',
@@ -287,12 +287,12 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
     subFeatures: [
       {
         id: 'qua-1',
-        label: 'Dual Digital Sign-Off (Quality + RFM)',
-        detail: 'Autonomous Level U status requires mandatory digital visas from both Quality and Production Management.',
-        arrowTag: 'Dual Quality & Production Visa',
+        label: 'Demo Co-Validation (Quality + RFM)',
+        detail: 'Production qualification requires demo visas (unauthenticated simulated roles) from both Quality and Production Management, captured in an immutable decision snapshot.',
+        arrowTag: 'Demo Quality & Production Visa',
         targetSelector: '[data-demo-target="qualif-content"]',
         fallbackSelector: '[data-demo-target="sidebar-QUALIFICATION"]',
-        interactiveHint: 'Select an operator to review dual Quality + RFM qualification status'
+        interactiveHint: 'Select an operator to review Quality + RFM qualification status and snapshots'
       },
       {
         id: 'qua-2',
@@ -410,19 +410,19 @@ export const DEMO_TOUR_STEPS: DemoTourStep[] = [
     id: 'audit',
     stepIndex: 8,
     badge: 'Governance • Compliance',
-    title: 'Immutable IATF 16949 & VDA 6.3 Audit Trail',
+    title: 'Local Prototype Audit Log (IATF / VDA Workflow Preview)',
     module: 'AUDIT',
     targetSelector: '[data-demo-target="audit-journal"]',
-    arrowLabel: 'Tamper-Proof Chronological Log',
+    arrowLabel: 'Local Append-Only Event Log',
     subFeatures: [
       {
         id: 'aud-1',
-        label: 'Immutable Event Traceability',
-        detail: 'Permanently logs every visa signature, derogation, Poka-Yoke block, document upload, and parameter update.',
-        arrowTag: 'Permanent Append-Only Log',
+        label: 'Local Append-Only Event Traceability',
+        detail: 'Logs every demo visa, derogation, Poka-Yoke block, document action, and parameter update in browser localStorage (prototype — not tamper-proof).',
+        arrowTag: 'Local Append-Only Log',
         targetSelector: '[data-demo-target="audit-journal"]',
         fallbackSelector: '[data-demo-target="sidebar-AUDIT"]',
-        interactiveHint: 'Scroll through timestamped, tamper-evident IATF audit events'
+        interactiveHint: 'Scroll through timestamped local prototype audit events'
       },
       {
         id: 'aud-2',
